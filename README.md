@@ -38,8 +38,11 @@ the title.) What they share:
 
 - `common.js`: the engine and scene set up and lit alike, the render loop,
   plain materials, the blob shadow, faces, a new apple dropping in,
-  clouds, `Quality`, `store` (localStorage that never throws). Its header
-  lists its globals.
+  clouds, `Quality`, `store` (localStorage that never throws), and `Jolt`:
+  what the solo games do when you lose what you'd built up (Toss's buckets
+  in a row on a miss, Run's and Ninja's game as it ends): the camera
+  shakes, the score flashes red and rattles, and a phone that can buzzes.
+  Its header lists its globals.
 - `logo.js`: the logo (the 3D "apple royale" over an idling apple) and the
   apple's fall from it. The title's logo sends its apple into every game:
   into Royale the camera falls from the sky down the tree to the lobby;
@@ -48,8 +51,9 @@ the title.) What they share:
   logo drawn over them where it was (`Intro`), the apple riding down and
   landing on the stump or the branch. **Menu** fades a solo game back out
   over the title.
-- `common.css`: the font, the page pinned to the screen, the red **Menu**
-  button and the choice pills. `grass.js` and `sliceBurst.js` as before.
+- `common.css`: the font, the page pinned to the screen, every word shown
+  in lowercase as the logo's are (names too), the red **Menu** button and
+  the choice pills. `grass.js` and `sliceBurst.js` as before.
 
 ## Royale
 
@@ -84,7 +88,8 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   fading away as a round begins to show the inside, whose leaves darken
   the deeper in they are. Its leafy wall repeats on up for ever.
 - The platforms are the tree's bark (`RoyaleBranch`).
-- **Menu** is the red button at the top left (in the solo games too).
+- **Menu** is the small red button at the top left (in the solo games
+  too), half the size of the title's buttons.
 - Win and you get the trophy in the middle of the screen, in place of any
   words: a golden apple on a low block of wood with gold plaques engraved
   "apple royale", turning in a gold glow under the title's "apple royale"
@@ -94,6 +99,8 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   for everyone, which on a portrait phone is about half-way up.
 - Faces react: grimace when stomped, yell while pounding, frown near the
   bottom of the screen, "o" while rising, grin near the top.
+- The screen shakes when you're stomped on, thumps when you stomp, and
+  shakes hardest when you're knocked out.
 - The rules live in `core.js` (no graphics; fixed 1/60 s steps), shared by
   the game, the bot lab and the multiplayer server. `royale.js` feeds it
   inputs and draws it.
@@ -173,7 +180,10 @@ branch stretched and squashes as it lands.
 `ninja.js` (**Apple Ninja** on the title screen): apples are tossed up
 against the sky, Fruit Ninja style; swipe across them to slice them in two.
 Each one sliced is a point, and three or more in one go are a combo worth as
-many again. Let three fall, or slice a bomb, and the game's over. The waves
+many again. Let three fall, or slice a bomb, and the game's over: under
+the score a crossed-out apple pops in for each one let fall, the first at
+the right and the next to its left, and the bomb if that's what ended it
+(the models drawn once into pictures, `_strikeArt`). The waves
 get bigger and closer together, and bombs more likely, the further you get
 (the numbers are at the top of `ninja.js`).
 

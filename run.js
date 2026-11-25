@@ -403,6 +403,7 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.drop = new DropIn(DROP_G);
+      this.jolt = new Jolt();
       this.state = "intro"; // intro → drop → ready → run → dead → over → drop …
     }
 
@@ -1030,6 +1031,7 @@
         this.fall.wall = { left: gap.s + GAP - this.s - APPLE_R, speed: this.speed * 0.7, back: d.scale(-1) };
       }
       this.state = "dead";
+      this.jolt.start();
       this.overT = 1.3;
       this.face.set(how === "bough" ? "grimace" : "woah");
       const score = Math.floor(this.dist);
@@ -1100,6 +1102,7 @@
       this.camAnchor = anchor;
       this.camera.position = anchor.add(fwd.scale(-back)).add(new V3(0, 5.6, 0));
       this.camera.setTarget(anchor.add(fwd.scale(7)).add(new V3(0, 1, 0)));
+      this.jolt.update(dt, this.camera);
       if (this.state === "intro") {
         this.intro.update(dt, ground, this.appleH);
         this.intro.aim(this.camera);

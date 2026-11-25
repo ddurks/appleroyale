@@ -8,6 +8,7 @@
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
 //   appleSkin, paintApple        a skin in one of them; a model given one
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
+//   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
 //   Clouds                       clouds drifting across a band of sky
 //   Fader                        one scene's picture fading away over the next
 //   Quality                      stepping down on a device that can't keep up
@@ -195,6 +196,44 @@ class DropIn {
     if (this.t <= SQUASH_T) return "squash";
     this.tall = 1;
     return "ready";
+  }
+}
+
+// ─── Jolt ────────────────────────────────────────────────────────────
+// What you'd built up, lost (Apple Toss's buckets in a row; Apple Run's and
+// Apple Ninja's game): the camera shaken, the score flashed red and
+// rattled, and a phone that can buzzes.
+
+const JOLT = 0.02; // the camera's first swing, radians
+const JOLT_DECAY = 9; // 1/s, as Royale's shake
+
+class Jolt {
+  constructor() {
+    this.amp = 0;
+    this.t = 0;
+  }
+
+  start() {
+    this.amp = JOLT;
+    this.t = 0;
+    document.getElementById("soloHud").animate(
+      {
+        color: ["#ff3b30", "#ff3b30", "#fff"],
+        transform: ["translateX(-7px)", "translateX(7px)", "translateX(-5px)", "translateX(4px)", "translateX(-2px)", "none"],
+      },
+      500,
+    );
+    navigator.vibrate?.(80);
+  }
+
+  // Once a frame, the camera already aimed for it: turned by what's left of
+  // the shake (two out-of-step sines, as Royale's).
+  update(dt, camera) {
+    if (this.amp < 0.0005) return;
+    this.t += dt;
+    this.amp *= Math.exp(-JOLT_DECAY * dt);
+    camera.rotation.x += this.amp * Math.cos(47 * this.t);
+    camera.rotation.y += this.amp * Math.sin(61 * this.t);
   }
 }
 

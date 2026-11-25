@@ -77,9 +77,10 @@ const CAM_FOLLOW_LERP = 5; // follow smoothing
 
 // Screen shake. Getting stomped on: a jittery wobble ("hit"). Stomping on
 // someone: a single vertical thump that springs back ("bounce"). Pounds are
-// stronger in both cases.
+// stronger in both cases. Knocked out: the hardest wobble.
 const SHAKE_STOMP = 0.18; // peak camera offset, world units
 const SHAKE_POUND = 0.32;
+const SHAKE_OUT = 0.45;
 const SHAKE_DECAY = 9; // 1/s, exponential falloff
 const SHAKE_BOUNCE = 0.14;
 const SHAKE_BOUNCE_POUND = 0.24;
@@ -532,8 +533,10 @@ class AppleView {
     if (this.isHuman) this.game.shake(pound ? SHAKE_BOUNCE_POUND : SHAKE_BOUNCE, "bounce");
   }
 
-  // Knocked out: the apple bursts into slices.
+  // Knocked out: the apple bursts into slices, and the screen shakes if
+  // it's you.
   eliminate() {
+    if (this.isHuman) this.game.shake(SHAKE_OUT);
     const pos = this.mesh.position.clone();
     if (this.root) this.root.setEnabled(false);
     if (this.indicator) this.indicator.setEnabled(false);
@@ -638,7 +641,6 @@ class Trophy {
     gold.emissiveColor = new BABYLON.Color3(0.35, 0.24, 0.02);
     gold.specularColor = new BABYLON.Color3(1, 0.95, 0.6);
     gold.specularPower = 20;
-    gold.backFaceCulling = false; // one eye is a mirror image, its faces wound the other way
 
     const wood = new BABYLON.StandardMaterial("trophyWood", scene);
     wood.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);

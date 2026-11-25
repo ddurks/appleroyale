@@ -1,6 +1,6 @@
 /* What the three pages share (index.html, toss.html, run.html): the font,
-   a page pinned to the screen, the game's canvas, the red Menu button and
-   the choice pills (a row of radio buttons). */
+   a page pinned to the screen, all in lowercase, the game's canvas, the red
+   Menu button and the choice pills (a row of radio buttons). */
 
 @font-face {
   font-family: "DrawvidHand";
@@ -26,6 +26,12 @@ body {
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  /* Every word in lowercase, as the logo's are (names typed in too). */
+  text-transform: lowercase;
+}
+button,
+input {
+  text-transform: inherit; /* the browser's own style resets these */
 }
 #renderCanvas {
   display: block;
@@ -35,35 +41,36 @@ body {
   outline: none;
 }
 
-/* Menu, at the top left: back to the title. The size of the title's Local
-   and Online buttons (index.html #title .play): half the title's width, and
-   as tall as theirs with its second, small line. */
+/* Menu, at the top left: back to the title. Half the size of the title's
+   Local and Online buttons (index.html #title .play): a quarter of the
+   title's width, and half as tall as theirs with its second, small line. */
 :root {
-  --menu-h: calc(1.47 * clamp(26px, 7vw, 34px) + 20px); /* the Menu button's height */
+  --play-h: calc(1.47 * clamp(26px, 7vw, 34px) + 20px); /* a title button's height */
+  --menu-h: calc(var(--play-h) / 2); /* the Menu button's */
 }
 .menu-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc((min(420px, 100vw - 32px) - 12px) / 2);
+  width: calc((min(420px, 100vw - 32px) - 12px) / 4);
   height: var(--menu-h);
   font: inherit;
-  font-size: clamp(26px, 7vw, 34px);
+  font-size: clamp(13px, 3.5vw, 17px);
   color: #fff;
   text-decoration: none;
   background: #d8262b;
-  border: 3px solid #2a1208;
-  border-radius: 14px;
+  border: 2px solid #2a1208;
+  border-radius: 7px;
   padding: 0;
-  box-shadow: 0 5px 0 #2a1208;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: 0 3px 0 #2a1208;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
 .menu-button[hidden] {
   display: none;
 }
 .menu-button:active {
-  transform: translateY(4px);
+  transform: translateY(2px);
   box-shadow: 0 1px 0 #2a1208;
 }
 

@@ -53,6 +53,9 @@
   const BOOM_TIME = 0.5;
   const BOOM_KICK = 30;
 
+  const STRIKE_PX = 160; // a mark's picture, across
+  const STRIKE_X = 0.48; // the apple's cross, how far out from the body's middle
+
   const CLOUD_Z = 170;
   const CLOUD_W = [0.05, 0.17]; // as Apple Toss's
   const CLOUD_SPEED = [0.03, 0.05];
@@ -181,6 +184,7 @@
       this.clock = 0;
       this.score = 0;
       this.misses = 0;
+      this.jolt = new Jolt();
     }
 
     async _init() {
@@ -195,6 +199,7 @@
       );
       this._addApples(apple);
       this.bomb = bomb;
+      await this._strikeArt();
       this._buildBlade();
       this._buildBoom();
 
@@ -280,6 +285,58 @@
       this.appleH = Math.max(...ys) - Math.min(...ys);
     }
 
+    // The marks' pictures (index.html .strike shows them): the apple as it's
+    // tossed (no face) with a black cross over its body, and the bomb.
+    async _strikeArt() {
+      const apple = partMesh("strikeApple", this.parts[0], this.skin, this.scene);
+      const bomb = this.bomb.instantiateModelsToScene((n) => `strike_${n}`, false).rootNodes[0];
+      const hud = document.getElementById("soloHud");
+      hud.style.setProperty("--strike", `url(${await this._picture(apple, true)})`);
+      hud.style.setProperty("--bomb", `url(${await this._picture(bomb, false)})`);
+    }
+
+    // A model (which then goes) drawn once into an image, seen as the game
+    // sees it; `cross`: with a black cross about its origin.
+    async _picture(node, cross) {
+      const scene = this.scene;
+      const { min, max } = node.getHierarchyBoundingVectors(true);
+      const half = 0.52 * Math.max(max.x - min.x, max.y - min.y); // a little room round it
+      const mid = min.add(max).scale(0.5);
+      const cam = new BABYLON.FreeCamera("strikeCam", new V3(mid.x, mid.y, min.z - 10), scene);
+      cam.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
+      Object.assign(cam, { orthoLeft: -half, orthoRight: half, orthoTop: half, orthoBottom: -half });
+      const rtt = new BABYLON.RenderTargetTexture("strike", STRIKE_PX, scene, false);
+      rtt.activeCamera = cam;
+      rtt.clearColor = new BABYLON.Color4(0, 0, 0, 0);
+      rtt.renderList = [node, ...node.getChildMeshes(false)].filter((m) => m.getTotalVertices && m.getTotalVertices() > 0);
+      while (!rtt.isReadyForRendering()) await new Promise((r) => setTimeout(r, 16)); // its shaders made
+      rtt.render();
+      const px = await rtt.readPixels();
+      for (const o of [node, cam, rtt]) o.dispose();
+
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = STRIKE_PX;
+      const ctx = canvas.getContext("2d");
+      const img = ctx.createImageData(STRIKE_PX, STRIKE_PX);
+      const row = 4 * STRIKE_PX; // the texture's rows run bottom to top
+      for (let y = 0; y < STRIKE_PX; y++) img.data.set(px.subarray(row * y, row * (y + 1)), row * (STRIKE_PX - 1 - y));
+      ctx.putImageData(img, 0, 0);
+      if (cross) {
+        const k = STRIKE_PX / (2 * half);
+        const at = (x, y) => [STRIKE_PX / 2 + (x - mid.x) * k, STRIKE_PX / 2 - (y - mid.y) * k];
+        ctx.lineCap = "round";
+        ctx.lineWidth = 0.28 * k;
+        ctx.strokeStyle = "#000";
+        ctx.beginPath();
+        for (const s of [1, -1]) {
+          ctx.moveTo(...at(-STRIKE_X, s * STRIKE_X));
+          ctx.lineTo(...at(STRIKE_X, -s * STRIKE_X));
+        }
+        ctx.stroke();
+      }
+      return canvas.toDataURL();
+    }
+
     _buildBlade() {
       const scene = this.scene;
       const mesh = (this.bladeMesh = new BABYLON.Mesh("blade", scene));
@@ -351,10 +408,16 @@
       return +store.get("ninja.best", 0);
     }
 
-    // The score, and under it the apples you may still let fall (the lost ones red).
+    // The score (over the marks: _clear, _mark).
     _hud() {
-      const marks = Array.from({ length: MISSES }, (_, i) => `<span style="color: ${i < this.misses ? "#ff3b30" : "rgba(255, 255, 255, 0.4)"}">✕</span>`);
-      document.getElementById("soloHud").innerHTML = `Score ${this.score} · Best ${this._best()}<br>${marks.join(" ")}`;
+      document.querySelector("#soloHud span").textContent = `Score ${this.score} · Best ${this._best()}`;
+    }
+
+    // A mark popping in under the score, left of any there (index.html
+    // .strike): a crossed-out apple for one let fall, or the bomb that ended
+    // the game.
+    _mark(bomb) {
+      document.querySelector("#soloHud .strikes").insertAdjacentHTML("beforeend", `<i class="strike${bomb ? " bomb" : ""}"></i>`);
     }
 
     _clear() {
@@ -367,6 +430,7 @@
       this.misses = 0;
       this.combo = 0;
       this.msgT = 0;
+      document.getElementById("soloHud").innerHTML = `<span></span><div class="strikes"></div>`; // the score, no marks yet
     }
 
     _restart() {
@@ -381,6 +445,8 @@
     _over(boom) {
       this.state = "over";
       this.t = 0;
+      this.jolt.start();
+      if (boom) this._mark(true);
       const best = this.score > this._best();
       if (best) store.set("ninja.best", this.score);
       this._hud();
@@ -505,7 +571,7 @@
       this._fit();
       this.clouds.update(dt);
       const cam = this.camera;
-      cam.rotation.x = 0;
+      cam.rotation.x = cam.rotation.y = 0;
       if (this.state === "intro") {
         // The logo's apple (logo.js Intro) falls out of the bottom of the
         // view as the camera comes down the sky.
@@ -538,6 +604,7 @@
         this.boom.visibility = 1 - f;
         if (f >= 1) this.boom.setEnabled(false);
       }
+      this.jolt.update(dt, cam);
     }
 
     // Everything in the air: falling, turning, and gone once it's dropped
@@ -553,7 +620,7 @@
           this._drop(o);
           if (o.kind === "apple" && this.state === "play") {
             this.misses++;
-            this._hud();
+            this._mark(false);
             if (this.misses >= MISSES) this._over(false);
           }
         }

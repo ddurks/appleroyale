@@ -337,6 +337,7 @@
       this.wind = 0;
       this.state = "intro"; // intro → drop → ready → fly → in | out → drop
       this.drop = new DropIn(DROP_G);
+      this.jolt = new Jolt();
       this.t = 0;
       this.start = new V3(0, STUMP_TOP + APPLE_R, 0); // where the apple waits (_setDist)
       this.pos = this.start.clone();
@@ -858,6 +859,9 @@
           this._reset();
         }
       }
+      // The camera as it stands, but for the shake of a lost run of buckets.
+      if (this.state !== "intro") this.camera.rotation.copyFrom(this.camBase.rotation);
+      this.jolt.update(dt, this.camera);
       this.holder.position.copyFrom(p);
       this.holder.rotationQuaternion.copyFrom(this.quat);
       const b = this.bucket.position;
@@ -1001,6 +1005,7 @@
       });
       this.state = "out";
       this.t = 0;
+      if (this.score) this.jolt.start(); // buckets in a row, lost
       this.score = 0;
       this.face.set("frown");
       this._hud();
@@ -1019,6 +1024,7 @@
         this._newWind();
       } else {
         this.state = "out";
+        if (this.score) this.jolt.start();
         this.score = 0;
         this.face.set("frown");
       }

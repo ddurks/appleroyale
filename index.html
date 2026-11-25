@@ -19,10 +19,12 @@
         align-items: center;
         gap: 12px;
       }
-      /* On a phone the status line sits low beside Menu, under the name box. */
+      /* On a phone the status line sits under Menu, clear of the name box. */
       @media (max-width: 600px) {
         #topleft {
-          align-items: flex-end;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 8px;
         }
       }
       #hud {
@@ -254,7 +256,7 @@
       /* Single player: as Royale's buttons (the small line first),
          in leaf green. */
       #title .solo button {
-        height: var(--menu-h);
+        height: var(--play-h);
         padding: 0;
         background: #4e8a37;
         border-color: #16300f;
@@ -301,6 +303,31 @@
         right: 14px;
         font-size: clamp(18px, 5vw, 26px);
         text-align: right; /* Ninja's second line, under the score's end */
+      }
+      /* Ninja's marks, under the score: a crossed-out apple for each one let
+         fall, and the bomb if that's what ended it (pictures made by
+         ninja.js). Each pops in out of thin air, the first at the right, the
+         next to its left. */
+      #soloHud .strikes {
+        display: flex;
+        flex-direction: row-reverse;
+        gap: 0.1em;
+        height: 1.5em;
+      }
+      #soloHud .strike {
+        width: 1.5em;
+        height: 1.5em;
+        background: var(--strike) center / contain no-repeat;
+        animation: strikeIn 0.35s cubic-bezier(0.3, 1.7, 0.6, 1) both;
+      }
+      #soloHud .strike.bomb {
+        background-image: var(--bomb);
+      }
+      @keyframes strikeIn {
+        from {
+          transform: scale(0);
+          opacity: 0;
+        }
       }
       /* Toss, down from the top, clear of where the apple flies: the distances,
          then Menu and the score, then the wind. */
