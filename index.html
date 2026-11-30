@@ -58,6 +58,12 @@
         transform: translate(-50%, 0);
         will-change: transform;
       }
+      /* Smaller on a narrow phone, where the apples are small. */
+      @media (max-width: 500px) {
+        #names div {
+          font-size: 14px;
+        }
+      }
       #names div.me {
         color: #ffd23f;
         z-index: 1;
@@ -140,10 +146,86 @@
         user-select: none;
         display: none;
       }
+      /* A 3D game's what-to-do, while its lobby waits: smaller, in lines,
+         and not over the fall from the title. */
+      #banner.how {
+        padding: 0 16px;
+        font-size: clamp(20px, 5.6vw, 30px);
+        white-space: pre-line;
+      }
+      body.falling #banner {
+        visibility: hidden;
+      }
+      /* The choice of game (body.selecting, royale.js _openSelect): after
+         Local or Online the title fades away and this fades in, in the same
+         sky. Random (red, as Local and Online), then each game (green, as
+         the solo games), the one last picked outlined; Back under them. */
+      #games {
+        display: none;
+        position: absolute;
+        inset: 0;
+        padding: 16px;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body.selecting #games {
+        display: flex;
+      }
+      #games > div {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: min(640px, 100%);
+        max-height: 100%;
+        overflow-y: auto;
+        animation: gamesIn 0.5s 0.2s ease-out both;
+      }
+      #games #gamelist {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+      }
+      #games #gamelist button {
+        height: auto;
+        font-size: clamp(17px, 4.4vw, 22px);
+        padding: 6px 4px;
+      }
+      #games button.last {
+        outline: 3px solid #ffd23f;
+        outline-offset: 1px;
+      }
+      #games button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #games .menu-button {
+        align-self: center;
+      }
+      body.selecting #title {
+        display: flex;
+        pointer-events: none;
+        animation: titleOut 0.3s ease-in both;
+      }
+      @keyframes titleOut {
+        to {
+          opacity: 0;
+          visibility: hidden;
+          transform: translateX(-50%) translateY(14px);
+        }
+      }
+      @keyframes gamesIn {
+        from {
+          opacity: 0;
+          transform: translateY(14px);
+        }
+      }
       /* The title menu, under the 3D logo (royale.js TitleScreen): two
-         sections, each a caption over a pair of buttons. Multiplayer is Apple
-         Royale: its bots (a radio group), then Local or Online (red). Single
-         player is Apple Toss and Apple Run (leaf green). */
+         sections, each a caption over its choices. Multiplayer is Apple
+         Royale's games of ten apples: its bots (a radio group), then Local or
+         Online (red; then which game: #games). Single
+         player is Apple Toss, Apple Run and Apple Ninja (leaf green). */
       #title {
         display: none;
         position: absolute;
@@ -217,11 +299,13 @@
       #titlemsg:empty {
         display: none;
       }
-      #title .play {
+      #title .play,
+      #games .play {
         display: flex;
         gap: 12px;
       }
-      #title .play button {
+      #title .play button,
+      #games .play button {
         flex: 1;
         font: inherit;
         font-size: clamp(26px, 7vw, 34px);
@@ -234,16 +318,19 @@
         text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
         cursor: pointer;
       }
-      #title .play button:active {
+      #title .play button:active,
+      #games .play button:active {
         transform: translateY(4px);
         box-shadow: 0 1px 0 #2a1208;
       }
-      #title .play small {
+      #title .play small,
+      #games .play small {
         display: block;
         font-size: 0.5em;
         opacity: 0.85;
       }
-      #title .caption {
+      #title .caption,
+      #games .caption {
         margin: 0 0 -4px;
         text-align: center;
         color: #fff;
@@ -255,17 +342,20 @@
       }
       /* Single player: as Royale's buttons (the small line first),
          in leaf green. */
-      #title .solo button {
+      #title .solo button,
+      #games .solo button {
         height: var(--play-h);
         padding: 0;
         background: #4e8a37;
         border-color: #16300f;
         box-shadow: 0 5px 0 #16300f;
       }
-      #title .solo button:active {
+      #title .solo button:active,
+      #games .solo button:active {
         box-shadow: 0 1px 0 #16300f;
       }
-      #title .solo button.busy {
+      #title .solo button.busy,
+      #games .solo button.busy {
         opacity: 0.6; /* loading, the first time */
       }
       /* The solo games (toss.js, run.js, ninja.js), played on this page: their
@@ -283,6 +373,7 @@
       body.solo #soloHud,
       body.solo-toss #wind,
       body.solo-run #msg,
+      body.solo-3d #msg,
       body.solo-ninja #msg {
         display: block;
       }
@@ -290,11 +381,12 @@
         display: flex;
         pointer-events: auto;
       }
-      body.solo #hud,
+      /* The 3D party games keep Royale's status line, names and banner. */
+      body.solo:not(.solo-3d) #hud,
       body.solo #topright,
       body.solo #touch,
-      body.solo #names,
-      body.solo #banner {
+      body.solo:not(.solo-3d) #names,
+      body.solo:not(.solo-3d) #banner {
         display: none;
       }
       #soloHud {
@@ -328,6 +420,30 @@
           transform: scale(0);
           opacity: 0;
         }
+      }
+      /* The 3D party games' stick (arena3d.js), where the thumb landed. */
+      .stick {
+        display: none;
+        position: absolute;
+        left: -56px;
+        top: -56px;
+        width: 112px;
+        height: 112px;
+        margin: 0;
+        border: 3px solid rgba(255, 255, 255, 0.55);
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.18);
+        pointer-events: none;
+        z-index: 5;
+      }
+      .stick i {
+        position: absolute;
+        left: 30px;
+        top: 30px;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.8);
       }
       /* Toss, down from the top, clear of where the apple flies: the distances,
          then Menu and the score, then the wind. */
@@ -514,10 +630,18 @@
       <div id="bar"></div>
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
+    <div id="games">
+      <div>
+        <p class="caption">Choose a game</p>
+        <div class="play" id="random"></div>
+        <div class="play solo" id="gamelist"></div>
+        <button class="menu-button" data-game="back">Back</button>
+      </div>
+    </div>
     <div id="banner"></div>
     <div id="title">
       <p id="titlemsg"></p>
-      <p class="caption">Multiplayer · Apple Royale</p>
+      <p class="caption">Multiplayer</p>
       <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
       <div class="play">
         <button data-act="local">Local<small>vs bots</small></button>
@@ -628,6 +752,10 @@
     <script src="toss.js"></script>
     <script src="run.js"></script>
     <script src="ninja.js"></script>
+    <script src="arena3d.js"></script>
+    <!-- The 3D party games, each signing up with PARTY3D (a missing one is just left out). -->
+    <script src="modes/sumo.js"></script>
+    <script src="modes/timber.js"></script>
     <script src="royale.js"></script>
   </body>
 </html>

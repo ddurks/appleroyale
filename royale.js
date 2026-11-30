@@ -12,7 +12,8 @@
 // between steps so motion stays smooth at any frame rate.
 // ═══════════════════════════════════════════════════════════════════════
 
-// Needs common.js, logo.js, grass.js, sliceBurst.js, core.js, net.js, bots.js.
+// Needs common.js, logo.js, grass.js, sliceBurst.js, core.js, net.js, bots.js,
+// arena3d.js.
 
 const { C, Round } = APPLE_CORE;
 const {
@@ -53,6 +54,7 @@ const COLUMN_DEEP = 0.34; // how dark its leaves get, deepest inside
 const COLUMN_OPEN_TIME = 1.4; // seconds for the near half to fade away as a round begins
 const GO_BANNER_TIME = 0.6; // "GO!" stays up this long after the countdown
 const ASCENT_TIME = 2; // seconds for the view to rise back up to the title's sky
+const LOGO_OUT_TIME = 0.3; // the logo fading as the choice of game comes in
 const LOGO_IN_TIME = 0.7; // …where the logo fades in over this long, from when the view's all but there
 const SOLO_OUT = [0.35, 0.9]; // a solo game's picture fades from over the sky between these shares of the way up
 
@@ -97,6 +99,12 @@ const BOT_TIERS = [
   { name: "Hard", level: 0.6 },
 ];
 const DIFFICULTY_KEY = "appleRoyale.difficulty";
+// The games of ten apples, picked after Local or Online (or one at random
+// each round): Royale (core.js) and the 3D party games (arena3d.js,
+// modes/*.js; against bots only).
+const MODES = [{ id: "royale", name: "Royale" }];
+const MODE_KEY = "appleRoyale.mode";
+const games = () => [...MODES, ...PARTY3D.list];
 // Leaving the title, the camera falls from the sky past the treetop (its
 // crown sits CROWN_SCREENS screens of canopy above the lobby's view) and
 // down to the lobby (logo.js FALL_TIME), the logo's apple coming along.
@@ -797,15 +805,23 @@ class Game {
     this.difficulty = 1; // Normal
     const d = store.get(DIFFICULTY_KEY);
     if (d !== null && BOT_TIERS[+d]) this.difficulty = +d;
+    this.pick = "random"; // the lobby's choice: "random", or one of games()
+    if (games().some((m) => m.id === store.get(MODE_KEY))) this.pick = store.get(MODE_KEY);
+    this.mode = "royale"; // the game being played, of games()
     this.online = null; // online state while connected (see _goOnline)
+    this.solos = {}; // the solo and 3D party games built so far, by id (_buildSolo)
     this.logoIn = null; // how far the logo has faded in (_fadeLogoIn); null once it's all there
     window.addEventListener("keydown", (e) => {
       if (typing(e)) return;
       if (this.state === "title") {
         const m = /^Digit([1-3])$/.exec(e.code);
         if (m) this._setDifficulty(+m[1] - 1);
-        if (e.code === "Enter" || e.code === "KeyL") this._play(false);
-        if (e.code === "KeyO") this._play(true);
+        if (e.code === "Enter" || e.code === "KeyL") this._openSelect(false);
+        if (e.code === "KeyO") this._openSelect(true);
+      } else if (this.state === "select") {
+        if (e.code === "Enter") this._pickGame("random", document.querySelector('#games [data-game="random"]'));
+        if (e.code === "Escape") this._closeSelect();
+        return;
       } else if (e.code === "Escape") this._menu();
       if (this.solo) return; // its own keys
       if (e.code === "KeyG") this._startNow();
@@ -816,7 +832,14 @@ class Game {
       if (!el || this.state !== "title") return;
       const act = el.dataset.act;
       if (act === "toss" || act === "run" || act === "ninja") this._playSolo(act, el);
-      else this._play(act === "online");
+      else this._openSelect(act === "online");
+    });
+    // The choice of game, after Local or Online: one, random, or back.
+    document.getElementById("games").addEventListener("click", (e) => {
+      const el = e.target.closest("[data-game]");
+      if (!el || el.disabled || this.state !== "select") return;
+      if (el.dataset.game === "back") this._closeSelect();
+      else this._pickGame(el.dataset.game, el);
     });
     // The bots, in the title's multiplayer section.
     document.getElementById("tiers").addEventListener("click", (e) => {
@@ -899,6 +922,14 @@ class Game {
     this.difficulty = i;
     store.set(DIFFICULTY_KEY, String(i));
     this._renderTitleMenu();
+  }
+
+  // The game to play: the one picked, or one at random (not the one just
+  // played).
+  _chooseGame() {
+    if (this.pick !== "random") return this.pick;
+    const ids = games().map((m) => m.id).filter((id) => id !== this.mode);
+    return ids[Math.floor(Math.random() * ids.length)];
   }
 
   _setTilt(on) {
@@ -1086,6 +1117,16 @@ class Game {
     if (a.t >= ASCENT_TIME) this._showTitle(a.message);
   }
 
+  // The logo, fading out as the choice of game comes in.
+  _fadeLogoOut(dt) {
+    if (this.logoOut == null) return;
+    this.logoOut = Math.min(1, this.logoOut + dt / LOGO_OUT_TIME);
+    this.logo.fade(1 - this.logoOut);
+    if (this.logoOut < 1) return;
+    this.logo.show(false);
+    this.logoOut = null;
+  }
+
   // The logo, fading in at the end of the way back up (and on, in the title).
   _fadeLogoIn(dt) {
     if (this.logoIn === null) return;
@@ -1094,8 +1135,68 @@ class Game {
     if (this.logoIn === 1) this.logoIn = null;
   }
 
-  // Local or Online, from the title: into that lobby.
-  _play(online) {
+  // Local or Online, from the title: the title fades away and, in the same
+  // sky, the choice of game fades in (index.html #games).
+  _openSelect(online) {
+    this.state = "select";
+    this.selectOnline = online;
+    // Online it's Royale's alone (the 3D games aren't online yet).
+    const button = (id, name, note) => {
+      const off = online && id !== "royale";
+      return `<button data-game="${id}"${off ? " disabled" : ""}>${name}<small>${off ? "vs bots only" : note}</small></button>`;
+    };
+    document.getElementById("gamelist").innerHTML = games()
+      .map((m) => button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree"))
+      .join("");
+    document.getElementById("random").innerHTML = button("random", "Random", "a different game each round");
+    document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    document.body.classList.remove("titlescreen");
+    document.body.classList.add("selecting");
+    this.logoIn = null;
+    this.logoOut = 0;
+  }
+
+  // Back from the choice of game to the title, the logo fading back in.
+  _closeSelect() {
+    if (this.soloLoading) return;
+    this.state = "title";
+    document.body.classList.remove("selecting");
+    document.body.classList.add("titlescreen");
+    this.logo.show(true);
+    this.logoIn = this.logoOut === null ? 0 : 1 - this.logoOut;
+    this.logoOut = null;
+  }
+
+  // The game picked (`id`, or "random", from its button `btn`) begins: one
+  // in the tree falls from the sky into its lobby; a 3D one (built the
+  // first time, the button busy meanwhile) fades in, its own lobby first.
+  async _pickGame(id, btn) {
+    if (this.soloLoading) return;
+    this.pick = id;
+    store.set(MODE_KEY, id);
+    const game = this.selectOnline ? "royale" : this._chooseGame();
+    if (!this._party3d(game)) return this._play(this.selectOnline, game);
+    if (!this.solos[game]) {
+      this.soloLoading = true;
+      btn.classList.add("busy");
+      await this._buildSolo(game);
+      btn.classList.remove("busy");
+      this.soloLoading = false;
+      if (this.state !== "select") return;
+    }
+    this.fader.from(this.scene, this.camera, [this.logo.root]);
+    document.body.classList.remove("selecting");
+    this.logo.show(false);
+    this.logoOut = null;
+    this.clouds.show(false);
+    this._enter3d(game);
+  }
+
+  // Into the tree with `game` (of games()), online or not: its lobby.
+  _play(online, game) {
+    this.mode = game;
+    document.body.classList.remove("selecting");
+    this.logoOut = null;
     this.input.sample(); // drop taps made on the title
     document.body.classList.add("royale");
     if (this.iconColour !== this.colour) this._initActionIcon(); // the action button's apple, in your new colour
@@ -1119,12 +1220,10 @@ class Game {
   // falls into it as the title's sky fades away.
   async _playSolo(kind, btn) {
     if (this.soloLoading) return;
-    this.solos = this.solos || {};
     if (!this.solos[kind]) {
       this.soloLoading = true;
       btn.classList.add("busy");
-      const Mode = { toss: Toss, run: Run, ninja: Ninja }[kind];
-      this.solos[kind] = await Mode.create(this.engine, this.engine.getRenderingCanvas());
+      await this._buildSolo(kind);
       btn.classList.remove("busy");
       this.soloLoading = false;
       if (this.state !== "title") return;
@@ -1136,16 +1235,86 @@ class Game {
     this.state = "solo";
     this.solo = this.solos[kind];
     document.body.classList.add("solo", `solo-${kind}`);
+    if (this._party3d(kind)) document.body.classList.add("solo-3d"); // (from the console: the title has no 3D games)
     this.solo.enter(band);
     this._updateBar();
+  }
+
+  // A solo game or a 3D party game, built the first time it's wanted (into
+  // this.solos).
+  _buildSolo(kind) {
+    this.soloBuilds = this.soloBuilds || {};
+    if (!this.soloBuilds[kind]) {
+      const Mode = { toss: Toss, run: Run, ninja: Ninja }[kind] || this._party3d(kind).Mode;
+      this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas()).then((s) => (this.solos[kind] = s));
+    }
+    return this.soloBuilds[kind];
+  }
+
+  // One of the 3D party games (arena3d.js, modes/*.js), by its id.
+  _party3d(id) {
+    return PARTY3D.list.find((m) => m.id === id);
+  }
+
+  // Into the 3D party game `kind` (built): its lobby, then its round.
+  // Played out, it's on to the next game (_again).
+  _enter3d(kind) {
+    if (this.round) {
+      this._clearRound();
+      this.round = null;
+    }
+    this.setBanner("");
+    document.body.classList.remove("royale");
+    this.mode = kind;
+    this.state = "solo";
+    this.solo = this.solos[kind];
+    this.solo.onAgain = () => this._again();
+    document.body.classList.add("solo", `solo-${kind}`, "solo-3d");
+    this.solo.enter();
+    this._updateBar();
+    this._queueNext();
+  }
+
+  // The game after this one: the same, or (picked at random) another; a 3D
+  // one is built meanwhile.
+  _queueNext() {
+    this.next = this._chooseGame();
+    if (this._party3d(this.next)) this._buildSolo(this.next);
+  }
+
+  // A game's played out (offline): on to the next, from the tree's or a 3D
+  // game's last picture.
+  async _again() {
+    if (this.againing) return;
+    const from = this.solo || this.round;
+    const game = this.next;
+    if (this._party3d(game)) {
+      this.againing = true;
+      await this._buildSolo(game);
+      this.againing = false;
+      if ((this.solo || this.round) !== from) return; // gone back to the title meanwhile
+    }
+    if (this.solo) {
+      this.fader.from(this.solo.scene, this.solo.camera);
+      this._endSolo();
+    } else this.fader.from(this.scene, this.camera);
+    if (this._party3d(game)) return this._enter3d(game);
+    document.body.classList.add("royale");
+    this.mode = game;
+    this._startLobby();
+  }
+
+  _endSolo() {
+    this.solo.leave();
+    this.solo.onAgain = null;
+    this.solo = null;
+    document.body.classList.remove("solo", ...[...document.body.classList].filter((c) => c.startsWith("solo-")));
   }
 
   // Out of a solo game, back up to the title (_beginAscent).
   _leaveSolo() {
     const solo = this.solo;
-    solo.leave();
-    this.solo = null;
-    document.body.classList.remove("solo", "solo-toss", "solo-run", "solo-ninja");
+    this._endSolo();
     this._beginAscent(undefined, solo);
   }
 
@@ -1242,7 +1411,12 @@ class Game {
       if (this.lobbyClouds) this.lobbyClouds.update(dt);
       this._updateActionIcon();
       this._updateColumn(dt);
-      if (this.lobbyGrass) this.lobbyGrass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t)); // a breeze, rising and falling
+      if (this.lobbyGrass) {
+        this.lobbyGrass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t)); // a breeze, rising and falling
+        // The grass gives way round the feet of the apples standing in it.
+        const near = (v) => v.core && v.core.alive && v.y - APPLE_FOOT < LOBBY_GROUND_Y + 0.4;
+        this.lobbyGrass.press(this.views.map((v) => near(v) && { x: v.x, y: LOBBY_GROUND_Y, z: 0, r: 0.9 }), true);
+      }
     });
 
     this.logo = new Logo(scene, this.camera, titleWords, this.appleContainer, this.faceTextures, () => this._logoBand());
@@ -1285,9 +1459,11 @@ class Game {
     this.labels = [];
   }
 
+  // A local lobby, for Royale.
   _startLobby() {
     this._hideTitle();
     this._clearRound();
+    this._queueNext();
 
     this.round = new Round({ seed: (Math.random() * 2 ** 32) >>> 0, fillAhead: this._fillAhead(), ceiling: this._ceiling() });
     this.state = "lobby";
@@ -1394,12 +1570,13 @@ class Game {
   _update(dt) {
     if (this.state === "loading") return;
     this.t += dt;
-    if (this.state === "title") {
+    if (this.state === "title" || this.state === "select") {
       this._placeCrown(); // the view's size may have changed
       this.clouds.update(dt);
       this.logo.update(dt);
       this._placePicks();
       this._fadeLogoIn(dt);
+      this._fadeLogoOut(dt);
       return;
     }
     if (this.state === "ascent") {
@@ -1425,7 +1602,7 @@ class Game {
     const alpha = this.state === "over" ? 1 : this.acc / DT;
 
     if (this.state === "over" && this.input.consumeRestart()) {
-      this._startLobby();
+      this._again();
       return;
     }
 
@@ -2004,10 +2181,13 @@ class Game {
     paintApple(this.logo.apple.node, this.colour);
   }
 
-  // Apple i's colour: yours your own; online, each player's (bots red).
+  // Apple i's colour: yours your own; online, each player's (bots red);
+  // offline, the bots take the other colours in turn, never yours.
   _colourOf(i) {
     if (i === this.humanIdx) return this.colour;
-    return (this.online && this.online.colours && this.online.colours[i]) || 0;
+    if (this.online) return (this.online.colours && this.online.colours[i]) || 0;
+    const others = APPLE_COLOURS.map((_, c) => c).filter((c) => c !== this.colour);
+    return others[(i - (i > this.humanIdx ? 1 : 0)) % others.length];
   }
 
   // The colour arrows, either side of the logo's apple.
@@ -2060,17 +2240,35 @@ class Game {
     const canvas = this.engine.getRenderingCanvas();
     const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
     const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
-    for (const v of this.views) {
+    // Yours first; a bot's name that would overlap one already shown isn't.
+    const placed = [];
+    const order = [...this.views].sort((a, b) => (b.index === this.humanIdx) - (a.index === this.humanIdx));
+    for (const v of order) {
       const el = this.labels[v.index];
-      const show = v.core.alive;
-      el.style.display = show ? "" : "none";
-      if (!show) continue;
+      let show = v.core.alive;
+      if (!show) {
+        el.style.display = "none";
+        continue;
+      }
       const name = this._nameOf(v.index);
-      if (el.textContent !== name) el.textContent = name;
+      if (el.textContent !== name) {
+        el.textContent = name;
+        el.size = null;
+      }
       el.classList.toggle("me", v.index === this.humanIdx);
       el.classList.toggle("bot", this._isBot(v.index));
       const p = BABYLON.Vector3.Project(new V3(v.x, v.y - APPLE_FOOT - 0.1, 0), BABYLON.Matrix.IdentityReadOnly, vpm, vp);
       const y = Math.min(p.y, canvas.clientHeight - 24); // keep it on screen (the lobby ground is at the very bottom)
+      // Its size, measured once per name and screen width.
+      if (!el.size || el.size.vw !== innerWidth) {
+        el.style.display = "";
+        el.size = el.offsetWidth ? { vw: innerWidth, w: el.offsetWidth, h: el.offsetHeight } : null;
+      }
+      const { w, h } = el.size || { w: 0, h: 0 };
+      if (this._isBot(v.index)) show = !placed.some((q) => Math.abs(q.x - p.x) < (q.w + w) / 2 && Math.abs(q.y - y) < (q.h + h) / 2);
+      el.style.display = show ? "" : "none";
+      if (!show) continue;
+      placed.push({ x: p.x, y, w, h });
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`;
     }
   }
@@ -2108,10 +2306,12 @@ class Game {
     }
   }
 
-  setBanner(text) {
+  // Big words mid-screen; `how` for a game's what-to-do, smaller, in lines.
+  setBanner(text, how = false) {
     if (!this.banner) return;
     this.banner.textContent = text;
     this.banner.style.display = text ? "block" : "none";
+    this.banner.classList.toggle("how", how);
   }
 
   // The tree: its foot standing on the lobby's ground, and

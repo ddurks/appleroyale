@@ -104,13 +104,36 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 - The rules live in `core.js` (no graphics; fixed 1/60 s steps), shared by
   the game, the bot lab and the multiplayer server. `royale.js` feeds it
   inputs and draws it.
-- The title screen: Royale's **Local** (vs bots; **Enter**) or **Online**
-  (vs players; **O**), then the three solo games, local only, in green
+- The title screen: Apple Royale's games of ten apples, **Local** (vs bots;
+  **Enter**) or **Online** (vs players; **O**; Royale only), then the three solo games, local only, in green
   (**Apple Toss**, **Apple Run**, **Apple Ninja**; the first time, they load). The arrows either side of the logo's apple change your apple's colour (`APPLE_COLOURS` in `common.js`): remembered, yours in every game, and seen by the others online. Bot difficulty **Easy / Normal / Hard** (keys **1–3**) and, on touch
-  screens, controls **Buttons / Tilt**; both remembered. **Menu** (or
+  screens, controls **Buttons / Tilt**; both remembered. After Local or
+  Online the title fades away and the choice of game fades in, in the same
+  sky: **Random** (a different one each round; **Enter**) or one of
+  **Royale**, **stump sumo** or **timber!** (online, Royale only);
+  remembered; **Back** (or **Esc**) to the title. Royale falls into the
+  tree's lobby; a 3D game fades into its own lobby. Played out,
+  it's on to the next (the same, or at random another). **Menu** (or
   **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
+
+## Party 3d
+
+Two 3D games for ten apples (you and
+nine bots at the title's difficulty), each one file in `modes/` signing up
+with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
+the solo games are, each with its own lobby; names under the apples as in
+Royale (`NameTags`). One control for all: drag on the left half of the
+screen for a stick, touch the right half for the button (WASD/arrows and
+Space). Each file's rules run headless in node (`module.exports`), with no
+Babylon, in fixed steps, and were tuned by playing bots against exploit
+bots.
+
+- **stump sumo** (`sumo.js`): hold to wind up, let go to lunge; knock
+  them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
+- **timber!** (`timber.js`): trees round a clearing shake, show where
+  they'll land, and fall; some roll on as logs to jump.
 
 ## Apple Toss
 
