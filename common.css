@@ -13,6 +13,7 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none; /* no pull-to-refresh or bounce */
 }
 body {
   /* Pinned to the visible screen edges (on iOS Safari 100% / 100vh run on

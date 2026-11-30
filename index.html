@@ -107,7 +107,7 @@
         color: rgba(255, 255, 255, 0.6);
       }
       /* The lobby's buttons ("Menu", "Start now"). Not part of #hud, which
-         ignores pointers so taps reach the action button. */
+         ignores pointers so touches reach the game (the pad). */
       #bar {
         display: none;
         max-width: calc(100vw - 24px);
@@ -298,7 +298,6 @@
           transform: translateX(-50%) translateY(14px);
         }
       }
-      body.titlescreen #touch,
       body.falling #names {
         visibility: hidden;
       }
@@ -396,7 +395,6 @@
       /* The 3D party games keep Royale's status line, names and banner. */
       body.solo:not(.solo-3d) #hud,
       body.solo #topright,
-      body.solo #touch,
       body.solo:not(.solo-3d) #names,
       body.solo:not(.solo-3d) #banner {
         display: none;
@@ -433,75 +431,76 @@
           opacity: 0;
         }
       }
-      /* The 3D party games' stick (arena3d.js), where the thumb landed. */
-      .stick {
+      /* The pad's marks (arena3d.js Stick), faint, never a target: under a
+         drag a ring where its stick is and a knob under the thumb; a ripple
+         where a tap lands. */
+      .stick,
+      .tapDot {
         display: none;
         position: absolute;
-        left: -56px;
-        top: -56px;
-        width: 112px;
-        height: 112px;
-        margin: 0;
-        border: 3px solid rgba(255, 255, 255, 0.55);
-        border-radius: 50%;
-        background: rgba(0, 0, 0, 0.18);
+        left: 0;
+        top: 0;
         pointer-events: none;
         z-index: 5;
+      }
+      .stick {
+        margin: -56px 0 0 -56px;
+        width: 112px;
+        height: 112px;
+        box-sizing: border-box;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-radius: 50%;
       }
       .stick i {
         position: absolute;
-        left: 30px;
-        top: 30px;
-        width: 46px;
-        height: 46px;
+        left: 34px;
+        top: 34px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.35);
       }
-      /* Resting bottom left till a thumb comes down. */
-      .stick.rest {
-        opacity: 0.45;
+      .tapDot {
+        display: block;
+        margin: -22px 0 0 -22px;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.35);
+        opacity: 0;
       }
-      /* The button, bottom right: lit and pressed in while held; faded while
-         it'd do nothing; a ring round it filling as a wind-up does. */
-      .stickButton {
+      .tapDot.on {
+        animation: tapDot 0.3s ease-out;
+      }
+      @keyframes tapDot {
+        from {
+          opacity: 1;
+          scale: 0.4;
+        }
+        to {
+          opacity: 0;
+          scale: 1.3;
+        }
+      }
+      /* Royale's charge jump, round your apple (royale.js _updateCharge;
+         --charge 0..1): a ring filling, gold and glowing once full. */
+      #charge {
         display: none;
         position: absolute;
-        right: calc(28px + env(safe-area-inset-right));
-        bottom: calc(28px + env(safe-area-inset-bottom));
-        width: 104px;
-        height: 104px;
-        border: 3px solid rgba(255, 255, 255, 0.55);
+        left: 0;
+        top: 0;
         border-radius: 50%;
-        background: rgba(0, 0, 0, 0.18);
-        pointer-events: none;
-        z-index: 5;
-        transition: transform 60ms ease-out, opacity 120ms;
-      }
-      .stickButton.down {
-        background: rgba(255, 255, 255, 0.45);
-        transform: scale(0.9);
-      }
-      .stickButton.off {
-        opacity: 0.4;
-      }
-      .stickButton b {
-        position: absolute;
-        inset: -9px;
-        border-radius: 50%;
-        background: conic-gradient(#ffd60a calc(var(--charge, 0) * 1turn), transparent 0);
+        background: conic-gradient(#fff calc(var(--charge, 0) * 1turn), rgba(0, 0, 0, 0.3) 0);
         -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
         mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+        pointer-events: none;
       }
-      .stickButton span {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #fff;
-        font-size: 20px;
-        font-weight: 700;
-        text-shadow: 0 2px 0 #000;
+      #charge.full {
+        background: #ffd23f;
+        filter: drop-shadow(0 0 6px #ffd23f);
+      }
+      body:not(.royale) #charge {
+        display: none !important;
       }
       /* Toss, down from the top, clear of where the apple flies: the distances,
          then Menu and the score, then the wind. */
@@ -549,78 +548,6 @@
         line-height: 1.3;
         white-space: pre-line;
       }
-      /* Touch controls — touch devices only: three equal buttons across the
-         bottom (◀ ▶ and the action apple). A touch anywhere else on the game
-         view is also the action button (see InputManager). */
-      :root {
-        --pad-gap: 14px;
-        --pad-h: min(calc((100vw - 4 * var(--pad-gap)) / 3), 24vh);
-      }
-      #touch {
-        display: none;
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        gap: var(--pad-gap);
-        padding: 0 var(--pad-gap) 8px; /* close to the bottom of the screen */
-        pointer-events: none;
-      }
-      #touch button {
-        position: relative; /* drawn over the stem */
-        flex: 1;
-        min-width: 0; /* else Safari keeps each button as wide as its leaf image (431px) */
-        height: var(--pad-h);
-        border: 0;
-        padding: 0;
-        background: none;
-        pointer-events: auto;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-        -webkit-touch-callout: none;
-      }
-      /* A wide screen (a phone on its side): the leaves in the left corner
-         under one thumb, the apple in the right under the other, and the
-         middle of the view left clear. */
-      @media (min-aspect-ratio: 4/3) {
-        #touch button {
-          flex: 0 1 calc(var(--pad-h) * 1.6);
-        }
-        #action {
-          margin-left: auto;
-        }
-      }
-      /* The arrows are your apple's own leaves (rendered by royale.js);
-         a held one grows a little more. */
-      #touch button .leaf {
-        display: block;
-        width: 100%;
-        height: 100%;
-        /* On the bottom edge (the picture has next to no margin below). */
-        background: center bottom / contain no-repeat;
-        transform: scale(1.2); /* a bit bigger than the button; its margin is transparent */
-        transform-origin: center bottom;
-        transition: transform 80ms ease-out;
-        pointer-events: none;
-      }
-      /* The stem between the leaves, from the bottom of the screen (placed by
-         royale.js at the leaves' scale; its picture stretches lengthwise). */
-      #stem {
-        display: none;
-        position: absolute;
-        bottom: 0;
-        background: center / 100% 100% no-repeat;
-        pointer-events: none;
-      }
-      #touch button.down .leaf {
-        transform: scale(1.32); /* 1.1× when held */
-      }
-      /* Tilt steering on: the leaf arrows (and their stem) go; the apple stays. */
-      body.tilt #touch [data-code],
-      body.tilt #stem {
-        visibility: hidden;
-      }
       /* ?debug: the sizes the browser is really using (phone layout checks). */
       #debug {
         position: absolute;
@@ -635,77 +562,9 @@
         white-space: pre;
         pointer-events: none;
       }
-      #action {
-        position: relative;
-        overflow: visible;
-      }
-      /* Your apple (a picture, royale.js), feet on the button's bottom edge,
-         squashed and stretched from there; free to rise above the button. */
-      #actionApple {
-        position: absolute;
-        left: 0;
-        bottom: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        object-position: bottom;
-        transform-origin: 50% 100%;
-        pointer-events: none; /* presses go to the button */
-      }
-      #actionApple:not([src]) {
-        visibility: hidden;
-      }
-      #action.down #actionApple {
-        filter: brightness(1.15); /* lit while pressed */
-      }
-      /* A charge jump's charge (--charge, 0..1, from royale.js): a ring
-         filling round the apple, gold and glowing once full. */
-      #action::before {
-        content: "";
-        position: absolute;
-        left: 50%;
-        top: 0;
-        height: 100%;
-        aspect-ratio: 1;
-        transform: translateX(-50%) scale(1.12);
-        border-radius: 50%;
-        background: conic-gradient(#fff calc(var(--charge, 0) * 1turn), rgba(0, 0, 0, 0.3) 0);
-        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
-        mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
-        opacity: 0;
-        transition: opacity 0.1s;
-        pointer-events: none;
-      }
-      #action.charging::before {
-        opacity: 1;
-      }
-      #action.full::before {
-        background: #ffd23f;
-        filter: drop-shadow(0 0 6px #ffd23f);
-      }
-      /* What a press does now (royale.js): jump, or pound in the air. */
-      #actionHint {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 100%;
-        margin-bottom: 8%; /* clear of the ring */
-        color: #fff;
-        font: 16px "DrawvidHand", "Comic Sans MS", cursive, sans-serif; /* the button's own font isn't the page's */
-        text-align: center;
-        text-shadow: 0 2px 0 #000, 0 0 6px rgba(0, 0, 0, 0.8);
-        pointer-events: none;
-      }
-      /* Only where the touch bar's pictures are rendered, once, then gone. */
-      #action canvas {
-        position: absolute;
-        width: 64px;
-        height: 64px;
-        visibility: hidden;
-      }
-      /* Buttons or tilt: on touch screens, in Royale's lobbies and rounds
-         (body.royale, royale.js), at the top as Toss's distances are, Menu,
-         the status and your name under it. */
+      /* Drag or tilt: on touch screens, in the lobbies and rounds of every
+         game in the tree (body.royale and body.solo-3d, royale.js), at the
+         top as Toss's distances are, Menu, the status and your name under it. */
       #controls {
         display: none;
         position: absolute;
@@ -715,14 +574,13 @@
         width: min(260px, calc(100vw - 32px));
       }
       @media (hover: none) and (pointer: coarse) {
-        #touch {
-          display: flex;
-        }
-        body.royale #controls {
+        body.royale #controls,
+        body.solo-3d #controls {
           display: flex;
         }
         body.royale #topleft,
-        body.royale #topright {
+        body.royale #topright,
+        body.solo-3d #topleft {
           top: 68px;
         }
       }
@@ -772,18 +630,7 @@
     <div id="wind"></div>
     <div id="dist" class="radio" role="radiogroup" aria-label="Distance"></div>
     <div id="msg"></div>
-    <div id="touch">
-      <!-- Filled with your apple's leaves and stem once they're rendered (royale.js). -->
-      <div id="stem"></div>
-      <button data-code="ArrowLeft" aria-label="Move left"></button>
-      <button data-code="ArrowRight" aria-label="Move right"></button>
-      <button id="action" aria-label="Jump / pound">
-        <img id="actionApple" alt="" />
-        <span id="actionHint"></span>
-        <canvas id="actionCanvas"></canvas>
-      </button>
-    </div>
-
+    <div id="charge"></div>
     <script>
       // Fit the page to exactly what's visible. On iOS Safari the layout
       // viewport can be bigger than the screen (under the floating toolbar)
@@ -837,7 +684,6 @@
             `body   ${r("body")}`,
             `canvas ${r("#renderCanvas")}`,
             `hud    ${r("#hud")}`,
-            `touch  ${r("#touch")}`,
           ].join("\n");
         }, 250);
       }
@@ -848,6 +694,9 @@
           if (e.target.tagName !== "INPUT") e.preventDefault();
         });
       }
+      // No pinch zoom on iOS, which ignores maximum-scale (the canvas's
+      // touch-action: none stops a double tap's).
+      document.addEventListener("gesturestart", (e) => e.preventDefault());
     </script>
     <!-- The engine, from npm (`npm install`; deploy.sh uploads these files). -->
     <script src="node_modules/babylonjs/babylon.js"></script>
