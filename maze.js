@@ -4,7 +4,7 @@
 // sensor). A handful of levels, easy to hard, then mazes made up as you go,
 // bigger and with more holes.
 
-// Needs common.js, logo.js and grass.js; askTilt and isTouch from royale.js.
+// Needs common.js, logo.js, grass.js, arena3d.js (Tilt), and isTouch from royale.js.
 
 (function () {
   "use strict";
@@ -171,10 +171,8 @@
   const WALL_GRIP = 0.12; // speed along a wall lost on hitting it, a share
   const BUMP = 2.5; // a hit this hard (units/s) buzzes the phone
 
-  // The tilt: degrees from how the phone was held when the level started,
-  // nothing inside DEAD, full at FULL; eased over TILT_EASE seconds.
-  const TILT_DEAD = 1.5;
-  const TILT_FULL = 15;
+  // The tilt (arena3d.js Tilt, measured from how the phone was held when
+  // the level started), the keys or a drag, eased over TILT_EASE seconds.
   const TILT_EASE = 0.1;
   const DRAG_PX = 70; // a drag this far tilts it all the way
   const BOARD_TILT = 0.1; // how far the box is seen to tilt, radians
@@ -189,7 +187,6 @@
 
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
-  const wrap = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
 
   // ─── Levels ──────────────────────────────────────────────────────────
 
@@ -397,8 +394,6 @@
       this.pos = { x: 0, z: 0 };
       this.vel = { x: 0, z: 0 };
       this.tilt = { x: 0, z: 0 }; // eased, in the box's directions, each −1…1
-      this.raw = null; // the last tilt reading, { beta, gamma }
-      this.zero = null; // …and the one it's measured from
       this.keys = new Set();
       this.drag = null; // a finger tilting the box: where it went down, and where it is
       this.acc = 0;
@@ -582,7 +577,7 @@
     // Rolling from here: the tilt measured from how the phone's held now.
     _play() {
       this.state = "play";
-      this.zero = this.raw;
+      Tilt.calibrate();
       this.acc = 0;
     }
 
@@ -621,11 +616,6 @@
     // ─── Input ─────────────────────────────────────────────────────────
 
     _bindInput() {
-      window.addEventListener("deviceorientation", (e) => {
-        if (e.beta === null || e.gamma === null) return;
-        this.raw = { beta: e.beta, gamma: e.gamma };
-        if (!this.zero) this.zero = this.raw; // the first reading, if none was there as the level started
-      });
       const codes = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, KeyW: 1, KeyS: 1, Space: 1, Enter: 1 };
       window.addEventListener("keydown", (e) => {
         if (!this.active || !codes[e.code]) return;
@@ -666,16 +656,9 @@
       } else if (k.size) {
         x = (k.has("ArrowRight") || k.has("KeyD")) - (k.has("ArrowLeft") || k.has("KeyA"));
         y = (k.has("ArrowUp") || k.has("KeyW")) - (k.has("ArrowDown") || k.has("KeyS"));
-      } else if (this.raw && this.zero) {
-        const db = wrap(this.raw.beta - this.zero.beta);
-        const dg = wrap(this.raw.gamma - this.zero.gamma);
-        // Degrees with the screen's right edge down (x) and its top edge
-        // down (y), whichever way up the screen is.
-        const angle = (((screen.orientation ? screen.orientation.angle : window.orientation) || 0) + 360) % 360;
-        [x, y] = angle === 90 ? [db, dg] : angle === 180 ? [-dg, db] : angle === 270 ? [-db, -dg] : [dg, -db];
-        const lean = Math.hypot(x, y);
-        const f = clamp((lean - TILT_DEAD) / (TILT_FULL - TILT_DEAD), 0, 1);
-        if (lean > 0) [x, y] = [(x / lean) * f, (y / lean) * f];
+      } else {
+        x = Tilt.x; // leaning right
+        y = Tilt.y; // tipping the top away
       }
       const len = Math.hypot(x, y);
       if (len > 1) [x, y] = [x / len, y / len];

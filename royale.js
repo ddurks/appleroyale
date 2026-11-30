@@ -1217,7 +1217,7 @@ class Game {
   // falls into it as the title's sky fades away.
   async _playSolo(kind, btn) {
     if (this.soloLoading) return;
-    if (kind === "maze") askTilt(); // steered by tilting: the tap that got here is iOS's leave to ask
+    if (kind === "maze") Tilt.ask(); // steered by tilting: the tap that got here is iOS's leave to ask
     if (!this.solos[kind]) {
       this.soloLoading = true;
       btn.classList.add("busy");

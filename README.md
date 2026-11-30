@@ -238,10 +238,10 @@ another model exported over it just works.
 
 `maze.js` (**Maze** under single player): your apple in a wooden box, a
 maze of low walls with holes in the floor, seen from above. Tilt the phone
-to roll it into the basket; the box tips as you do. The tilt is measured
-from how the phone is held as each level starts (no roll inside 1.5°, full
-at 15°, eased); iOS is asked for it by the tap that starts the game
-(`askTilt`). Without a tilt sensor: the arrow keys or WASD, or drag on the
+to roll it into the basket; the box tips as you do. The tilt (`Tilt` in
+`arena3d.js`, whatever the drag/tilt setting) tips from how the phone is
+held as each level starts; iOS is asked for it by the tap that starts the
+game. Without a tilt sensor: the arrow keys or WASD, or drag on the
 screen (70 px is all the way). The apple rolls in fixed steps, slowed by
 the floor, bouncing softly off the walls (a phone buzzes on a hard knock),
 and drops once its middle is over a hole: it sinks out of sight, the
