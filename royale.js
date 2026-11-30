@@ -1225,11 +1225,12 @@ class Game {
     this._beginDescent(fromY);
   }
 
-  // Apple Toss, Apple Run or Apple Ninja (`kind`), from the title's button `btn`: built
+  // Apple Toss, Apple Run, Apple Ninja or Apple Maze (`kind`), from the title's button `btn`: built
   // the first time (the logo idles on meanwhile), then the logo's apple
   // falls into it as the title's sky fades away.
   async _playSolo(kind, btn) {
     if (this.soloLoading) return;
+    if (kind === "maze") askTilt(); // steered by tilting: the tap that got here is iOS's leave to ask
     if (!this.solos[kind]) {
       this.soloLoading = true;
       btn.classList.add("busy");
@@ -1255,7 +1256,7 @@ class Game {
   _buildSolo(kind) {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
-      const Mode = { toss: Toss, run: Run, ninja: Ninja }[kind] || this._party3d(kind).Mode;
+      const Mode = { toss: Toss, run: Run, ninja: Ninja, maze: Maze }[kind] || this._party3d(kind).Mode;
       this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas()).then((s) => (this.solos[kind] = s));
     }
     return this.soloBuilds[kind];
