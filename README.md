@@ -106,12 +106,14 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   inputs and draws it.
 - The title screen: two buttons, one over the other as an apple's leaf
   over its fruit: **Single player** (green; **S**) and **Multiplayer**
-  (red; **Enter** or **M**). The
-  arrows either side of the logo's apple change your apple's colour
-  (`APPLE_COLOURS` in `common.js`): remembered, yours in every game, and
-  seen by the others online. Each button fades the title away and its
-  choice of games in, in the same sky; **Back** (or **Esc**) returns.
-  Multiplayer's has your name (shown under your apple), **vs bots** or
+  (red; **Enter** or **M**), one apple on the first and three on the
+  second. Each button fades the title away and its
+  choice of games in, in the same sky, each game with its picture;
+  **Back** (or **Esc**) returns.
+  Multiplayer's has your apple, with arrows either side that change its
+  colour (`APPLE_COLOURS` in `common.js`: remembered, the logo's apple's
+  and yours in every game, and seen by the others online), and your name
+  (shown under your apple), **vs bots** or
   **online**, the bots' difficulty **Easy / Normal / Hard** (vs bots; keys
   **1–3**), then **Random** (a different game each round; **Enter**) or
   **Royale**, **stump sumo** or **timber!** (online, Royale only); all
@@ -123,6 +125,12 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
+- The menus' pictures (`assets/thumbs/*.webp`: each game's, the title
+  buttons' apples, your apple in each colour) are taken from the game
+  itself by `node tools/thumbs.js` (headless Chrome, no packages; a minute
+  or so). A new game: add it as usual, then `node tools/thumbs.js <its id>`
+  (and `random`, for a multiplayer one, whose picture is made from the
+  others'); see the tool's header for catching it at a better moment.
 
 ## Party 3d
 

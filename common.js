@@ -119,8 +119,9 @@ class Face {
 
 // ─── Colours ─────────────────────────────────────────────────────────
 // The colours an apple comes in, each its body's: you choose yours on the
-// title (royale.js), and Apple Ninja tosses them all. The first is the
-// model's own red.
+// multiplayer screen (royale.js), and Apple Ninja tosses them all. The
+// first is the model's own red. A new one wants its picture for the
+// chooser: `node tools/thumbs.js apples`.
 
 const APPLE_COLOURS = [
   null,
