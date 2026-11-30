@@ -94,8 +94,9 @@
       this.prev = null;
       this.phase = null;
       this.phaseT = 0;
-      this.names = this.names || [];
-      this.colours = this.colours || [];
+      // (Names come only when they change: royale.js keeps the last.)
+      this.names = this.o.names || [];
+      this.colours = this.o.colours || [];
       m._newRound(s.seed);
       if (this.id === "timber") {
         m.state = "play";
@@ -193,7 +194,6 @@
       }
       this.phaseT += dt;
       this.dt = dt;
-      this.game.online.phase = ph;
       if (this.id === "stump") this._mirrorSumo(s0, s1, f);
       else this._mirrorTimber(s0, s1, f);
 
@@ -407,7 +407,7 @@
       const r = this.mode.round;
       if (!this.snaps.length || !r) return this.game._onlineStatus("");
       const left = r.apples.filter((a) => a.alive).length;
-      return this.game._onlineStatus(r.apples[0].alive ? `${left} apples left` : `you're out · ${left} left`);
+      return this.game._onlineStatus(r.apples[0].alive ? `${left} apples left` : `You're out · ${left} left`);
     }
   }
 

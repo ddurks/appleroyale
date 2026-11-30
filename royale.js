@@ -63,7 +63,13 @@ const SOLO_OUT = [0.35, 0.9]; // a solo game's picture fades from over the sky b
 const INTERP_STEPS = 4;
 // The server's message format (its engine.ts PROTOCOL): checked along with
 // the rules, so a page that speaks an older one is told to reload.
-const NET_PROTOCOL = 4;
+const NET_PROTOCOL = 5;
+// Why a room couldn't be joined (net.js onNoRoom), on the title.
+const NO_ROOM = {
+  none: "There's no lobby with that code.",
+  full: "That lobby's full.",
+  busy: "Too many tries: wait a minute and try again.",
+};
 // A snapshot's `me` (our apple in full) lists these, in the server's order.
 const ME_FIELDS = [
   "alive", "x", "y", "vx", "vy", "grounded", "coyote", "jumpBuffer", "jumpWindup",
@@ -825,6 +831,9 @@ class Game {
     if (games().some((m) => m.id === store.get(MODE_KEY))) this.pick = store.get(MODE_KEY);
     this.mode = "royale"; // the game being played, of games()
     this.online = null; // online state while connected (see _goOnline)
+    // A friend's lobby to join, from an invite (?room=CODE): the multiplayer
+    // screen opens online with a button for it.
+    this.invite = (new URLSearchParams(location.search).get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || null;
     this.solos = {}; // the solo and 3D party games built so far, by id (_buildSolo)
     this.logoIn = null; // how far the logo has faded in (_fadeLogoIn); null once it's all there
     window.addEventListener("keydown", (e) => {
@@ -859,6 +868,19 @@ class Game {
       if (el.dataset.solo) this._playSolo(el.dataset.solo, el);
       else if (el.dataset.game === "back") this._closeSelect();
       else this._pickGame(el.dataset.game, el);
+    });
+    document.getElementById("games").addEventListener("keydown", (e) => {
+      if (e.target.id === "code" && e.key === "Enter") this._pickGame("join", e.target);
+    });
+    // A private lobby's panel: its game (the host's to pick), start, invite.
+    document.getElementById("room").addEventListener("click", (e) => {
+      const el = e.target.closest("[data-pick], [data-room]");
+      const o = this.online;
+      if (!el || !o) return;
+      if (el.dataset.pick) o.net.pick(el.dataset.pick);
+      else if (el.dataset.room === "go") o.net.startNow();
+      else if (el.dataset.room === "share") this._invite(true);
+      else if (el.dataset.room === "copy") this._invite(false);
     });
     // The bots, on the multiplayer screen.
     document.getElementById("tiers").addEventListener("click", (e) => {
@@ -996,7 +1018,7 @@ class Game {
     this.logo.show(true);
     document.body.classList.remove("arriving", "royale");
     document.body.classList.add("titlescreen");
-    document.getElementById("titlemsg").textContent = message || "";
+    document.getElementById("titlemsg").textContent = message || (this.invite ? `You're invited to lobby ${this.invite}: Multiplayer to join.` : "");
     this._renderTitleMenu();
     this.setBanner("");
     this._updateHUD();
@@ -1157,9 +1179,10 @@ class Game {
   // Multiplayer or Single player (`kind`), from the title: the title fades
   // away and, in the same sky, that choice of games fades in (index.html
   // #games). Multiplayer's is vs bots (their difficulty) or online, then a
-  // game or random; online it's Royale's alone (the 3D games aren't online
-  // yet). Called again to switch between vs bots and online.
-  _openSelect(kind, online = false) {
+  // game or random; online, a public lobby of one, or a private lobby made or
+  // joined by its code (open online at once for an invite). Called again
+  // to switch between vs bots and online.
+  _openSelect(kind, online = !!this.invite) {
     const multi = kind === "multi";
     this.selectOnline = multi && online;
     document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : "Single player";
@@ -1169,14 +1192,18 @@ class Game {
     where.innerHTML = multi ? radio("where", [["bots", "vs bots"], ["online", "online"]], online ? "online" : "bots") : "";
     where.hidden = this.nameEl.hidden = !multi; // a name's only for the others to see
     document.getElementById("tiers").hidden = !multi || online; // online, the server's bots
-    const button = (id, name, note) => {
-      const off = online && id !== "royale";
-      return `<button data-game="${id}"${off ? " disabled" : ""}>${name}<small>${off ? "vs bots only" : note}</small></button>`;
-    };
+    const button = (id, name, note) => `<button data-game="${id}">${name}<small>${note}</small></button>`;
     document.getElementById("gamelist").innerHTML = multi
       ? games().map((m) => button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree")).join("")
       : SOLOS.map((m) => `<button data-solo="${m.id}">${m.name}<small>apple</small></button>`).join("");
     document.getElementById("random").innerHTML = multi ? button("random", "Random", "a different game each round") : "";
+    // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
+    const rooms = document.getElementById("rooms");
+    rooms.hidden = !this.selectOnline;
+    if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "your friend's lobby") + button("private", "Private lobby", "invite friends");
+    else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "their lobby")}`;
+    else rooms.innerHTML = button("private", "Private lobby", "invite friends") + button("code", "Join with code", "a friend's lobby");
+    if (this.codeEntry && this.selectOnline) document.getElementById("code").focus();
     if (multi) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
     if (this.state === "select") return;
     this.state = "select";
@@ -1189,6 +1216,12 @@ class Game {
   // Back from the choice of game to the title, the logo fading back in.
   _closeSelect() {
     if (this.soloLoading) return;
+    if (this.online && !this.online.view) {
+      // (Still connecting: never mind.)
+      this.online.net.close();
+      this.online = null;
+    }
+    this.codeEntry = false;
     this.state = "title";
     document.body.classList.remove("selecting");
     document.body.classList.add("titlescreen");
@@ -1202,6 +1235,7 @@ class Game {
   // first time, the button busy meanwhile) fades in, its own lobby first.
   async _pickGame(id, btn) {
     if (this.soloLoading) return;
+    if (this.selectOnline) return this._pickOnline(id, btn);
     this.pick = id;
     store.set(MODE_KEY, id);
     const game = this.selectOnline ? "royale" : this._chooseGame();
@@ -1237,7 +1271,6 @@ class Game {
       this._hideTitle();
       this.state = "lobby"; // the server's lobby, once one is found (_newMirror)
       this._buildLobby(); // the ground to land on meanwhile
-      this._goOnline();
       this._updateHUD();
     } else {
       this._startLobby();
@@ -1338,22 +1371,23 @@ class Game {
   _endSolo() {
     this.solo.leave();
     this.solo.onAgain = null;
+    this.solo.online = null;
     this.solo = null;
     document.body.classList.remove("solo", ...[...document.body.classList].filter((c) => c.startsWith("solo-")));
   }
 
-  // Out of a solo game, back up to the title (_beginAscent).
-  _leaveSolo() {
+  // Out of a solo game, back up to the title (_beginAscent), with a message.
+  _leaveSolo(message) {
     const solo = this.solo;
     this._endSolo();
-    this._beginAscent(undefined, solo);
+    this._beginAscent(message, solo);
   }
 
   // Back to the title (from a lobby, the end of an offline round, or a solo game).
   _menu() {
     this.againing = null; // the next game, if it's still being built, isn't wanted
-    if (this.solo) this._leaveSolo();
-    else if (this.online) this._goOffline();
+    if (this.online) this._goOffline();
+    else if (this.solo) this._leaveSolo();
     else if (this.state === "lobby" || this.state === "over") this._beginAscent();
   }
 
@@ -1742,15 +1776,47 @@ class Game {
   // else INTERP_STEPS behind the newest snapshot, blended between two.
 
   _startNow() {
-    if (this.online && this.online.mirror && this.state === "lobby") this.online.net.startNow();
+    if (this.online && this.online.phase === "lobby") this.online.net.startNow();
   }
 
-  _goOnline() {
+  // A choice on the multiplayer screen, online (`id`, from its button
+  // `btn`, busy till we're in): a game (or random) for a public lobby, a
+  // private lobby of our own, or a friend's by its code.
+  _pickOnline(id, btn) {
+    if (this.online) return; // (already on the way)
+    if (id === "code") {
+      this.codeEntry = true;
+      return this._openSelect("multi", true);
+    }
+    let entry;
+    if (id === "private") entry = { t: "mk", g: this.pick };
+    else if (id === "join") {
+      const code = (this.invite || document.getElementById("code").value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!code) return;
+      entry = { t: "jn", r: code };
+    } else {
+      this.pick = id;
+      store.set(MODE_KEY, id);
+      entry = { t: "q", g: id };
+    }
+    if (btn.tagName === "BUTTON") btn.classList.add("busy");
+    this._goOnline(entry, btn);
+  }
+
+  // Connect, and into a room (entry: net.js's). We stay on the menu till the
+  // server says what we're in (_onlineView).
+  _goOnline(entry, btn) {
     const name = this.playerName || "Apple";
-    this.online = {
+    const digest = (id) => (this._party3d(id) ? modeDigest(id, this._party3d(id).Rules) : "-");
+    const o = (this.online = {
       net: null,
-      mirror: null, // the core Round mirroring our match
-      rules: `${APPLE_CORE.rulesDigest()}.${NET_PROTOCOL}`,
+      view: null, // what's shown: "royale", a 3D game's id, or "wait" (the lobby ground: a round's on without us)
+      btn,
+      room: null, // the server's `rm`
+      phase: null, // the match's, as the newest snapshot has it
+      d3: null, // a 3D game's Online3D (online3d.js)
+      mirror: null, // the core Round mirroring our match (Royale)
+      rules: [APPLE_CORE.rulesDigest(), digest("stump"), digest("timber"), NET_PROTOCOL].join("."),
       snaps: [], // recent snapshots, oldest first
       renderK: 0, // the (fractional) server step others are drawn at
       events: [], // not yet shown: [id, step, type, ...]
@@ -1759,15 +1825,21 @@ class Game {
       seq: 0,
       humans: 0,
       acc: 0,
-    };
-    this.online.net = new AppleNet(name, this.colour, {
-      onHello: (rules) => {
-        if (rules !== this.online.rules) this._goOffline("This page is out of date — reload it to play online.");
-      },
-      onSnapshot: (s) => this._onSnapshot(s),
-      onClose: (reason) => this._goOffline(`Offline: ${reason}.`),
     });
-    this.setBanner("Connecting…");
+    const live = (fn) => (...args) => this.online === o && fn(...args);
+    o.net = new AppleNet(
+      name,
+      this.colour,
+      {
+        onHello: live((rules) => rules !== o.rules && this._goOffline("This page is out of date — reload it to play online.")),
+        onRoom: live((rm) => this._onRoom(rm)),
+        onNoRoom: live((why, rejoining) => this._goOffline(rejoining ? "Your lobby's gone." : NO_ROOM[why])),
+        onSnapshot: live((s) => this._onSnapshot(s)),
+        onReconnecting: live(() => (o.reconnecting = true)),
+        onClose: live((reason) => this._goOffline(`Offline: ${reason}.`)),
+      },
+      entry,
+    );
   }
 
   _goOffline(message) {
@@ -1775,9 +1847,192 @@ class Game {
     if (!o) return;
     this.online = null;
     o.net.close();
+    if (o.btn && o.btn.classList) o.btn.classList.remove("busy");
+    if (!o.view || o.room) this.invite = null; // (tried, or in: not again)
+    this._renderRoom();
     this.input.consumeRestart(); // a press from online doesn't restart offline
-    this._beginAscent(message);
+    if (!o.view) {
+      // Still on the menu: back to the title, with why.
+      this._closeSelect();
+      document.getElementById("titlemsg").textContent = message || "";
+    } else if (this.solo) this._leaveSolo(message);
+    else this._beginAscent(message);
     this.humanIdx = Math.floor(NUM_APPLES / 2);
+  }
+
+  // Our room, as it changes. In it with no round to play yet: the lobby's
+  // ground meanwhile.
+  _onRoom(rm) {
+    const o = this.online;
+    o.room = rm;
+    o.reconnecting = false;
+    if (rm.r === this.invite) {
+      this.invite = null;
+      const url = new URL(location.href);
+      url.searchParams.delete("room");
+      history.replaceState(null, "", url); // (a reload isn't another join)
+    }
+    if (rm.wait && !o.view) this._onlineView("wait");
+    this._renderRoom();
+  }
+
+  // The server's snapshot of our match: to Royale's mirror, or the 3D
+  // game's Online3D; a new game first shown (_onlineView).
+  _onSnapshot(s) {
+    const o = this.online;
+    if (!o || s.k === undefined) return; // not in a match yet
+    o.latest = s;
+    o.phase = s.ph;
+    o.lobbyLeft = s.lt;
+    if (s.n) {
+      // Sent with a match's first snapshot and when they change.
+      o.names = s.n;
+      o.humans = s.n.filter((n) => n).length;
+      o.colours = s.c;
+    }
+    const g = s.g || "royale";
+    if (o.view !== g) this._onlineView(g, s);
+    else if (g === "royale") this._onRoyaleSnapshot(s);
+    else o.d3.snapshot(s);
+  }
+
+  // Show `g` (a game, or "wait"): from the menu, Royale falls into the
+  // tree as offline and a 3D game fades in; between games, one fades into
+  // the next. A 3D game is built the first time (snapshots meanwhile
+  // dropped: it starts from the newest).
+  async _onlineView(g, s) {
+    const o = this.online;
+    if (o.switching) return;
+    if (this._party3d(g) && !this.solos[g]) {
+      o.switching = true;
+      await this._buildSolo(g);
+      o.switching = false;
+      if (this.online === o) this._onSnapshot(o.latest);
+      return;
+    }
+    const from = o.view;
+    o.view = g;
+    if (o.btn && o.btn.classList) o.btn.classList.remove("busy");
+    if (this._party3d(g)) {
+      if (!from) {
+        this.fader.from(this.scene, this.camera, [this.logo.root]);
+        document.body.classList.remove("selecting");
+        this.logo.show(false);
+        this.logoOut = null;
+        this.clouds.show(false);
+      } else if (this.solo) {
+        this.fader.from(this.solo.scene, this.solo.camera);
+        this._endSolo();
+      } else {
+        this.fader.from(this.scene, this.camera);
+        this._endDescent();
+      }
+      return this._enterOnline3d(g, s);
+    }
+    if (!from) this._play(true, "royale");
+    else if (this.solo) {
+      this.fader.from(this.solo.scene, this.solo.camera);
+      this._endSolo();
+      this._endDescent();
+      document.body.classList.add("royale");
+      this.mode = "royale";
+      this.state = "lobby";
+    }
+    o.mirror = null;
+    if (s) this._onRoyaleSnapshot(s);
+  }
+
+  // (Leaving the tree mid-fall from the title, or coming back to it from a
+  // 3D game: done falling, the treetop and its sky gone.)
+  _endDescent() {
+    this.descent = null;
+    document.body.classList.remove("falling");
+    this.logo.show(false);
+    this.crown.setEnabled(false);
+    this.clouds.show(false);
+  }
+
+  // Into the 3D game `g` (built), online: its drawing shows the server's
+  // round (online3d.js), and play again is the server's next round.
+  _enterOnline3d(g, s) {
+    const o = this.online;
+    if (this.round) {
+      this._clearRound();
+      this.round = null;
+    }
+    o.mirror = null;
+    this.setBanner("");
+    document.body.classList.remove("royale");
+    this.mode = g;
+    this.state = "solo";
+    this.solo = this.solos[g];
+    this.solo.onAgain = () => {};
+    o.d3 = this.solo.online = new Online3D(this.solo, this._party3d(g), this);
+    document.body.classList.add("solo", `solo-${g}`, "solo-3d");
+    this.solo.enter();
+    o.d3.snapshot(s);
+    this._updateBar();
+  }
+
+  // Each frame in a 3D game online (online3d.js): the bar and the room's panel.
+  _onlineTick() {
+    this._updateBar();
+    this._renderRoom();
+  }
+
+  // A private lobby's panel, top middle (index.html #room), in its lobby
+  // (or waiting for the round on): its code, who's in it, its game (the
+  // host picks), the host's start, and the invite.
+  _renderRoom() {
+    const o = this.online;
+    const room = o && o.room;
+    let html = "";
+    if (room && !room.pub && (o.phase === "lobby" || room.wait) && !this.descent) {
+      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      const css = (c) => (APPLE_COLOURS[c] ? `rgb(${APPLE_COLOURS[c].map((v) => Math.round(255 * v ** (1 / 2.2))).join(",")})` : "#d8262b");
+      const picks = [...games().map((m) => [m.id, m.name]), ["random", "Random"]];
+      const who = room.p.map((x) => `<li${x.a ? ' class="away"' : ""}><i style="background:${css(x.c)}"></i>${esc(x.n)}${x.h ? " ★" : ""}</li>`).join("");
+      const pick = room.host
+        ? `<div class="radio">${picks.map(([id, name]) => `<button data-pick="${id}" role="radio" aria-checked="${id === room.pick}">${name}</button>`).join("")}</div>`
+        : `<p>${esc(picks.find(([id]) => id === room.pick)[1])}</p>`;
+      const text = `Come play Apple Royale with me: ${this._inviteUrl(room.r)}`;
+      const invite = navigator.share
+        ? `<button data-room="share">Invite</button>`
+        : `<a class="button" href="sms:?&body=${encodeURIComponent(text)}">Text</a>`;
+      const go = room.host && !room.wait ? `<button data-room="go" class="on">Start</button>` : "";
+      html =
+        `<p>Lobby <b>${esc(room.r)}</b></p><ul>${who}</ul>${pick}` +
+        `<div class="acts">${invite}<button data-room="copy">${this.copied === room.r ? "Copied" : "Copy link"}</button>${go}</div>` +
+        (room.wait ? "<p>A round's on: you're in the next one</p>" : "");
+    }
+    if (html === this.roomHtml) return;
+    this.roomHtml = html;
+    const el = document.getElementById("room");
+    el.innerHTML = html;
+    el.hidden = !html;
+  }
+
+  // The link to our private lobby (keeping ?server and ?lag, for testing).
+  _inviteUrl(code) {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set("room", code);
+    const here = new URLSearchParams(location.search);
+    for (const k of ["server", "lag"]) if (here.get(k)) url.searchParams.set(k, here.get(k));
+    return url.toString();
+  }
+
+  // Invite friends to our lobby: the share sheet (`share`: text it, or
+  // whatever they like), else the link copied.
+  _invite(share) {
+    const code = this.online.room.r;
+    const url = this._inviteUrl(code);
+    if (share && navigator.share) return navigator.share({ title: "Apple Royale", text: "Come play Apple Royale with me", url }).catch(() => {});
+    const done = () => {
+      this.copied = code;
+      this._renderRoom();
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt("Copy this link:", url));
+    else prompt("Copy this link:", url);
   }
 
   // A fresh match (or our first): a mirror round in its lobby, lobby scenery.
@@ -1800,9 +2055,8 @@ class Game {
     this.setBanner("");
   }
 
-  _onSnapshot(s) {
+  _onRoyaleSnapshot(s) {
     const o = this.online;
-    if (!o || s.k === undefined) return; // not in a match yet
     // What a snapshot leaves out: values that only matter in another phase.
     s.tt ??= s.ph === "lobby" ? 0 : 1;
     s.cd ??= 0;
@@ -1823,14 +2077,7 @@ class Game {
 
     o.snaps.push(s);
     if (o.snaps.length > 40) o.snaps.shift();
-    if (s.n) {
-      // Sent with a match's first snapshot and when they change.
-      o.names = s.n;
-      o.humans = s.n.filter((n) => n).length;
-      o.colours = s.c;
-      for (const v of this.views) v.paint();
-    }
-    o.lobbyLeft = s.lt;
+    if (s.n) for (const v of this.views) v.paint(); // (o.names: _onSnapshot)
     for (const e of s.ev || []) {
       if (e[0] > o.lastEvent) o.events.push(e);
       o.lastEvent = Math.max(o.lastEvent, e[0]);
@@ -1974,16 +2221,20 @@ class Game {
     }
   }
 
-  _onlineStatus() {
+  // The status line online, in any game: `alive` is the game's own (how
+  // many are left) while a round's played.
+  _onlineStatus(alive) {
     const o = this.online;
-    if (!o.mirror) return "Online · finding a lobby…";
-    if (this.state === "lobby") {
+    const room = o.room;
+    if (o.reconnecting) return "Online · reconnecting…";
+    if (!o.phase || (room && room.wait)) return room && room.wait ? "Online · waiting for the next round" : "Online · finding a lobby…";
+    if (o.phase === "lobby") {
       const players = `${o.humans} player${o.humans > 1 ? "s" : ""}`;
-      return `Online · ${players} · starts in ${o.lobbyLeft}`;
+      if (!room || room.pub) return `Online · ${players} · starts in ${o.lobbyLeft}`;
+      return `Online · ${players} · ${room.host ? "start when you're ready" : "waiting for the host"}`;
     }
-    if (this.state === "transition") return "Online";
-    const status = this._aliveStatus();
-    return status ? `Online · ${status}` : "Online";
+    if (o.phase !== "playing") return "Online";
+    return alive ? `Online · ${alive}` : "Online";
   }
 
   // Start a shake unless a stronger one is still running.
@@ -2309,7 +2560,10 @@ class Game {
     if (!this.hud) return;
     this._updateBar();
     let text = "";
-    if (this.online) text = this._onlineStatus();
+    if (this.online) {
+      text = this._onlineStatus(this.online.mirror && this.state !== "over" ? this._aliveStatus() : "");
+      this._renderRoom();
+    }
     else if (this.state === "lobby") text = `Round starts in ${Math.max(0, Math.ceil(this.lobbyTimer))}`;
     else if (this.state !== "transition" && this.state !== "title" && this.state !== "ascent") text = this._aliveStatus();
     if (text !== this.hud.textContent) this.hud.textContent = text;
@@ -2323,13 +2577,14 @@ class Game {
   }
 
   // The lobby's buttons (top right): "Menu" (back to the title) and,
-  // online and alone in the lobby, "Start now".
+  // online and alone in a public lobby, "Start now" (a private one's host
+  // starts it from its panel: _renderRoom).
   _updateBar() {
     let html = "";
     const o = this.online;
     const menu = !!this.solo || (o ? this.state === "lobby" || !o.mirror : this.state === "lobby" || this.state === "over");
     if (this.menuBtn.hidden === menu) this.menuBtn.hidden = !menu;
-    if (o && o.mirror && this.state === "lobby" && o.humans === 1) html += `<span data-act="go" class="on">Start now</span>`;
+    if (o && o.phase === "lobby" && o.room && o.room.pub && o.humans === 1) html += `<span data-act="go" class="on">Start now</span>`;
     if (html !== this.barHtml) {
       this.barHtml = html;
       this.barEl.innerHTML = html;
