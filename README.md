@@ -120,7 +120,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 
 ## Party 3d
 
-Two 3D games for ten apples (you and
+Three 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
@@ -136,6 +136,14 @@ bots.
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
+- **Head Stack** (`stack.js`): windfalls rain into a clearing, each
+  showing its shadow first; stand under one and it stacks on your head.
+  Each apple in the tower is a springy upside-down pendulum on the one
+  under it, swaying as you start, stop and turn (and, later, in the wind);
+  lean too far and the top half tumbles off for anyone to catch. Tap to
+  bump (a short dash that shakes a tower), hold to brace (you stop; your
+  tower steadies). Every 10 s the two shortest towers are out (ties:
+  whoever has held that height longest stays).
 
 ## Apple Toss
 
