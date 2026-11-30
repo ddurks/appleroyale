@@ -374,7 +374,7 @@
       #games .solo button.busy {
         opacity: 0.6; /* loading, the first time */
       }
-      /* The solo games (toss.js, run.js, ninja.js), played on this page: their
+      /* The solo games (toss.js, run.js, ninja.js, copter.js), played on this page: their
          score top right, Toss's wind and distance, Run's and Ninja's message; Royale's own
          things hidden meanwhile. */
       #soloHud,
@@ -389,7 +389,8 @@
       body.solo #soloHud,
       body.solo-toss #wind,
       body.solo-run #msg,
-      body.solo-ninja #msg {
+      body.solo-ninja #msg,
+      body.solo-copter #msg {
         display: block;
       }
       body.solo-toss #dist {
@@ -763,6 +764,7 @@
     <script src="toss.js"></script>
     <script src="run.js"></script>
     <script src="ninja.js"></script>
+    <script src="copter.js"></script>
     <script src="arena3d.js"></script>
     <!-- The 3D party games, each signing up with PARTY3D (a missing one is just left out). -->
     <script src="modes/sumo.js"></script>

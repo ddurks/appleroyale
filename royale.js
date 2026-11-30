@@ -111,6 +111,7 @@ const SOLOS = [
   { id: "toss", name: "Toss" },
   { id: "run", name: "Run" },
   { id: "ninja", name: "Ninja" },
+  { id: "copter", name: "Copter" },
 ];
 // Leaving the title, the camera falls from the sky past the treetop (its
 // crown sits CROWN_SCREENS screens of canopy above the lobby's view) and
@@ -1277,7 +1278,7 @@ class Game {
   _buildSolo(kind) {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
-      const Mode = { toss: Toss, run: Run, ninja: Ninja }[kind] || this._party3d(kind).Mode;
+      const Mode = { toss: Toss, run: Run, ninja: Ninja, copter: Copter }[kind] || this._party3d(kind).Mode;
       this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas()).then((s) => (this.solos[kind] = s));
     }
     return this.soloBuilds[kind];

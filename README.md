@@ -31,7 +31,7 @@ down too.
 One page, `index.html`, with one engine and one title. `royale.js` is Apple
 Royale, the main game (with `core.js`, `net.js`, `bots.js`), and owns the
 page: the title, the render loop, and the switch into and out of the solo
-games, `toss.js` (`Toss`), `run.js` (`Run`) and `ninja.js` (`Ninja`). Each solo game is a scene
+games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`) and `copter.js` (`Copter`). Each solo game is a scene
 of its own, built on the page's engine the first time it's chosen, and only
 drawn while it's being played. (`toss.html` and `run.html` just send you to
 the title.) What they share:
@@ -117,7 +117,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   **Royale**, **stump sumo** or **timber!** (online, Royale only); all
   remembered. Royale falls into the tree's lobby; a 3D game fades into its
   own lobby. Played out, it's on to the next (the same, or at random
-  another). Single player's is Apple Toss, Apple Run and Apple Ninja (the
+  another). Single player's is Apple Toss, Apple Run, Apple Ninja and Apple Copter (the
   first time, they load; `SOLOS` in `royale.js`). On touch screens,
   controls **Buttons / Tilt** show in lobbies and rounds; remembered.
   **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
@@ -226,6 +226,30 @@ faces to you. The bomb is `assets/bomb.glb` (from `tools/bomb/bomb.blend`):
 the ball's middle at the origin, 0.85 in radius like the apple's body. A
 mesh with "spark" in its name flickers; nothing else about it is assumed, so
 another model exported over it just works.
+
+## Apple Copter
+
+`copter.js` (**Apple Copter** on the title screen): Flappy Bird with a
+helicopter apple. Your apple, in your colour, flies sideways through the
+orchard, its leaves spinning on its stem like a rotor, between bark trunks
+standing up from the field and limbs hanging down from above. Tap anywhere
+(or **Space**, **↑**, **W**) for a beat of the rotor: a lift up, as Flappy
+Bird's flap (a tap is the cleanest thing to do on a phone, and each one
+feels the same). Gravity pulls it down meanwhile. Touch a trunk, a limb or
+the ground, or fly off the top, and the run's over: knocked off the wood
+it tumbles down, eyes rolling, and bursts into slices on the ground. The
+score is gaps passed; it gets faster, the gaps smaller and closer, and
+further up or down from one to the next, the more you pass (the numbers
+are at the top of `copter.js`). Tap to go again.
+
+The apple faces you the whole way: its own face, focused, unless "o" on a
+good climb, "woah" falling fast, a grimace close by the wood, a frown low
+over the ground, elated every ten gaps, a grimace once it's knocked; its
+eyes on the next gap. It leans forward as it flies, back as it climbs, and
+wobbles, squashes and whirrs its rotor faster with each beat. The rotor is
+the model's leaves, which hang off two bones (named for eyebrows), turned
+together about the stem. Behind: the field, a row of Apple Toss's trees
+(`tosstree.glb`) and the clouds, passing slower the farther they are.
 
 ## Online
 
