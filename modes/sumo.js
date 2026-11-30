@@ -314,11 +314,11 @@
           a.lv = lungeV(a.charge);
           a.vx = a.fx * a.lv;
           a.vz = a.fz * a.lv;
+          this.events.push({ type: "lunge", i: a.i, charge: a.charge }); // (before _set lets the charge go)
           this._set(a, "lunge");
           a.landed = false;
           a.punch = punchOf(a, this.t);
           a.lungedAt = this.t;
-          this.events.push({ type: "lunge", i: a.i, charge: a.charge });
           return this._slide(a, LUNGE_DRAG);
         }
       } else if (a.state === "lunge") {
@@ -700,18 +700,8 @@
   const DROP_GAP = 0.12; // seconds between apples dropping onto the stump, in the lobby
   const CRACK = new BABYLON.Color3(0.15, 0.03, 0);
   const lerp = (a, b, t) => a + (b - a) * t;
-  // The colours after common.js's, so ten apples can each have their own.
-  const MORE_COLOURS = [
-    [0.3, 0.05, 0.38], // plum
-    [0.95, 0.42, 0.6], // pink
-    [0.12, 0.35, 0.85], // blue
-    [0.92, 0.9, 0.82], // white
-    [0.06, 0.06, 0.07], // black
-  ];
-  const colourOf = (c) => (c < APPLE_COLOURS.length ? APPLE_COLOURS[c] : MORE_COLOURS[c - APPLE_COLOURS.length]);
 
-  // The stump is stump.glb, the foot of Apple Toss's tree (as Sweeper's),
-  // big: its bark's edge is the outermost ring's, its top the plane y = 0,
+  // The stump is stump.glb, the foot of Apple Toss's tree, big: its bark's edge is the outermost ring's, its top the plane y = 0,
   // its roots' flare going into the ground (GROUND_Y). Its shape as modelled (it's
   // round): the bark, from the flare up to the top, as [radius, height, the
   // bark texture's v], and its normals there (out, up); the cut top's edge,
@@ -878,7 +868,7 @@
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
 
       this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "Space" && this._again());
+      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
       // On a device struggling to keep up: less grass, fewer pixels.
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
@@ -890,8 +880,9 @@
     // a steep camera, swaying in a breeze) from the stump's foot out, and
     // apple trees round about, as tall as Apple Toss's against an apple
     // (some fifteen to twenty apples), far enough back that the camera's
-    // never in one. The trees are one tree drawn thirty times (thin
-    // instances: a draw for each of its parts, not for each tree).
+    // never in one. The trees are one tree drawn thirty times (instances:
+    // a draw for each of its parts, not for each tree, and only the trees
+    // in view, most of them out of it, each some 70k vertices).
     _buildOrchard(tree) {
       const scene = this.scene;
       const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 400, height: 400 }, scene);
@@ -915,7 +906,7 @@
         const a = ((k + (outer ? 0.5 : 0)) / n) * TAU + 0.15 * Math.sin(i * 7);
         const r = (outer ? 66 : 48) + 6 * ((i * 0.618) % 1);
         const size = 1.2 + 0.4 * ((i * 0.37) % 1); // (the tree is 27 high as modelled, an apple 2.5)
-        places.push(BABYLON.Matrix.Compose(new V3(size, size, size), BABYLON.Quaternion.RotationYawPitchRoll(a * 5, 0, 0), new V3(r * Math.cos(a), GROUND_Y, r * Math.sin(a))));
+        places.push({ size, yaw: a * 5, at: new V3(r * Math.cos(a), GROUND_Y, r * Math.sin(a)) });
       }
       const root = tree.instantiateModelsToScene((n) => `tree_${n}`, false).rootNodes[0];
       root.computeWorldMatrix(true);
@@ -923,10 +914,16 @@
         if (!m.getTotalVertices()) continue;
         m.setParent(null);
         m.bakeCurrentTransformIntoVertices();
-        for (const at of places) m.thinInstanceAdd(at, false);
-        m.thinInstanceBufferUpdated("matrix");
-        m.thinInstanceRefreshBoundingInfo();
         m.isPickable = false;
+        m.isVisible = false; // (drawn only as its instances)
+        places.forEach(({ size, yaw, at }, k) => {
+          const inst = m.createInstance(`${m.name}_${k}`);
+          inst.position.copyFrom(at);
+          inst.rotation.y = yaw;
+          inst.scaling.setAll(size);
+          inst.isPickable = false;
+          inst.freezeWorldMatrix(); // (they never move)
+        });
       }
       root.dispose();
     }
@@ -1041,18 +1038,6 @@
       return v;
     }
 
-    // An apple in colour c (common.js's, then ours).
-    _paint(v, c) {
-      v.colour = c;
-      if (c < APPLE_COLOURS.length) return (v.body.material = appleSkin(v.red, c));
-      const made = (this.skins = this.skins || []);
-      if (!made[c]) {
-        made[c] = v.red.clone(`sumoSkin${c}`);
-        made[c].albedoColor = BABYLON.Color3.FromArray(colourOf(c));
-      }
-      v.body.material = made[c];
-    }
-
     // ─── Rounds ──────────────────────────────────────────────────────
 
     enter() {
@@ -1066,8 +1051,7 @@
       this.active = false;
       this.state = "left";
       this.stick.enable(false);
-      this._msg("");
-      this._banner("");
+      showBanner("");
       this._hud();
       this.tags.update([]);
     }
@@ -1101,15 +1085,11 @@
       this.acc = 0;
       this.youOut = false;
       this.stick.enable(false);
-      // Colours: yours as picked on the title, the others each their own, shuffled.
+      // Colours: yours as picked on the title, the bots' as in Royale.
       const yours = appleColour();
-      const others = [...Array(N).keys()].filter((c) => c !== yours);
-      for (let k = others.length - 1; k > 0; k--) {
-        const j = Math.floor(Math.random() * (k + 1));
-        [others[k], others[j]] = [others[j], others[k]];
-      }
       this.apples.forEach((v, i) => {
-        this._paint(v, i === 0 ? yours : others[i - 1]);
+        v.colour = i === 0 ? yours : otherColour(i - 1, yours);
+        v.body.material = appleSkin(v.red, v.colour);
         const a = this.round.apples[i];
         v.px = a.x;
         v.pz = a.z;
@@ -1128,7 +1108,7 @@
       const m = this.round.middle();
       this.view = { x: m.x, z: m.z, r: m.r + 1.2 };
       for (const p of this.puffs) p.mesh.setEnabled(false);
-      if (this.active) this._banner(`${NAME}\n${HOW_TO}`, true);
+      if (this.active) showBanner(`${NAME}\n${HOW_TO}`, true);
       this._hud();
     }
 
@@ -1151,7 +1131,8 @@
     // for each piece): made again as each comes loose and gets its own.
     _wholeStump() {
       if (this.whole) this.whole.dispose();
-      this.whole = this._stumpMesh("stump", this.pieceViews.filter((pv) => !pv.mesh).map((pv) => ({ groups: pv.groups, at: pv.home.asArray() })));
+      const whole = this.pieceViews.filter((pv) => !pv.mesh);
+      this.whole = whole.length ? this._stumpMesh("stump", whole.map((pv) => ({ groups: pv.groups, at: pv.home.asArray() }))) : null; // (none once they've all come loose)
     }
 
     // A mesh of pieces of the stump (pieceShape's groups, each moved by
@@ -1180,19 +1161,6 @@
       return mesh;
     }
 
-    _msg(text) {
-      document.getElementById("msg").textContent = text;
-    }
-
-    // Royale's big words mid-screen (royale.js setBanner); `how` for the
-    // how-to, smaller, in lines.
-    _banner(text, how = false) {
-      const el = document.getElementById("banner");
-      el.textContent = text;
-      el.style.display = text ? "block" : "none";
-      el.classList.toggle("how", how);
-    }
-
     // Royale's status line, top left (royale.js _updateHUD, _aliveStatus).
     _hud() {
       const el = document.getElementById("hud");
@@ -1202,11 +1170,6 @@
       else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
       else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
       if (el.textContent !== text) el.textContent = text;
-    }
-
-    // An apple's name, as Royale's.
-    _name(i) {
-      return NameTags.nameOf(i).toLowerCase();
     }
 
     // ─── A frame ─────────────────────────────────────────────────────
@@ -1238,9 +1201,9 @@
             r.start();
             this.state = "play";
             this.goT = GO_T;
-            if (this.active) this._banner("go!");
+            if (this.active) showBanner("go!");
           }
-        } else if (this.goT > 0 && (this.goT -= dt) <= 0 && this.active && this.state === "play") this._banner("");
+        } else if (this.goT > 0 && (this.goT -= dt) <= 0 && this.active && this.state === "play") showBanner("");
       } else {
         // Over: the rules run on for apples still falling and the winner's
         // last slide.
@@ -1306,7 +1269,7 @@
           this.state = "over";
           this.overT = 0;
           this.stick.enable(false);
-          if (this.active) this._banner(`${e.i === 0 ? "you win" : `${this._name(e.i)} wins`}  —  tap to play again`);
+          if (this.active) showBanner(wonWords(e.i === 0 ? "you win" : `${NameTags.nameOf(e.i)} wins`));
         }
       }
       r.events.length = 0;
@@ -1314,10 +1277,9 @@
 
     // The apple burst into slices, in its own colour.
     _burst(v, a) {
-      const scene = this.scene;
-      const from = scene.meshes.length;
       this.burst.burst({
         center: new V3(a.x, GROUND_Y + 0.6, a.z),
+        colour: v.colour,
         lifetimeMs: 1800,
         radialMin: 0.6,
         radialMax: 1.6,
@@ -1325,18 +1287,6 @@
         upMax: 5.5,
         gravity: -26,
       });
-      if (v.colour === 0) return;
-      for (let k = from; k < scene.meshes.length; k++) {
-        const m = scene.meshes[k];
-        if (m.material && /applered/.test(m.material.name)) {
-          const made = (this.sliceSkins = this.sliceSkins || []);
-          if (!made[v.colour]) {
-            made[v.colour] = m.material.clone(`sumoSlice${v.colour}`);
-            made[v.colour].albedoColor = BABYLON.Color3.FromArray(colourOf(v.colour));
-          }
-          m.material = made[v.colour];
-        }
-      }
     }
 
     _drawApple(v, dt, alpha) {

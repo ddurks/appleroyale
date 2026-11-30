@@ -370,6 +370,7 @@ class AppleView {
       (n) => `a${this.index}_${n}`,
       false,
     );
+    this.inst = inst;
     this.root = inst.rootNodes[0];
     // Squash pivot at the apple's feet, so squishing keeps it on its branch.
     this.squashNode = new BABYLON.TransformNode(`sq${this.index}`, this.scene);
@@ -566,9 +567,18 @@ class AppleView {
     }
   }
 
+  // Gone, with all it made: else every round would leave its clips playing
+  // on, its skeleton, its face (and that face's pictures) and its marker's
+  // material behind.
   dispose() {
+    if (this.inst) {
+      for (const ag of this.inst.animationGroups) ag.dispose();
+      for (const sk of this.inst.skeletons) sk.dispose();
+      this.faceSwap.set(null); // its own pictures back on, to go with it
+      this.faceSwap.mat.dispose(false, true);
+    }
     if (this.root) this.root.dispose();
-    if (this.indicator) this.indicator.dispose();
+    if (this.indicator) this.indicator.dispose(false, true);
     this.mesh.dispose();
   }
 }
@@ -796,7 +806,6 @@ class Game {
     this.humanIdx = Math.floor(NUM_APPLES / 2);
 
     this.hud = document.getElementById("hud");
-    this.banner = document.getElementById("banner");
 
     this.shakeAmp = 0;
     this.shakeT = 0; // seconds since the current shake started
@@ -819,7 +828,8 @@ class Game {
         if (e.code === "Enter" || e.code === "KeyL") this._openSelect(false);
         if (e.code === "KeyO") this._openSelect(true);
       } else if (this.state === "select") {
-        if (e.code === "Enter") this._pickGame("random", document.querySelector('#games [data-game="random"]'));
+        const random = document.querySelector('#games [data-game="random"]');
+        if (e.code === "Enter" && !random.disabled) this._pickGame("random", random); // (online, Royale's alone)
         if (e.code === "Escape") this._closeSelect();
         return;
       } else if (e.code === "Escape") this._menu();
@@ -1286,13 +1296,12 @@ class Game {
   // game's last picture.
   async _again() {
     if (this.againing) return;
-    const from = this.solo || this.round;
     const game = this.next;
     if (this._party3d(game)) {
-      this.againing = true;
+      const wait = (this.againing = {});
       await this._buildSolo(game);
-      this.againing = false;
-      if ((this.solo || this.round) !== from) return; // gone back to the title meanwhile
+      if (this.againing !== wait) return; // gone back to the title meanwhile (_menu)
+      this.againing = null;
     }
     if (this.solo) {
       this.fader.from(this.solo.scene, this.solo.camera);
@@ -1320,6 +1329,7 @@ class Game {
 
   // Back to the title (from a lobby, the end of an offline round, or a solo game).
   _menu() {
+    this.againing = null; // the next game, if it's still being built, isn't wanted
     if (this.solo) this._leaveSolo();
     else if (this.online) this._goOffline();
     else if (this.state === "lobby" || this.state === "over") this._beginAscent();
@@ -1462,6 +1472,7 @@ class Game {
   // A local lobby, for Royale.
   _startLobby() {
     this._hideTitle();
+    this.crown.setEnabled(false); // the tree goes on up for ever (the fall from the title puts its top back: _beginDescent)
     this._clearRound();
     this._queueNext();
 
@@ -1664,8 +1675,7 @@ class Game {
       const w = this.views[this.round.winner];
       this.youWon = !!w && w.isHuman; // the trophy comes out
       const msg = w ? `${this._nameOf(w.index)} wins` : "Draw";
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      this.setBanner(this.youWon ? "" : `${msg}  —  ${touch ? "tap" : "press R"} to restart`); // the trophy says it
+      this.setBanner(this.youWon ? "" : wonWords(msg)); // the trophy says it
     }
   }
 
@@ -2186,8 +2196,7 @@ class Game {
   _colourOf(i) {
     if (i === this.humanIdx) return this.colour;
     if (this.online) return (this.online.colours && this.online.colours[i]) || 0;
-    const others = APPLE_COLOURS.map((_, c) => c).filter((c) => c !== this.colour);
-    return others[(i - (i > this.humanIdx ? 1 : 0)) % others.length];
+    return otherColour(i - (i > this.humanIdx ? 1 : 0), this.colour);
   }
 
   // The colour arrows, either side of the logo's apple.
@@ -2306,12 +2315,9 @@ class Game {
     }
   }
 
-  // Big words mid-screen; `how` for a game's what-to-do, smaller, in lines.
-  setBanner(text, how = false) {
-    if (!this.banner) return;
-    this.banner.textContent = text;
-    this.banner.style.display = text ? "block" : "none";
-    this.banner.classList.toggle("how", how);
+  // Big words mid-screen (arena3d.js showBanner, as the 3D games').
+  setBanner(text) {
+    showBanner(text);
   }
 
   // The tree: its foot standing on the lobby's ground, and
