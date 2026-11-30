@@ -575,24 +575,25 @@
   // apple's is one mesh holding up to VINE_CAP pieces, written into as they
   // come (never made again), drawn from its withered end to its tip.
   const VINE_CAP = 2200;
+  const DRAW_R = 0.4; // its half-width, drawn (a little more than the rules' VINE_R, to read on a phone)
   const PROFILE = 5;
   const GROW_T = 0.8; // a new piece swelling to its full thickness
   const THIN = 0.35; // the thickness it starts at (and a gap's ends)
   const TAPER = 3; // the withering end thins over this much of it
   const LEAF_EVERY = 1.1; // a sprig of leaf along the vine, about this far apart
   const LEAF_CAP = 1100;
-  const LEAF_SIZE = 0.24; // the leaf model (3.7 long) to about an apple's half
+  const LEAF_SIZE = 0.34; // the leaf model (3.7 long) to about three quarters of an apple
   const LEAF_GROW = 0.5;
 
   // Each apple colour's vine (APPLE_COLOURS' order: the model's own red
-  // first): bright, so it reads on the grass; a second apple of a colour a
-  // shade darker.
+  // first): bright, so it reads on the grass (green paler, or it's lost in
+  // it); a second apple of a colour a shade paler.
   const VINE_TINT = [
     [0.95, 0.25, 0.18],
-    [0.62, 0.12, 0.2],
+    [0.8, 0.12, 0.32],
     [1.0, 0.52, 0.12],
     [1.0, 0.86, 0.25],
-    [0.6, 0.95, 0.3],
+    [0.8, 1.0, 0.5],
   ];
 
   const HOP_SEGS = 28; // the ring round your feet: how near your next hop is
@@ -652,7 +653,6 @@
       root.dispose();
       leaf.isPickable = false;
       leaf.alwaysSelectAsActiveMesh = true;
-      leaf.material = leaf.material.clone(`vineLeafMat${i}`);
       this.leafMats = new Float32Array(16 * LEAF_CAP);
       leaf.thinInstanceSetBuffer("matrix", this.leafMats, 16, false);
       leaf.thinInstanceCount = 0;
@@ -665,11 +665,9 @@
     // In apple colour `colour` (the `shade`-th apple of it).
     paint(colour, shade) {
       const t = VINE_TINT[colour] || VINE_TINT[0];
-      const k = 1 - 0.28 * shade;
-      this.mat.diffuseColor = new BABYLON.Color3(t[0] * k * 1.3, t[1] * k * 1.3, t[2] * k * 1.3);
-      this.mat.emissiveColor = new BABYLON.Color3(t[0] * k * 0.22, t[1] * k * 0.22, t[2] * k * 0.22);
-      const w = 0.45;
-      this.leaf.material.albedoColor = new BABYLON.Color3(1 - w + w * t[0] * k, 1 - w + w * t[1] * k, 1 - w + w * t[2] * k);
+      const c = t.map((v) => lerp(v, 1, 0.22 * shade));
+      this.mat.diffuseColor = new BABYLON.Color3(c[0] * 1.3, c[1] * 1.3, c[2] * 1.3);
+      this.mat.emissiveColor = new BABYLON.Color3(c[0] * 0.45, c[1] * 0.45, c[2] * 0.45);
     }
 
     reset() {
@@ -719,7 +717,7 @@
       // where pieces join, which way it's going (between the two).
       const width = (arc, born, end) => {
         const g = end ? THIN : THIN + (1 - THIN) * smooth(clamp((r.t - born) / GROW_T, 0, 1));
-        return VINE_R * g * clamp((arc - cut) / TAPER, 0.05, 1);
+        return DRAW_R * g * clamp((arc - cut) / TAPER, 0.05, 1);
       };
       const dir = (s) => {
         const l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
@@ -754,8 +752,8 @@
         const a0 = s.arc - len;
         const wa = prev ? width(a0, prev.born) : width(a0, s.born) * (s.first ? THIN / 0.6 : 1);
         const wb = width(s.arc, s.born, s.tip) * (last && !s.tip ? THIN / 0.6 : 1);
-        this._ring(k, 0, s.ax, s.az, ax, az, Math.min(VINE_R, wa), a0 / 1.6);
-        this._ring(k, 1, s.bx, s.bz, bx, bz, Math.min(VINE_R, wb), s.arc / 1.6);
+        this._ring(k, 0, s.ax, s.az, ax, az, Math.min(DRAW_R, wa), a0 / 1.6);
+        this._ring(k, 1, s.bx, s.bz, bx, bz, Math.min(DRAW_R, wb), s.arc / 1.6);
       };
       // Rewritten: the new pieces (and the one before, now it's joined), the
       // young ones still swelling, the tip; and the withering end.
@@ -869,9 +867,11 @@
 
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       this.bark = new BABYLON.Texture("./assets/bark.png", scene);
+      this.vineBark = this.bark.clone();
+      this.vineBark.level = 2.2; // (bark.png is dark: lightened, so the vines' colours show)
       this._addTrees(tree);
       this._addEdge();
-      this.vines = Array.from({ length: N }, (_, i) => new VineView(scene, i, this.bark, leaf));
+      this.vines = Array.from({ length: N }, (_, i) => new VineView(scene, i, this.vineBark, leaf));
       this._addApples(apple);
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
       await this.sliceBurst.preload();
@@ -1402,5 +1402,5 @@
     }
   }
 
-  PARTY3D.add({ id: "vine", name: NAME, how: HOW_TO, Mode: Vine });
+  PARTY3D.add({ id: "vine", name: NAME, how: HOW_TO, Mode: Vine, Rules: RULES });
 })();
