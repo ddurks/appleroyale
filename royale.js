@@ -105,6 +105,13 @@ const DIFFICULTY_KEY = "appleRoyale.difficulty";
 const MODES = [{ id: "royale", name: "Royale" }];
 const MODE_KEY = "appleRoyale.mode";
 const games = () => [...MODES, ...PARTY3D.list];
+// The single-player games, on the single player screen (their classes:
+// _buildSolo).
+const SOLOS = [
+  { id: "toss", name: "Toss" },
+  { id: "run", name: "Run" },
+  { id: "ninja", name: "Ninja" },
+];
 // Leaving the title, the camera falls from the sky past the treetop (its
 // crown sits CROWN_SCREENS screens of canopy above the lobby's view) and
 // down to the lobby (logo.js FALL_TIME), the logo's apple coming along.
@@ -824,34 +831,36 @@ class Game {
       if (typing(e)) return;
       if (this.state === "title") {
         const m = /^Digit([1-3])$/.exec(e.code);
-        if (m) this._setDifficulty(+m[1] - 1);
-        if (e.code === "Enter" || e.code === "KeyL") this._openSelect(false);
-        if (e.code === "KeyO") this._openSelect(true);
+        if (e.code === "Enter" || e.code === "KeyM") this._openSelect("multi");
+        if (e.code === "KeyS") this._openSelect("single");
       } else if (this.state === "select") {
+        const m = /^Digit([1-3])$/.exec(e.code);
+        if (m) this._setDifficulty(+m[1] - 1);
         const random = document.querySelector('#games [data-game="random"]');
-        if (e.code === "Enter" && !random.disabled) this._pickGame("random", random); // (online, Royale's alone)
+        if (e.code === "Enter" && random && !random.disabled) this._pickGame("random", random); // (online, Royale's alone)
         if (e.code === "Escape") this._closeSelect();
         return;
       } else if (e.code === "Escape") this._menu();
       if (this.solo) return; // its own keys
       if (e.code === "KeyG") this._startNow();
     });
-    // The title menu: Local / Online, and the single-player games.
+    // The title menu: Multiplayer or Single player.
     document.getElementById("title").addEventListener("click", (e) => {
       const el = e.target.closest("[data-act]");
-      if (!el || this.state !== "title") return;
-      const act = el.dataset.act;
-      if (act === "toss" || act === "run" || act === "ninja") this._playSolo(act, el);
-      else this._openSelect(act === "online");
+      if (el && this.state === "title") this._openSelect(el.dataset.act);
     });
-    // The choice of game, after Local or Online: one, random, or back.
+    // The choice of game: vs bots or online, one, random, or back.
     document.getElementById("games").addEventListener("click", (e) => {
-      const el = e.target.closest("[data-game]");
-      if (!el || el.disabled || this.state !== "select") return;
-      if (el.dataset.game === "back") this._closeSelect();
+      if (this.state !== "select") return;
+      const where = e.target.closest("[data-where]");
+      if (where) return this._openSelect("multi", where.dataset.where === "online");
+      const el = e.target.closest("[data-game], [data-solo]");
+      if (!el || el.disabled) return;
+      if (el.dataset.solo) this._playSolo(el.dataset.solo, el);
+      else if (el.dataset.game === "back") this._closeSelect();
       else this._pickGame(el.dataset.game, el);
     });
-    // The bots, in the title's multiplayer section.
+    // The bots, on the multiplayer screen.
     document.getElementById("tiers").addEventListener("click", (e) => {
       const el = e.target.closest("[data-tier]");
       if (el) this._setDifficulty(+el.dataset.tier);
@@ -884,7 +893,7 @@ class Game {
       if (el && this.state === "title") this._setColour(this.colour + +el.dataset.step);
     });
 
-    // Your name: top right, editable any time; shown under your apple.
+    // Your name: on the multiplayer screen; shown under your apple.
     this.playerName = store.get(NAME_KEY, "");
     this.nameEl = document.getElementById("name");
     if (this.nameEl) {
@@ -928,7 +937,7 @@ class Game {
   }
 
   _setDifficulty(i) {
-    if (this.state !== "title" || !BOT_TIERS[i]) return;
+    if (this.state !== "select" || !BOT_TIERS[i]) return;
     this.difficulty = i;
     store.set(DIFFICULTY_KEY, String(i));
     this._renderTitleMenu();
@@ -1145,21 +1154,32 @@ class Game {
     if (this.logoIn === 1) this.logoIn = null;
   }
 
-  // Local or Online, from the title: the title fades away and, in the same
-  // sky, the choice of game fades in (index.html #games).
-  _openSelect(online) {
-    this.state = "select";
-    this.selectOnline = online;
-    // Online it's Royale's alone (the 3D games aren't online yet).
+  // Multiplayer or Single player (`kind`), from the title: the title fades
+  // away and, in the same sky, that choice of games fades in (index.html
+  // #games). Multiplayer's is vs bots (their difficulty) or online, then a
+  // game or random; online it's Royale's alone (the 3D games aren't online
+  // yet). Called again to switch between vs bots and online.
+  _openSelect(kind, online = false) {
+    const multi = kind === "multi";
+    this.selectOnline = multi && online;
+    document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : "Single player";
+    const radio = (attr, opts, on) =>
+      opts.map(([v, label]) => `<button data-${attr}="${v}" role="radio" aria-checked="${v === on}">${label}</button>`).join("");
+    const where = document.getElementById("where");
+    where.innerHTML = multi ? radio("where", [["bots", "vs bots"], ["online", "online"]], online ? "online" : "bots") : "";
+    where.hidden = this.nameEl.hidden = !multi; // a name's only for the others to see
+    document.getElementById("tiers").hidden = !multi || online; // online, the server's bots
     const button = (id, name, note) => {
       const off = online && id !== "royale";
       return `<button data-game="${id}"${off ? " disabled" : ""}>${name}<small>${off ? "vs bots only" : note}</small></button>`;
     };
-    document.getElementById("gamelist").innerHTML = games()
-      .map((m) => button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree"))
-      .join("");
-    document.getElementById("random").innerHTML = button("random", "Random", "a different game each round");
-    document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    document.getElementById("gamelist").innerHTML = multi
+      ? games().map((m) => button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree")).join("")
+      : SOLOS.map((m) => `<button data-solo="${m.id}">${m.name}<small>apple</small></button>`).join("");
+    document.getElementById("random").innerHTML = multi ? button("random", "Random", "a different game each round") : "";
+    if (multi) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    if (this.state === "select") return;
+    this.state = "select";
     document.body.classList.remove("titlescreen");
     document.body.classList.add("selecting");
     this.logoIn = null;
@@ -1225,7 +1245,7 @@ class Game {
     this._beginDescent(fromY);
   }
 
-  // Apple Toss, Apple Run or Apple Ninja (`kind`), from the title's button `btn`: built
+  // Apple Toss, Apple Run or Apple Ninja (`kind`), from the single player button `btn`: built
   // the first time (the logo idles on meanwhile), then the logo's apple
   // falls into it as the title's sky fades away.
   async _playSolo(kind, btn) {
@@ -1236,10 +1256,12 @@ class Game {
       await this._buildSolo(kind);
       btn.classList.remove("busy");
       this.soloLoading = false;
-      if (this.state !== "title") return;
+      if (this.state !== "select") return;
     }
     const band = this._logoBand();
     this.fader.from(this.scene, this.camera, [this.logo.root]);
+    document.body.classList.remove("selecting");
+    this.logoOut = null;
     this._hideTitle();
     this.clouds.show(false);
     this.state = "solo";

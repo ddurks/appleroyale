@@ -84,14 +84,14 @@
         align-items: flex-end;
         gap: 8px;
       }
+      /* Your name, on the multiplayer screen (shown under your apple to the
+         others; hidden for single player: royale.js _openSelect). */
       #name {
-        width: 7em;
-        max-width: calc(50vw - 40px);
         font: inherit;
         /* 16px at least: iOS zooms the page into any smaller input. */
         font-size: clamp(16px, 3.8vw, 18px);
         color: #fff;
-        text-align: right;
+        text-align: center;
         background: rgba(0, 0, 0, 0.35);
         border: 2px solid rgba(255, 255, 255, 0.35);
         border-radius: 6px;
@@ -216,6 +216,9 @@
       #games .menu-button {
         align-self: center;
       }
+      #games [hidden] {
+        display: none;
+      }
       body.selecting #title {
         display: flex;
         pointer-events: none;
@@ -235,10 +238,9 @@
         }
       }
       /* The title menu, under the 3D logo (royale.js TitleScreen): two
-         sections, each a caption over its choices. Multiplayer is Apple
-         Royale's games of ten apples: its bots (a radio group), then Local or
-         Online (red; then which game: #games). Single
-         player is Apple Toss, Apple Run and Apple Ninja (leaf green). */
+         buttons, one over the other: Multiplayer (red: Apple Royale's games
+         of ten apples) and Single player (leaf green: Apple Toss, Run,
+         Ninja). Each opens its choice of games (#games). */
       #title {
         display: none;
         position: absolute;
@@ -638,13 +640,15 @@
       <div id="hud"></div>
     </div>
     <div id="topright">
-      <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
       <div id="bar"></div>
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
     <div id="games">
       <div>
-        <p class="caption">Choose a game</p>
+        <p class="caption" id="gamesCaption"></p>
+        <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
+        <div class="radio" id="where" role="radiogroup" aria-label="Who against"></div>
+        <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
         <div class="play" id="random"></div>
         <div class="play solo" id="gamelist"></div>
         <button class="menu-button" data-game="back">Back</button>
@@ -653,17 +657,11 @@
     <div id="banner"></div>
     <div id="title">
       <p id="titlemsg"></p>
-      <p class="caption">Multiplayer</p>
-      <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
       <div class="play">
-        <button data-act="local">Local<small>vs bots</small></button>
-        <button data-act="online">Online<small>vs players</small></button>
+        <button data-act="multi">Multiplayer<small>vs bots or online</small></button>
       </div>
-      <p class="caption">Single player</p>
       <div class="play solo">
-        <button data-act="toss"><small>Apple</small>Toss</button>
-        <button data-act="run"><small>Apple</small>Run</button>
-        <button data-act="ninja"><small>Apple</small>Ninja</button>
+        <button data-act="single">Single player<small>just you</small></button>
       </div>
     </div>
     <div id="picks">
