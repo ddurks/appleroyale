@@ -158,8 +158,9 @@
       }
       /* The choice of game (body.selecting, royale.js _openSelect): after
          Local or Online the title fades away and this fades in, in the same
-         sky. Random (red, as Local and Online), then each game (green, as
-         the solo games), the one last picked outlined; Back under them. */
+         sky. One column as wide as the title's menu: Random (red, as Local
+         and Online), then each game (green, as the solo games) under it,
+         the one last picked outlined; Back at the bottom. */
       #games {
         display: none;
         position: absolute;
@@ -176,21 +177,32 @@
       #games > div {
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        width: min(640px, 100%);
+        gap: 12px;
+        width: min(420px, 100%);
         max-height: 100%;
         overflow-y: auto;
         animation: gamesIn 0.5s 0.2s ease-out both;
       }
       #games #gamelist {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-        gap: 8px;
+        flex-direction: column;
+        gap: 12px;
       }
       #games #gamelist button {
-        height: auto;
-        font-size: clamp(17px, 4.4vw, 22px);
-        padding: 6px 4px;
+        flex: none;
+      }
+      /* A phone held sideways: shorter buttons, so they all fit. */
+      @media (max-height: 480px) {
+        #games > div {
+          gap: 8px;
+        }
+        #games #gamelist {
+          gap: 8px;
+        }
+        #games .play button {
+          height: auto;
+          padding: 4px 0 3px;
+          font-size: 22px;
+        }
       }
       #games button.last {
         outline: 3px solid #ffd23f;
