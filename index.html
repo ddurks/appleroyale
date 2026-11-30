@@ -457,6 +457,52 @@
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.8);
       }
+      /* Resting bottom left till a thumb comes down. */
+      .stick.rest {
+        opacity: 0.45;
+      }
+      /* The button, bottom right: lit and pressed in while held; faded while
+         it'd do nothing; a ring round it filling as a wind-up does. */
+      .stickButton {
+        display: none;
+        position: absolute;
+        right: calc(28px + env(safe-area-inset-right));
+        bottom: calc(28px + env(safe-area-inset-bottom));
+        width: 104px;
+        height: 104px;
+        border: 3px solid rgba(255, 255, 255, 0.55);
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.18);
+        pointer-events: none;
+        z-index: 5;
+        transition: transform 60ms ease-out, opacity 120ms;
+      }
+      .stickButton.down {
+        background: rgba(255, 255, 255, 0.45);
+        transform: scale(0.9);
+      }
+      .stickButton.off {
+        opacity: 0.4;
+      }
+      .stickButton b {
+        position: absolute;
+        inset: -9px;
+        border-radius: 50%;
+        background: conic-gradient(#ffd60a calc(var(--charge, 0) * 1turn), transparent 0);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+      }
+      .stickButton span {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-size: 20px;
+        font-weight: 700;
+        text-shadow: 0 2px 0 #000;
+      }
       /* Toss, down from the top, clear of where the apple flies: the distances,
          then Menu and the score, then the wind. */
       body.solo-toss {
