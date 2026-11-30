@@ -145,6 +145,97 @@
         background: rgba(0, 0, 0, 0.65);
         font-weight: 700;
       }
+      /* A private lobby's panel (royale.js _renderRoom), top middle in its
+         lobby: its code, who's in it, its game (radio, for the host), Invite
+         or Text, Copy link and the host's Start. */
+      #room {
+        position: absolute;
+        top: 52px; /* under the status line */
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(360px, calc(100vw - 32px));
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+        font-size: clamp(14px, 3.8vw, 17px);
+        text-align: center;
+        pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+        z-index: 5;
+      }
+      #room[hidden] {
+        display: none;
+      }
+      #room p {
+        margin: 2px 0 6px;
+      }
+      #room b {
+        letter-spacing: 0.12em;
+      }
+      #room ul {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px 12px;
+        margin: 0 0 6px;
+        padding: 0;
+        list-style: none;
+      }
+      #room li.away {
+        opacity: 0.5;
+      }
+      #room li i {
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        margin-right: 4px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.6);
+      }
+      #room .radio {
+        margin-bottom: 6px;
+      }
+      #room .radio button {
+        font-size: clamp(13px, 3.6vw, 16px);
+      }
+      #room .acts {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+      }
+      #room .acts button,
+      #room .acts a {
+        font: inherit;
+        color: #fff;
+        text-decoration: none;
+        background: rgba(255, 255, 255, 0.15);
+        border: 0;
+        border-radius: 6px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      #room .acts .on {
+        background: #d8262b;
+        font-weight: 700;
+      }
+      /* Online on the multiplayer screen: a lobby code to type in. */
+      #games #code {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: clamp(22px, 6vw, 28px);
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        text-align: center;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.35);
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        border-radius: 14px;
+        -webkit-user-select: text;
+        user-select: text;
+      }
       #banner {
         position: absolute;
         top: 36%;
@@ -623,10 +714,12 @@
         <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
         <div class="play" id="random"></div>
         <div class="play solo" id="gamelist"></div>
+        <div class="play" id="rooms" hidden></div>
         <button class="menu-button" data-game="back">Back</button>
       </div>
     </div>
     <div id="banner"></div>
+    <div id="room" hidden></div>
     <div id="title">
       <p id="titlemsg"></p>
       <div class="play solo">
@@ -733,6 +826,8 @@
     <script src="modes/sumo.js"></script>
     <script src="modes/timber.js"></script>
     <script src="modes/stack.js"></script>
+    <script src="modes/digest.js"></script>
+    <script src="online3d.js"></script>
     <script src="royale.js"></script>
   </body>
 </html>

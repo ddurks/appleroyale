@@ -287,12 +287,24 @@ together about the stem. Behind: the field, a row of Apple Toss's trees
 
 ## Online
 
-**Online** on the title screen
-joins a lobby on the server: other players walk around with you, and the
-round starts when it's full, 15 s after the first player arrives, or when a
-lone player hits **Start now** (**G**). Empty seats get bots (Hard). After
-each round you're dropped into the next lobby; **Menu** goes back to the
-title.
+**Online** on the multiplayer screen plays any of the games against people:
+
+- **A game (or Random)**: a public lobby of it. Other players walk around
+  with you, and the round starts when it's full, 15 s after the first
+  player arrives, or when a lone player hits **Start now** (**G**).
+- **Private lobby**: your own, with a code. Its panel (top middle) has
+  **Invite** (the share sheet; **Text** where there's none) and **Copy
+  link**: the link is `?room=CODE`, which opens the title with the
+  invitation, then the multiplayer screen with **Join CODE**. The host
+  picks the game (or Random) and hits **Start**; whoever's left is host
+  if they go.
+- **Join with code**: a friend's private lobby.
+
+Empty seats get bots (Hard). After each round everyone in the lobby goes
+on to its next one (Random: another game each round; a game picked
+mid-round starts with the next). A lost connection is tried again and the
+lobby rejoined, your apple too if its round is still on (the server holds
+your place 30 s). **Menu** goes back to the title.
 
 - Server: the `appleroyale` world in `../drawvidverse` (port 7781;
   `npm run dev:appleroyale` there). On localhost the page connects to
@@ -300,12 +312,17 @@ title.
   `?server=ws://host:port` overrides, `?lag=100` adds 100 ms each way.
 - `net.js` speaks the protocol; `royale.js` mirrors the server's round in a
   core `Round`, predicts your apple with the core and draws the others
-  67 ms behind, blended between snapshots (30 a second).
+  67 ms behind, blended between snapshots (30 a second). The 3D games do
+  the same through `online3d.js` (each game's `online`), with your seat
+  turned round to be its apple 0.
 - Snapshots come as binary, in drawvidverse's shared format: `wire.js` is
   its codec, copied from `../drawvidverse` by its
   `tools/scripts/copy-wire.sh ../appleroyale` (don't edit it here); the
   server sends the snapshot's schema in its welcome.
-- After changing `core.js` (or the bot), run
+- After changing `core.js` (or the bot), or `modes/sumo.js`,
+  `modes/timber.js` or `modes/digest.js`, run
   `../drawvidverse/tools/scripts/sync-appleroyale.sh` so the server plays
-  by the same rules; its tests fail until you do. A page whose rules differ
-  from the server's is told to reload.
+  by the same rules; its tests fail until you do. Each game has a rules
+  fingerprint (`core.js` `rulesDigest`, `modes/digest.js` for the 3D
+  ones); a page whose fingerprints differ from the server's is told to
+  reload.

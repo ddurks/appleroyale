@@ -1185,8 +1185,8 @@
       }
     }
 
-    _newRound() {
-      const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+    // (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
       this.round = new Round(seed, N, LOBBY_TIME);
       const level = clamp(+store.get(LEVEL_KEY, "1") || 0, 0, 2);
       this.bots = this.round.apples.map((_, i) => (i ? new Bot(this.round, i, level, seed + 7 * i) : null));
@@ -1232,7 +1232,8 @@
           this.state = "play";
           this.t = 0;
         }
-      } else if (this.state === "play" || this.state === "over") {
+      } else if (this.online) this.online.update(dt); // the server's round (online3d.js)
+      else if (this.state === "play" || this.state === "over") {
         this.acc += dt;
         while (this.acc >= STEP) {
           this.acc -= STEP;
@@ -1525,6 +1526,7 @@
     _text() {
       const r = this.round;
       if (!this.active) return;
+      if (this.online) return this._status(this.online.status()); // (and its words: online3d.js)
       let banner = "";
       let how = false;
       let status = "";
@@ -1633,5 +1635,5 @@
     }
   }
 
-  PARTY3D.add({ id: "timber", name: "Timber!", how: HOW_TO, Mode: Timber });
+  PARTY3D.add({ id: "timber", name: "Timber!", how: HOW_TO, Mode: Timber, Rules: RULES });
 })();
