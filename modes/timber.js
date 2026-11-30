@@ -764,6 +764,7 @@
 
   const NAME = "Timber!";
   const HOW_TO = "Dodge the falling trees: watch for their shadows\nJump the rolling logs";
+  const KEYS = "WASD or arrows to move · Space to jump"; // on a touch screen the stick and button show themselves
   const LEVEL_KEY = "appleRoyale.difficulty";
   const LOBBY_TIME = 8; // seconds milling about in the clearing before the first tree shakes (as royale.js)
   const GO_TIME = 0.6; // "GO!" stays up this long (royale.js GO_BANNER_TIME)
@@ -899,7 +900,7 @@
       this.engine = engine;
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
-      this.stick = new Stick(canvas);
+      this.stick = new Stick(canvas, "Jump");
       this.jolt = new Jolt();
       this.state = "left"; // descend → play → over; left, once you've gone
       this.t = 0;
@@ -1199,6 +1200,7 @@
       if (this.active && this.state === "over" && this.t > OVER_WAIT) {
         if (this.onAgain) return this.onAgain();
         this._newRound();
+        this.stick.enable(true);
         this.state = "play";
         this.t = 0;
       }
@@ -1272,6 +1274,8 @@
         }
       }
       const alpha = this.acc / STEP;
+      const me = this.round.apples[0];
+      this.stick.ready(me.grounded && me.stun <= 0); // the button faded while a press won't hop
       this._drawTrees(dt);
       this._drawLogs();
       this._drawApples(dt, alpha);
@@ -1356,6 +1360,7 @@
         if (e.i === 0) {
           this.jolt.start();
           this.cone.setEnabled(false);
+          this.stick.enable(false); // nothing to steer: the controls go
         }
       } else if (e.type === "log") {
         const t = r.trees[e.log.tree];
@@ -1563,17 +1568,17 @@
       let how = false;
       let status = "";
       const left = r.apples.filter((a) => a.alive).length;
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}`, true];
+        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}${touch ? "" : `\n${KEYS}`}`, true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";
         status = r.apples[0].alive ? `${left} apples left` : `You're out · ${left} left`;
       } else if (r.phase === "over") {
         const who = r.winner === 0 ? "You win!" : `${NameTags.nameOf(r.winner)} wins`; // there's always one (Round.step)
-        const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
         banner = `${who}${this.t > OVER_WAIT ? `  —  ${touch ? "tap" : "press space"} to play again` : ""}`;
       }
       this._banner(banner, how);
