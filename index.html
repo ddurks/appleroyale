@@ -73,6 +73,19 @@
         color: #d0d0d0;
         opacity: 0.55;
       }
+      /* Head Stack (modes/stack.js): how tall each tower is, over its top;
+         yours gold, the two shortest (out at the next cut) red. */
+      #names div.height {
+        font-size: 24px;
+        font-weight: 700;
+        color: #fff;
+      }
+      #names div.height.me {
+        color: #ffd23f;
+      }
+      #names div.height.low {
+        color: #ff5a4a;
+      }
       /* Top right: your name (editable any time), then the lobby buttons. */
       #topright {
         position: absolute;
@@ -84,14 +97,16 @@
         align-items: flex-end;
         gap: 8px;
       }
+      /* Your name, on the multiplayer screen (shown under your apple to the
+         others; hidden for single player: royale.js _openSelect). */
       #name {
-        width: 7em;
-        max-width: calc(50vw - 40px);
+        flex: 1;
+        min-width: 0;
         font: inherit;
         /* 16px at least: iOS zooms the page into any smaller input. */
         font-size: clamp(16px, 3.8vw, 18px);
         color: #fff;
-        text-align: right;
+        text-align: center;
         background: rgba(0, 0, 0, 0.35);
         border: 2px solid rgba(255, 255, 255, 0.35);
         border-radius: 6px;
@@ -107,7 +122,7 @@
         color: rgba(255, 255, 255, 0.6);
       }
       /* The lobby's buttons ("Menu", "Start now"). Not part of #hud, which
-         ignores pointers so taps reach the action button. */
+         ignores pointers so touches reach the game (the pad). */
       #bar {
         display: none;
         max-width: calc(100vw - 24px);
@@ -131,6 +146,97 @@
         color: #fff;
         background: rgba(0, 0, 0, 0.65);
         font-weight: 700;
+      }
+      /* A private lobby's panel (royale.js _renderRoom), top middle in its
+         lobby: its code, who's in it, its game (radio, for the host), Invite
+         or Text, Copy link and the host's Start. */
+      #room {
+        position: absolute;
+        top: 52px; /* under the status line */
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(360px, calc(100vw - 32px));
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+        font-size: clamp(14px, 3.8vw, 17px);
+        text-align: center;
+        pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+        z-index: 5;
+      }
+      #room[hidden] {
+        display: none;
+      }
+      #room p {
+        margin: 2px 0 6px;
+      }
+      #room b {
+        letter-spacing: 0.12em;
+      }
+      #room ul {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px 12px;
+        margin: 0 0 6px;
+        padding: 0;
+        list-style: none;
+      }
+      #room li.away {
+        opacity: 0.5;
+      }
+      #room li i {
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        margin-right: 4px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.6);
+      }
+      #room .radio {
+        margin-bottom: 6px;
+      }
+      #room .radio button {
+        font-size: clamp(13px, 3.6vw, 16px);
+      }
+      #room .acts {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+      }
+      #room .acts button,
+      #room .acts a {
+        font: inherit;
+        color: #fff;
+        text-decoration: none;
+        background: rgba(255, 255, 255, 0.15);
+        border: 0;
+        border-radius: 6px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      #room .acts .on {
+        background: #d8262b;
+        font-weight: 700;
+      }
+      /* Online on the multiplayer screen: a lobby code to type in. */
+      #games #code {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: clamp(22px, 6vw, 28px);
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        text-align: center;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.35);
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        border-radius: 14px;
+        -webkit-user-select: text;
+        user-select: text;
       }
       #banner {
         position: absolute;
@@ -159,9 +265,10 @@
       }
       /* The choice of game (body.selecting, royale.js _openSelect): after
          Local or Online the title fades away and this fades in, in the same
-         sky. One column as wide as the title's menu: Random (red, as Local
-         and Online), then each game (green, as the solo games) under it,
-         the one last picked outlined; Back at the bottom. */
+         sky. One column as wide as the title's menu: who you are (the
+         multiplayer screen's), then Random (red, as Local and Online) and
+         each game (green, as the solo games) under it, each with its
+         picture, the one last picked outlined; Back at the bottom. */
       #games {
         display: none;
         position: absolute;
@@ -184,16 +291,39 @@
         overflow-y: auto;
         animation: gamesIn 0.5s 0.2s ease-out both;
       }
+      #games .who,
+      #games .which,
       #games #gamelist {
+        display: flex;
         flex-direction: column;
         gap: 12px;
       }
       #games #gamelist button {
         flex: none;
       }
+      /* A phone held sideways: who you are on the left, the games on the
+         right. */
+      @media (orientation: landscape) and (max-height: 600px) {
+        #games > div {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+          align-items: start;
+          column-gap: 16px;
+          width: min(800px, 100%);
+        }
+        #games .which {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+        }
+        #games .menu-button {
+          justify-self: center;
+        }
+      }
       /* A phone held sideways: shorter buttons, so they all fit. */
       @media (max-height: 480px) {
-        #games > div {
+        #games > div,
+        #games .who,
+        #games .which {
           gap: 8px;
         }
         #games #gamelist {
@@ -216,6 +346,10 @@
       #games .menu-button {
         align-self: center;
       }
+      #games [hidden],
+      #games .play[hidden] {
+        display: none;
+      }
       body.selecting #title {
         display: flex;
         pointer-events: none;
@@ -235,10 +369,10 @@
         }
       }
       /* The title menu, under the 3D logo (royale.js TitleScreen): two
-         sections, each a caption over its choices. Multiplayer is Apple
-         Royale's games of ten apples: its bots (a radio group), then Local or
-         Online (red; then which game: #games). Single
-         player is Apple Toss, Apple Run and Apple Ninja (leaf green). */
+         buttons, one over the other as an apple's leaf over its fruit: Single
+         player (leaf green: Apple Toss, Run, Ninja) and Multiplayer (red:
+         Apple Royale's games of ten apples). Each opens its choice of games
+         (#games). */
       #title {
         display: none;
         position: absolute;
@@ -261,44 +395,12 @@
         display: flex;
         visibility: hidden;
       }
-      /* Your apple's colour: an arrow either side of the logo's apple, placed
-         by royale.js (_placePicks: the apple's middle, and how far out). */
-      #picks button {
-        display: none;
-        position: absolute;
-        left: calc(var(--pick-x) - var(--pick-out) - 22px);
-        top: calc(var(--pick-y) - 22px);
-        width: 44px;
-        height: 44px;
-        font: inherit;
-        font-size: 30px;
-        line-height: 1;
-        color: #fff;
-        background: rgba(0, 0, 0, 0.4);
-        border: 0;
-        border-radius: 50%;
-        padding: 0;
-        cursor: pointer;
-        animation: picksIn 0.7s ease-out both;
-      }
-      #picks button + button {
-        left: calc(var(--pick-x) + var(--pick-out) - 22px);
-      }
-      body.titlescreen #picks button {
-        display: block;
-      }
-      @keyframes picksIn {
-        from {
-          opacity: 0;
-        }
-      }
       @keyframes titleIn {
         from {
           opacity: 0;
           transform: translateX(-50%) translateY(14px);
         }
       }
-      body.titlescreen #touch,
       body.falling #names {
         visibility: hidden;
       }
@@ -371,7 +473,84 @@
       #games .solo button.busy {
         opacity: 0.6; /* loading, the first time */
       }
-      /* The solo games (toss.js, run.js, ninja.js), played on this page: their
+      /* The title's buttons: their apples (tools/thumbs.js) standing on the
+         bottom edge at the left and up out of the top, the words beside. */
+      #title .play button {
+        display: flex;
+        align-items: center;
+        height: var(--play-h);
+        padding: 0 10px 0 0;
+      }
+      #title .play button img {
+        align-self: flex-end;
+        height: calc(100% + 14px);
+        margin: 0 0 3px 10px;
+      }
+      #title .play button span {
+        flex: 1;
+      }
+      /* A game: its picture (tools/thumbs.js) on the left, its name and line
+         on the right. */
+      #games .which button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: auto;
+        padding: 6px 10px 6px 6px;
+        text-align: left;
+        font-size: clamp(24px, 6.4vw, 30px);
+      }
+      #games .which button img {
+        flex: none;
+        width: 104px;
+        aspect-ratio: 4 / 3;
+        border-radius: 8px;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
+      }
+      #games .which button span {
+        flex: 1;
+        min-width: 0;
+      }
+      @media (max-height: 480px) {
+        #games .which button {
+          padding: 3px 8px 3px 3px;
+          font-size: 22px;
+        }
+        #games .which button img {
+          width: 68px;
+        }
+      }
+      /* You, on the multiplayer screen: your apple (a picture in each colour,
+         tools/thumbs.js) between the arrows that change its colour, then
+         your name. */
+      #me {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #me button {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        font: inherit;
+        font-size: 30px;
+        line-height: 1;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.4);
+        border: 0;
+        border-radius: 50%;
+        padding: 0 0 4px;
+        cursor: pointer;
+      }
+      #meApple {
+        width: 56px;
+        height: 56px;
+      }
+      #me #name {
+        margin-left: 8px;
+        padding: 8px;
+      }
+      /* The solo games (toss.js, run.js, ninja.js, copter.js), played on this page: their
          score top right, Toss's wind and distance, Run's and Ninja's message; Royale's own
          things hidden meanwhile. */
       #soloHud,
@@ -386,7 +565,9 @@
       body.solo #soloHud,
       body.solo-toss #wind,
       body.solo-run #msg,
-      body.solo-ninja #msg {
+      body.solo-ninja #msg,
+      body.solo-maze #msg,
+      body.solo-copter #msg {
         display: block;
       }
       body.solo-toss #dist {
@@ -396,7 +577,6 @@
       /* The 3D party games keep Royale's status line, names and banner. */
       body.solo:not(.solo-3d) #hud,
       body.solo #topright,
-      body.solo #touch,
       body.solo:not(.solo-3d) #names,
       body.solo:not(.solo-3d) #banner {
         display: none;
@@ -433,29 +613,76 @@
           opacity: 0;
         }
       }
-      /* The 3D party games' stick (arena3d.js), where the thumb landed. */
-      .stick {
+      /* The pad's marks (arena3d.js Stick), faint, never a target: under a
+         drag a ring where its stick is and a knob under the thumb; a ripple
+         where a tap lands. */
+      .stick,
+      .tapDot {
         display: none;
         position: absolute;
-        left: -56px;
-        top: -56px;
-        width: 112px;
-        height: 112px;
-        margin: 0;
-        border: 3px solid rgba(255, 255, 255, 0.55);
-        border-radius: 50%;
-        background: rgba(0, 0, 0, 0.18);
+        left: 0;
+        top: 0;
         pointer-events: none;
         z-index: 5;
       }
+      .stick {
+        margin: -56px 0 0 -56px;
+        width: 112px;
+        height: 112px;
+        box-sizing: border-box;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-radius: 50%;
+      }
       .stick i {
         position: absolute;
-        left: 30px;
-        top: 30px;
-        width: 46px;
-        height: 46px;
+        left: 34px;
+        top: 34px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.35);
+      }
+      .tapDot {
+        display: block;
+        margin: -22px 0 0 -22px;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.35);
+        opacity: 0;
+      }
+      .tapDot.on {
+        animation: tapDot 0.3s ease-out;
+      }
+      @keyframes tapDot {
+        from {
+          opacity: 1;
+          scale: 0.4;
+        }
+        to {
+          opacity: 0;
+          scale: 1.3;
+        }
+      }
+      /* Royale's charge jump, round your apple (royale.js _updateCharge;
+         --charge 0..1): a ring filling, gold and glowing once full. */
+      #charge {
+        display: none;
+        position: absolute;
+        left: 0;
+        top: 0;
+        border-radius: 50%;
+        background: conic-gradient(#fff calc(var(--charge, 0) * 1turn), rgba(0, 0, 0, 0.3) 0);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+        pointer-events: none;
+      }
+      #charge.full {
+        background: #ffd23f;
+        filter: drop-shadow(0 0 6px #ffd23f);
+      }
+      body:not(.royale) #charge {
+        display: none !important;
       }
       /* Toss, down from the top, clear of where the apple flies: the distances,
          then Menu and the score, then the wind. */
@@ -503,67 +730,6 @@
         line-height: 1.3;
         white-space: pre-line;
       }
-      /* Touch controls — touch devices only: three equal buttons across the
-         bottom (◀ ▶ and the action apple). A touch anywhere else on the game
-         view is also the action button (see InputManager). */
-      :root {
-        --pad-gap: 14px;
-        --pad-h: min(calc((100vw - 4 * var(--pad-gap)) / 3), 24vh);
-      }
-      #touch {
-        display: none;
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        gap: var(--pad-gap);
-        padding: 0 var(--pad-gap) 8px; /* close to the bottom of the screen */
-        pointer-events: none;
-      }
-      #touch button {
-        position: relative; /* drawn over the stem */
-        flex: 1;
-        min-width: 0; /* else Safari keeps each button as wide as its leaf image (431px) */
-        height: var(--pad-h);
-        border: 0;
-        padding: 0;
-        background: none;
-        pointer-events: auto;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-        -webkit-touch-callout: none;
-      }
-      /* The arrows are your apple's own leaves (rendered by royale.js);
-         a held one grows a little more. */
-      #touch button .leaf {
-        display: block;
-        width: 100%;
-        height: 100%;
-        /* On the bottom edge (the picture has next to no margin below). */
-        background: center bottom / contain no-repeat;
-        transform: scale(1.2); /* a bit bigger than the button; its margin is transparent */
-        transform-origin: center bottom;
-        transition: transform 80ms ease-out;
-        pointer-events: none;
-      }
-      /* The stem between the leaves, from the bottom of the screen (placed by
-         royale.js at the leaves' scale; its picture stretches lengthwise). */
-      #stem {
-        display: none;
-        position: absolute;
-        bottom: 0;
-        background: center / 100% 100% no-repeat;
-        pointer-events: none;
-      }
-      #touch button.down .leaf {
-        transform: scale(1.32); /* 1.1× when held */
-      }
-      /* Tilt steering on: the leaf arrows (and their stem) go; the apple stays. */
-      body.tilt #touch [data-code],
-      body.tilt #stem {
-        visibility: hidden;
-      }
       /* ?debug: the sizes the browser is really using (phone layout checks). */
       #debug {
         position: absolute;
@@ -578,36 +744,9 @@
         white-space: pre;
         pointer-events: none;
       }
-      #action {
-        position: relative;
-        overflow: visible;
-      }
-      /* Your apple (a picture, royale.js), feet on the button's bottom edge,
-         squashed and stretched from there; free to rise above the button. */
-      #actionApple {
-        position: absolute;
-        left: 0;
-        bottom: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        object-position: bottom;
-        transform-origin: 50% 100%;
-        pointer-events: none; /* presses go to the button */
-      }
-      #actionApple:not([src]) {
-        visibility: hidden;
-      }
-      /* Only where the touch bar's pictures are rendered, once, then gone. */
-      #action canvas {
-        position: absolute;
-        width: 64px;
-        height: 64px;
-        visibility: hidden;
-      }
-      /* Buttons or tilt: on touch screens, in Royale's lobbies and rounds
-         (body.royale, royale.js), at the top as Toss's distances are, Menu,
-         the status and your name under it. */
+      /* Drag or tilt: on touch screens, in the lobbies and rounds of every
+         game in the tree (body.royale and body.solo-3d, royale.js), at the
+         top as Toss's distances are, Menu, the status and your name under it. */
       #controls {
         display: none;
         position: absolute;
@@ -617,14 +756,13 @@
         width: min(260px, calc(100vw - 32px));
       }
       @media (hover: none) and (pointer: coarse) {
-        #touch {
-          display: flex;
-        }
-        body.royale #controls {
+        body.royale #controls,
+        body.solo-3d #controls {
           display: flex;
         }
         body.royale #topleft,
-        body.royale #topright {
+        body.royale #topright,
+        body.solo-3d #topleft {
           top: 68px;
         }
       }
@@ -638,53 +776,47 @@
       <div id="hud"></div>
     </div>
     <div id="topright">
-      <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
       <div id="bar"></div>
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
     <div id="games">
       <div>
-        <p class="caption">Choose a game</p>
-        <div class="play" id="random"></div>
-        <div class="play solo" id="gamelist"></div>
+        <div class="who">
+          <p class="caption" id="gamesCaption"></p>
+          <div id="me">
+            <button data-step="-1" aria-label="Previous apple colour">&lsaquo;</button>
+            <img id="meApple" alt="" />
+            <button data-step="1" aria-label="Next apple colour">&rsaquo;</button>
+            <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
+          </div>
+          <div class="radio" id="where" role="radiogroup" aria-label="Who against"></div>
+          <div class="play" id="rooms" hidden></div>
+          <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
+        </div>
+        <div class="which">
+          <div class="play" id="random"></div>
+          <div class="play solo" id="gamelist"></div>
+        </div>
         <button class="menu-button" data-game="back">Back</button>
       </div>
     </div>
     <div id="banner"></div>
+    <div id="room" hidden></div>
     <div id="title">
       <p id="titlemsg"></p>
-      <p class="caption">Multiplayer</p>
-      <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
-      <div class="play">
-        <button data-act="local">Local<small>vs bots</small></button>
-        <button data-act="online">Online<small>vs players</small></button>
-      </div>
-      <p class="caption">Single player</p>
+      <!-- Each with its apples (tools/thumbs.js); gone if the picture is. -->
       <div class="play solo">
-        <button data-act="toss"><small>Apple</small>Toss</button>
-        <button data-act="run"><small>Apple</small>Run</button>
-        <button data-act="ninja"><small>Apple</small>Ninja</button>
+        <button data-act="single"><img src="assets/thumbs/single.webp" alt="" onerror="this.remove()" /><span>Single player<small>just you</small></span></button>
       </div>
-    </div>
-    <div id="picks">
-      <button data-step="-1" aria-label="Previous apple colour">&lt;</button>
-      <button data-step="1" aria-label="Next apple colour">&gt;</button>
+      <div class="play">
+        <button data-act="multi"><img src="assets/thumbs/multi.webp" alt="" onerror="this.remove()" /><span>Multiplayer<small>vs bots or online</small></span></button>
+      </div>
     </div>
     <div id="soloHud"></div>
     <div id="wind"></div>
     <div id="dist" class="radio" role="radiogroup" aria-label="Distance"></div>
     <div id="msg"></div>
-    <div id="touch">
-      <!-- Filled with your apple's leaves and stem once they're rendered (royale.js). -->
-      <div id="stem"></div>
-      <button data-code="ArrowLeft" aria-label="Move left"></button>
-      <button data-code="ArrowRight" aria-label="Move right"></button>
-      <button id="action" aria-label="Jump / pound">
-        <img id="actionApple" alt="" />
-        <canvas id="actionCanvas"></canvas>
-      </button>
-    </div>
-
+    <div id="charge"></div>
     <script>
       // Fit the page to exactly what's visible. On iOS Safari the layout
       // viewport can be bigger than the screen (under the floating toolbar)
@@ -738,7 +870,6 @@
             `body   ${r("body")}`,
             `canvas ${r("#renderCanvas")}`,
             `hud    ${r("#hud")}`,
-            `touch  ${r("#touch")}`,
           ].join("\n");
         }, 250);
       }
@@ -749,6 +880,9 @@
           if (e.target.tagName !== "INPUT") e.preventDefault();
         });
       }
+      // No pinch zoom on iOS, which ignores maximum-scale (the canvas's
+      // touch-action: none stops a double tap's).
+      document.addEventListener("gesturestart", (e) => e.preventDefault());
     </script>
     <!-- The engine, from npm (`npm install`; deploy.sh uploads these files). -->
     <script src="node_modules/babylonjs/babylon.js"></script>
@@ -764,10 +898,16 @@
     <script src="toss.js"></script>
     <script src="run.js"></script>
     <script src="ninja.js"></script>
+    <script src="maze.js"></script>
+    <script src="copter.js"></script>
     <script src="arena3d.js"></script>
     <!-- The 3D party games, each signing up with PARTY3D (a missing one is just left out). -->
     <script src="modes/sumo.js"></script>
     <script src="modes/timber.js"></script>
+    <script src="modes/stack.js"></script>
+    <script src="modes/digest.js"></script>
+    <script src="online3d.js"></script>
+    <script src="modes/snatch.js"></script>
     <script src="modes/vine.js"></script>
     <script src="royale.js"></script>
   </body>

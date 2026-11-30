@@ -687,7 +687,9 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "stump sumo";
-  const HOW_TO = "hold the button to wind up, let go to lunge\nknock them off the stump!";
+  const HOW_TO = "knock them off the stump!";
+  const KEYS = "WASD or arrows to move · hold Space, let go to lunge";
+  const GESTURES = "drag to move · tap to shove\nhold, pull back and let go to lunge"; // on a touch screen (arena3d.js Stick)
   const LOBBY_TIME = 8; // seconds on the stump, nothing cracking, before the round (royale.js's)
   const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
   const PITCH = 1; // the camera, looking down this far from level (radians)
@@ -835,7 +837,9 @@
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
       this.jolt = new Jolt();
-      this.stick = new Stick(canvas);
+      // Hold still to wind up, pull back to aim, let go to lunge; a tap
+      // holds the button long enough for the smallest lunge.
+      this.stick = new Stick(canvas, { hold: true, sling: true, minHold: WIND_MIN + 2 * DT });
       this.shake = 0;
       this.clock = 0;
       this.acc = 0;
@@ -1075,9 +1079,9 @@
 
     // A new round, from its lobby: everyone dropping onto the stump, free
     // to mill about (the stump holding them) till it starts.
-    _newRound() {
+    // (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
-      const seed = (Math.random() * 2 ** 32) >>> 0;
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
       this.state = "lobby";
       this.lobbyT = LOBBY_TIME;
@@ -1108,7 +1112,8 @@
       const m = this.round.middle();
       this.view = { x: m.x, z: m.z, r: m.r + 1.2 };
       for (const p of this.puffs) p.mesh.setEnabled(false);
-      if (this.active) showBanner(`${NAME}\n${HOW_TO}`, true);
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
       this._hud();
     }
 
@@ -1167,6 +1172,7 @@
       const left = this.round.left;
       let text = "";
       if (!this.active) text = "";
+      else if (this.online) text = this.online.status();
       else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
       else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
       if (el.textContent !== text) el.textContent = text;
@@ -1178,7 +1184,8 @@
       this.clock += dt;
       this.grass.update(dt, 1 + 0.5 * Math.sin(0.25 * this.clock) + 0.3 * Math.sin(0.61 * this.clock)); // a breeze, rising and falling
       const r = this.round;
-      if (this.state === "lobby" || this.state === "play") {
+      if (this.online) this.online.update(dt); // the server's round (online3d.js)
+      else if (this.state === "lobby" || this.state === "play") {
         const s = this.stick.read();
         const you = [{ x: s.x, z: s.y, button: s.button }];
         this.acc += dt;
@@ -1247,7 +1254,10 @@
           if (e.type === "clash") v.hurt = 0.5;
           const a = r.apples[e.i], b = r.apples[e.j];
           this._puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
-          if (e.i === 0 || e.j === 0) this.shake = Math.max(this.shake, e.j === 0 ? 0.03 : 0.015);
+          if (e.i === 0 || e.j === 0) {
+            this.shake = Math.max(this.shake, e.j === 0 ? 0.03 : 0.015);
+            navigator.vibrate?.(e.j === 0 ? 40 : 20); // and the phone, harder for the one hit
+          }
         } else if (e.type === "bump") {
           this.apples[e.j].tallV -= 3;
         } else if (e.type === "fall") {
@@ -1520,5 +1530,5 @@
     }
   }
 
-  PARTY3D.add({ id: "stump", name: NAME, how: HOW_TO, Mode: Sumo });
+  PARTY3D.add({ id: "stump", name: NAME, how: HOW_TO, Mode: Sumo, Rules });
 })();

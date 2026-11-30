@@ -31,7 +31,7 @@ down too.
 One page, `index.html`, with one engine and one title. `royale.js` is Apple
 Royale, the main game (with `core.js`, `net.js`, `bots.js`), and owns the
 page: the title, the render loop, and the switch into and out of the solo
-games, `toss.js` (`Toss`), `run.js` (`Run`) and `ninja.js` (`Ninja`). Each solo game is a scene
+games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`), `maze.js` (`Maze`) and `copter.js` (`Copter`). Each solo game is a scene
 of its own, built on the page's engine the first time it's chosen, and only
 drawn while it's being played. (`toss.html` and `run.html` just send you to
 the title.) What they share:
@@ -67,13 +67,18 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
     can't move while crouching, and a ground-pound onto you cancels it.
   - Press in the air → ground-pound. Keep holding through the landing and
     the charge starts as you touch down; release to launch.
-- On touch screens: three big buttons across the bottom — ◀ ▶ and an apple
-  (the action button, which squishes along with you). Touching anywhere
-  else on the game view is also the action button (and restarts). Portrait
-  phones zoom out so the whole field is visible.
-- **Tilt** (title screen, touch screens only): lean the phone left/right
-  to move instead of the arrows, faster the further you lean. Tap anywhere
-  for the action. Needs https (iOS asks permission when you pick it).
+- On touch screens (or with a mouse), no buttons: the whole view is the
+  pad, as in every game in the tree (`Stick` in `arena3d.js`). Drag
+  anywhere to move (the stick is where the thumb landed, and follows it
+  past full speed); tap to jump (pound in the air); hold still to charge,
+  let go to launch; flick up to jump, down to pound. A charge fills a ring
+  round your apple. A tap also restarts. Portrait phones zoom out so the
+  whole field is visible.
+- **Tilt** (at the top in a lobby or a round, touch screens only; one
+  choice for every game): lean the phone to move, faster the further you
+  lean; a drag still works, and taps, holds and flicks still act. Needs
+  https (iOS asks permission when you pick it, and again as a game is
+  picked).
 - Bounce into another apple → you bounce off each other.
 - Land on another apple's **head** → you bounce up and they get squished flat
   and knocked down. Ground-pound onto a head for a harder knockdown.
@@ -104,38 +109,67 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 - The rules live in `core.js` (no graphics; fixed 1/60 s steps), shared by
   the game, the bot lab and the multiplayer server. `royale.js` feeds it
   inputs and draws it.
-- The title screen: Apple Royale's games of ten apples, **Local** (vs bots;
-  **Enter**) or **Online** (vs players; **O**; Royale only), then the three solo games, local only, in green
-  (**Apple Toss**, **Apple Run**, **Apple Ninja**; the first time, they load). The arrows either side of the logo's apple change your apple's colour (`APPLE_COLOURS` in `common.js`): remembered, yours in every game, and seen by the others online. Bot difficulty **Easy / Normal / Hard** (keys **1–3**) and, on touch
-  screens, controls **Buttons / Tilt**; both remembered. After Local or
-  Online the title fades away and the choice of game fades in, in the same
-  sky: **Random** (a different one each round; **Enter**) or one of
-  **Royale**, **stump sumo** or **timber!** (online, Royale only);
-  remembered; **Back** (or **Esc**) to the title. Royale falls into the
-  tree's lobby; a 3D game fades into its own lobby. Played out,
-  it's on to the next (the same, or at random another). **Menu** (or
-  **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
+- The title screen: two buttons, one over the other as an apple's leaf
+  over its fruit: **Single player** (green; **S**) and **Multiplayer**
+  (red; **Enter** or **M**), one apple on the first and three on the
+  second. Each button fades the title away and its
+  choice of games in, in the same sky, each game with its picture;
+  **Back** (or **Esc**) returns.
+  Multiplayer's has your apple, with arrows either side that change its
+  colour (`APPLE_COLOURS` in `common.js`: remembered, the logo's apple's
+  and yours in every game, and seen by the others online), and your name
+  (shown under your apple), **vs bots** or
+  **online**, the bots' difficulty **Easy / Normal / Hard** (vs bots; keys
+  **1–3**), then **Random** (a different game each round; **Enter**) or
+  **Royale**, **stump sumo** or **timber!** (online, Royale only); all
+  remembered. Royale falls into the tree's lobby; a 3D game fades into its
+  own lobby. Played out, it's on to the next (the same, or at random
+  another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze and Apple
+  Copter (the
+  first time, they load; `SOLOS` in `royale.js`). On touch screens,
+  controls **Drag / Tilt** show in lobbies and rounds, for every
+  game; remembered.
+  **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
+- The menus' pictures (`assets/thumbs/*.webp`: each game's, the title
+  buttons' apples, your apple in each colour) are taken from the game
+  itself by `node tools/thumbs.js` (headless Chrome, no packages; a minute
+  or so). A new game: add it as usual, then `node tools/thumbs.js <its id>`
+  (and `random`, for a multiplayer one, whose picture is made from the
+  others'); see the tool's header for catching it at a better moment.
 
 ## Party 3d
 
-Two 3D games for ten apples (you and
+Four 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
 Royale (`NameTags`), the bots in Royale's colours (`otherColour` in
 `common.js`), and Royale's words at the end (`wonWords`: tap, or **R**, to
-play again). One control for all: drag on the left half of the
-screen for a stick, touch the right half for the button (WASD/arrows and
-Space). Each file's rules run headless in node (`module.exports`), with no
+play again). One control for all, Royale's: drag anywhere to
+move, tap for the button, hold still to hold it (WASD/arrows and Space),
+or tilt. Each file's rules run headless in node (`module.exports`), with no
 Babylon, in fixed steps, and were tuned by playing bots against exploit
 bots.
 
-- **stump sumo** (`sumo.js`): hold to wind up, let go to lunge; knock
+- **stump sumo** (`sumo.js`): hold still to wind up, pull back to aim (a
+  slingshot), let go to lunge; a tap is the smallest lunge; knock
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
+- **Head Stack** (`stack.js`): windfalls rain into a clearing, each
+  showing its shadow first; stand under one and it stacks on your head.
+  Each apple in the tower is a springy upside-down pendulum on the one
+  under it, swaying as you start, stop and turn (and, later, in the wind);
+  lean too far and the top half tumbles off for anyone to catch. Tap to
+  bump (a short dash that shakes a tower), hold to brace (you stop; your
+  tower steadies). Every 10 s the two shortest towers are out (ties:
+  whoever has held that height longest stays).
+- **leaf snatch** (`snatch.js`): half the apples have a big leaf on the
+  stem; tap to dash, and a dash into one with a leaf takes it. Every 12 s
+  the wind blows out every apple without one, and fewer leaves are given
+  out again (10, 5, 3, 2, 1).
 
 ## Apple Toss
 
@@ -221,14 +255,68 @@ the ball's middle at the origin, 0.85 in radius like the apple's body. A
 mesh with "spark" in its name flickers; nothing else about it is assumed, so
 another model exported over it just works.
 
+## Apple Maze
+
+`maze.js` (**Maze** under single player): your apple in a wooden box, a
+maze of low walls with holes in the floor, seen from above. Tilt the phone
+to roll it into the basket; the box tips as you do. The tilt (`Tilt` in
+`arena3d.js`, whatever the drag/tilt setting) tips from how the phone is
+held as each level starts; iOS is asked for it by the tap that starts the
+game. Without a tilt sensor: the arrow keys or WASD, or drag on the
+screen (70 px is all the way). The apple rolls in fixed steps, slowed by
+the floor, bouncing softly off the walls (a phone buzzes on a hard knock),
+and drops once its middle is over a hole: it sinks out of sight, the
+screen shakes, and a new one drops in at the start. The clock runs from
+your first tilt; each hand-made level keeps your best time. Five levels,
+easy to hard (`LEVELS`: a row of characters for each row of squares, `#`
+wall, `o` hole, `S` start, `G` basket), then mazes made up as you go
+(`generate`), bigger and with more holes; you carry on at the level you
+reached. Held sideways, the box turns a quarter to fit the screen.
+
+## Apple Copter
+
+`copter.js` (**Copter** under single player): Flappy Bird with a
+helicopter apple. Your apple, in your colour, flies sideways through the
+orchard, its leaves spinning on its stem like a rotor, between bark trunks
+standing up from the field and limbs hanging down from above. Tap anywhere
+(or **Space**, **↑**, **W**) for a beat of the rotor: a lift up, as Flappy
+Bird's flap (a tap is the cleanest thing to do on a phone, and each one
+feels the same). Gravity pulls it down meanwhile. Touch a trunk, a limb or
+the ground, or fly off the top, and the run's over: knocked off the wood
+it tumbles down, eyes rolling, and bursts into slices on the ground. The
+score is gaps passed; it gets faster, the gaps smaller and closer, and
+further up or down from one to the next, the more you pass (the numbers
+are at the top of `copter.js`). Tap to go again.
+
+The apple faces you the whole way: its own face, focused, unless "o" on a
+good climb, "woah" falling fast, a grimace close by the wood, a frown low
+over the ground, elated every ten gaps, a grimace once it's knocked; its
+eyes on the next gap. It leans forward as it flies, back as it climbs, and
+wobbles, squashes and whirrs its rotor faster with each beat. The rotor is
+the model's leaves, which hang off two bones (named for eyebrows), turned
+together about the stem. Behind: the field, a row of Apple Toss's trees
+(`tosstree.glb`) and the clouds, passing slower the farther they are.
+
 ## Online
 
-**Online** on the title screen
-joins a lobby on the server: other players walk around with you, and the
-round starts when it's full, 15 s after the first player arrives, or when a
-lone player hits **Start now** (**G**). Empty seats get bots (Hard). After
-each round you're dropped into the next lobby; **Menu** goes back to the
-title.
+**Online** on the multiplayer screen plays any of the games against people:
+
+- **A game (or Random)**: a public lobby of it. Other players walk around
+  with you, and the round starts when it's full, 15 s after the first
+  player arrives, or when a lone player hits **Start now** (**G**).
+- **Private lobby**: your own, with a code. Its panel (top middle) has
+  **Invite** (the share sheet; **Text** where there's none) and **Copy
+  link**: the link is `?room=CODE`, which opens the title with the
+  invitation, then the multiplayer screen with **Join CODE**. The host
+  picks the game (or Random) and hits **Start**; whoever's left is host
+  if they go.
+- **Join with code**: a friend's private lobby.
+
+Empty seats get bots (Hard). After each round everyone in the lobby goes
+on to its next one (Random: another game each round; a game picked
+mid-round starts with the next). A lost connection is tried again and the
+lobby rejoined, your apple too if its round is still on (the server holds
+your place 30 s). **Menu** goes back to the title.
 
 - Server: the `appleroyale` world in `../drawvidverse` (port 7781;
   `npm run dev:appleroyale` there). On localhost the page connects to
@@ -236,12 +324,17 @@ title.
   `?server=ws://host:port` overrides, `?lag=100` adds 100 ms each way.
 - `net.js` speaks the protocol; `royale.js` mirrors the server's round in a
   core `Round`, predicts your apple with the core and draws the others
-  67 ms behind, blended between snapshots (30 a second).
+  67 ms behind, blended between snapshots (30 a second). The 3D games do
+  the same through `online3d.js` (each game's `online`), with your seat
+  turned round to be its apple 0.
 - Snapshots come as binary, in drawvidverse's shared format: `wire.js` is
   its codec, copied from `../drawvidverse` by its
   `tools/scripts/copy-wire.sh ../appleroyale` (don't edit it here); the
   server sends the snapshot's schema in its welcome.
-- After changing `core.js` (or the bot), run
+- After changing `core.js` (or the bot), or `modes/sumo.js`,
+  `modes/timber.js` or `modes/digest.js`, run
   `../drawvidverse/tools/scripts/sync-appleroyale.sh` so the server plays
-  by the same rules; its tests fail until you do. A page whose rules differ
-  from the server's is told to reload.
+  by the same rules; its tests fail until you do. Each game has a rules
+  fingerprint (`core.js` `rulesDigest`, `modes/digest.js` for the 3D
+  ones); a page whose fingerprints differ from the server's is told to
+  reload.

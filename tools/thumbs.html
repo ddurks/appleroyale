@@ -1,0 +1,136 @@
+<!doctype html>
+<!-- The thumbnails' studio (tools/thumbs.js drives it): apple.glb posed on a
+     clear background, for the title's buttons and the colour picker, and the
+     random game's picture made from the others'. Not part of the game. -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <base href="../" />
+    <style>
+      @font-face {
+        font-family: "DrawvidHand";
+        src: url("assets/fonts/DrawvidHandwriting.woff2") format("woff2");
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <script src="node_modules/babylonjs/babylon.js"></script>
+    <script src="node_modules/babylonjs-loaders/babylonjs.loaders.min.js"></script>
+    <script src="common.js"></script>
+    <script>
+      const canvas = document.getElementById("c");
+      const engine = new BABYLON.Engine(canvas, true, { alpha: true, premultipliedAlpha: false });
+      const scene = new BABYLON.Scene(engine);
+      scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
+      addLights(scene);
+      const cam = new BABYLON.FreeCamera("cam", new V3(0, 0, -18), scene);
+      cam.setTarget(V3.Zero());
+      cam.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
+      let apples = [];
+      let container, faces;
+      engine.runRenderLoop(() => scene.render());
+      window.addEventListener("resize", () => engine.resize());
+
+      // Apples posed as `poses` asks ({ colour, face, x, y, z, ry, rz, s }:
+      // a face of FACES or none for the model's own; z further back), framed
+      // to fill the picture with `pad` (of its height) round them. Resolves
+      // once they've been drawn.
+      window.pose = async (poses, pad = 0.04) => {
+        container = container || (await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "apple.glb", scene));
+        faces = faces || loadFaces(scene);
+        for (const a of apples) a.dispose();
+        apples = poses.map((p, i) => {
+          const inst = container.instantiateModelsToScene((n) => `a${i}_${n}`, false);
+          const node = new BABYLON.TransformNode(`apple${i}`, scene);
+          inst.rootNodes[0].parent = node;
+          // The idle's first frame, as the touch bar's apple (royale.js _initActionIcon).
+          const idle = inst.animationGroups.find((g) => g.name.toLowerCase().includes("idle"));
+          for (const g of inst.animationGroups) g.stop();
+          if (idle) {
+            idle.start(true);
+            idle.goToFrame(idle.from);
+            idle.pause();
+          }
+          paintApple(node, p.colour || 0);
+          if (p.face) new Face(node, faces, `face${i}`).set(p.face);
+          node.position.set(p.x || 0, p.y || 0, p.z || 0);
+          node.rotation.set(0, p.ry || 0, p.rz || 0);
+          node.scaling.setAll(p.s || 1);
+          return node;
+        });
+        await new Promise((r) => scene.executeWhenReady(r));
+        for (let i = 0; i < 3; i++) await new Promise((r) => scene.onAfterRenderObservable.addOnce(r));
+        // Framed: everything drawn, to the picture's shape.
+        const min = new V3(Infinity, Infinity, Infinity);
+        const max = new V3(-Infinity, -Infinity, -Infinity);
+        for (const n of apples)
+          for (const m of n.getChildMeshes(false)) {
+            m.refreshBoundingInfo(true);
+            const b = m.getBoundingInfo().boundingBox;
+            min.minimizeInPlace(b.minimumWorld);
+            max.maximizeInPlace(b.maximumWorld);
+          }
+        const aspect = engine.getRenderWidth() / engine.getRenderHeight();
+        const h = Math.max(max.y - min.y, (max.x - min.x) / aspect) * (1 + 2 * pad);
+        const cx = (min.x + max.x) / 2;
+        const cy = (min.y + max.y) / 2;
+        cam.position.set(cx, cy, -18);
+        cam.setTarget(new V3(cx, cy, 0));
+        Object.assign(cam, { orthoTop: h / 2, orthoBottom: -h / 2, orthoLeft: (-h * aspect) / 2, orthoRight: (h * aspect) / 2 });
+        for (let i = 0; i < 3; i++) await new Promise((r) => scene.onAfterRenderObservable.addOnce(r));
+      };
+
+      // The random game's picture: the others' side by side in slanted
+      // strips, a big "?" over them.
+      window.mix = async (urls) => {
+        engine.stopRenderLoop();
+        canvas.style.display = "none";
+        const imgs = await Promise.all(urls.map((u) => new Promise((r) => {
+          const img = new Image();
+          img.onload = () => r(img);
+          img.src = u;
+        })));
+        await document.fonts.load('10px "DrawvidHand"');
+        const c = document.body.appendChild(document.createElement("canvas"));
+        c.width = innerWidth;
+        c.height = innerHeight;
+        const g = c.getContext("2d");
+        const w = c.width / imgs.length;
+        const lean = 0.18 * c.height; // how far each strip's edge slants
+        imgs.forEach((img, i) => {
+          g.save();
+          g.beginPath();
+          g.moveTo(i * w + (i ? lean / 2 : -lean), 0);
+          g.lineTo((i + 1) * w + (i < imgs.length - 1 ? lean / 2 : lean), 0);
+          g.lineTo((i + 1) * w - (i < imgs.length - 1 ? lean / 2 : -lean), c.height);
+          g.lineTo(i * w - (i ? lean / 2 : lean), c.height);
+          g.closePath();
+          g.clip();
+          // Each picture's middle in its strip.
+          g.drawImage(img, i * w + w / 2 - c.width / 2, 0, c.width, c.height);
+          g.restore();
+        });
+        g.font = `bold ${Math.round(0.8 * c.height)}px "DrawvidHand", "Comic Sans MS", cursive`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.lineWidth = 0.06 * c.height;
+        g.strokeStyle = "#2a1208";
+        g.fillStyle = "#fff";
+        g.strokeText("?", c.width / 2, c.height * 0.54);
+        g.fillText("?", c.width / 2, c.height * 0.54);
+      };
+    </script>
+  </body>
+</html>
