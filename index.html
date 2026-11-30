@@ -534,6 +534,17 @@
         -webkit-user-select: none;
         -webkit-touch-callout: none;
       }
+      /* A wide screen (a phone on its side): the leaves in the left corner
+         under one thumb, the apple in the right under the other, and the
+         middle of the view left clear. */
+      @media (min-aspect-ratio: 4/3) {
+        #touch button {
+          flex: 0 1 calc(var(--pad-h) * 1.6);
+        }
+        #action {
+          margin-left: auto;
+        }
+      }
       /* The arrows are your apple's own leaves (rendered by royale.js);
          a held one grows a little more. */
       #touch button .leaf {
@@ -597,6 +608,47 @@
       }
       #actionApple:not([src]) {
         visibility: hidden;
+      }
+      #action.down #actionApple {
+        filter: brightness(1.15); /* lit while pressed */
+      }
+      /* A charge jump's charge (--charge, 0..1, from royale.js): a ring
+         filling round the apple, gold and glowing once full. */
+      #action::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 0;
+        height: 100%;
+        aspect-ratio: 1;
+        transform: translateX(-50%) scale(1.12);
+        border-radius: 50%;
+        background: conic-gradient(#fff calc(var(--charge, 0) * 1turn), rgba(0, 0, 0, 0.3) 0);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+        opacity: 0;
+        transition: opacity 0.1s;
+        pointer-events: none;
+      }
+      #action.charging::before {
+        opacity: 1;
+      }
+      #action.full::before {
+        background: #ffd23f;
+        filter: drop-shadow(0 0 6px #ffd23f);
+      }
+      /* What a press does now (royale.js): jump, or pound in the air. */
+      #actionHint {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 100%;
+        margin-bottom: 8%; /* clear of the ring */
+        color: #fff;
+        font: 16px "DrawvidHand", "Comic Sans MS", cursive, sans-serif; /* the button's own font isn't the page's */
+        text-align: center;
+        text-shadow: 0 2px 0 #000, 0 0 6px rgba(0, 0, 0, 0.8);
+        pointer-events: none;
       }
       /* Only where the touch bar's pictures are rendered, once, then gone. */
       #action canvas {
@@ -681,6 +733,7 @@
       <button data-code="ArrowRight" aria-label="Move right"></button>
       <button id="action" aria-label="Jump / pound">
         <img id="actionApple" alt="" />
+        <span id="actionHint"></span>
         <canvas id="actionCanvas"></canvas>
       </button>
     </div>

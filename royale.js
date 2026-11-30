@@ -150,8 +150,10 @@ class InputManager {
   constructor() {
     this.left = false;
     this.right = false;
-    // Space is the one action button: tap = jump, hold then release =
-    // charged jump, press in the air = ground-pound (see core.js Apple.step).
+    // Space (or ↑ or W) is the one action button: tap = jump, hold then
+    // release = charged jump, press in the air = ground-pound (see core.js
+    // Apple.step).
+    this._held = new Set(); // keys down, so letting go of ← doesn't let go of A
     this._jumpReq = false;
     this._jumpHeld = false;
     this._restartReq = false;
@@ -168,6 +170,7 @@ class InputManager {
       "ArrowDown",
       "KeyA",
       "KeyD",
+      "KeyW",
       "Space",
       "KeyR",
     ]);
@@ -179,39 +182,60 @@ class InputManager {
     });
     window.addEventListener("keyup", (e) => this._key(e.code, false));
 
-    // Touch arrows (index.html #touch) press the same keys. Releasing,
-    // cancelling, or sliding a finger off an arrow lets it go.
-    for (const btn of document.querySelectorAll("#touch [data-code]")) {
-      const code = btn.dataset.code;
+    // Touch arrows (index.html #touch) press the same keys. The two leaves
+    // are one pad: a thumb slides from one to the other without lifting
+    // (the side of the stem it's on is the way you go). Lifting or
+    // cancelling lets go.
+    const leaves = [...document.querySelectorAll("#touch [data-code]")];
+    const onLeaf = new Map(); // finger → the leaf it's pressing
+    const hold = (id, btn) => {
+      const was = onLeaf.get(id);
+      if (was === btn) return;
+      if (was) {
+        was.classList.remove("down");
+        this._key(was.dataset.code, false);
+      }
+      if (!btn) return onLeaf.delete(id);
+      onLeaf.set(id, btn);
+      btn.classList.add("down");
+      this._key(btn.dataset.code, true);
+    };
+    const leafAt = (x) => {
+      const [l, r] = leaves.map((b) => b.getBoundingClientRect());
+      return x < (l.right + r.left) / 2 ? leaves[0] : leaves[1];
+    };
+    for (const btn of leaves) {
       btn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        btn.classList.add("down");
-        this._key(code, true);
+        btn.setPointerCapture(e.pointerId); // its moves keep coming here
+        hold(e.pointerId, btn);
       });
-      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) {
-        btn.addEventListener(ev, () => {
-          btn.classList.remove("down");
-          this._key(code, false);
-        });
-      }
+      btn.addEventListener("pointermove", (e) => {
+        if (onLeaf.has(e.pointerId)) hold(e.pointerId, leafAt(e.clientX));
+      });
+      for (const ev of ["pointerup", "pointercancel"]) btn.addEventListener(ev, (e) => hold(e.pointerId, null));
     }
     // A touch (or click) anywhere else on the game view is the action button,
     // held while any such finger stays down. It also restarts a finished round.
     const canvas = document.getElementById("renderCanvas");
+    const action = document.getElementById("action");
     const actionPointers = new Set();
     const press = (e) => {
+      if (e.pointerType === "touch") navigator.vibrate?.(8); // a tick under the thumb
+      action.classList.add("down");
       this._restartReq = true;
       actionPointers.add(e.pointerId);
       this._key("Space", true);
     };
     canvas.addEventListener("pointerdown", press);
     // ...and so is the apple button in the touch bar.
-    document.getElementById("action").addEventListener("pointerdown", (e) => {
+    action.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       press(e);
     });
     const release = (e) => {
       if (actionPointers.delete(e.pointerId) && actionPointers.size === 0) {
+        action.classList.remove("down");
         this._key("Space", false);
       }
     };
@@ -220,12 +244,14 @@ class InputManager {
   }
 
   _key(code, down) {
-    if (code === "ArrowLeft" || code === "KeyA") this.left = down;
-    if (code === "ArrowRight" || code === "KeyD") this.right = down;
-    if (code === "Space") {
-      if (down && !this._jumpHeld) this._jumpReq = true;
-      this._jumpHeld = down;
-    }
+    if (down) this._held.add(code);
+    else this._held.delete(code);
+    const held = (...codes) => codes.some((c) => this._held.has(c));
+    this.left = held("ArrowLeft", "KeyA");
+    this.right = held("ArrowRight", "KeyD");
+    const jump = held("Space", "ArrowUp", "KeyW");
+    if (jump && !this._jumpHeld) this._jumpReq = true;
+    this._jumpHeld = jump;
     if (code === "KeyR" && down) this._restartReq = true;
   }
 
@@ -1960,6 +1986,7 @@ class Game {
     this.shakeAmp = amount;
     this.shakeT = 0;
     this.shakeKind = kind;
+    navigator.vibrate?.(Math.round(amount * 150)); // and the phone with it, as hard
   }
 
   _updateShake(dt) {
@@ -2037,6 +2064,23 @@ class Game {
     const bob = Math.sin(this.t * 2 * Math.PI * 1.2);
     const tf = `scale(${((sq ? sq.x : 1) * (1 - 0.025 * bob)).toFixed(3)}, ${((sq ? sq.y : 1) * (1 + 0.035 * bob)).toFixed(3)})`;
     if (tf !== this.actionTf) img.style.transform = this.actionTf = tf;
+
+    // Round it, the charge as a ring filling up (full: it glows, and the
+    // phone ticks); over it, what a press does now: jump on a branch (just
+    // off one too), pound in the air.
+    const a = you && you.core.alive ? you.core : null;
+    const f = a && a.charging ? Math.max(0, (a.charge - C.CHARGE_TAP) / (C.CHARGE_TIME - C.CHARGE_TAP)) : 0;
+    const ring = f.toFixed(2);
+    if (ring !== this.actionRing) {
+      const btn = document.getElementById("action");
+      btn.style.setProperty("--charge", ring);
+      btn.classList.toggle("charging", f > 0);
+      btn.classList.toggle("full", f === 1);
+      if (f === 1) navigator.vibrate?.(15);
+      this.actionRing = ring;
+    }
+    const hint = !a ? "" : a.grounded || a.coyote > 0 ? "jump" : "pound";
+    if (hint !== this.actionHint) document.getElementById("actionHint").textContent = this.actionHint = hint;
   }
 
   // Render each leaf on its own into a transparent image (a copy of the
