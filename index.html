@@ -100,6 +100,8 @@
       /* Your name, on the multiplayer screen (shown under your apple to the
          others; hidden for single player: royale.js _openSelect). */
       #name {
+        flex: 1;
+        min-width: 0;
         font: inherit;
         /* 16px at least: iOS zooms the page into any smaller input. */
         font-size: clamp(16px, 3.8vw, 18px);
@@ -263,9 +265,10 @@
       }
       /* The choice of game (body.selecting, royale.js _openSelect): after
          Local or Online the title fades away and this fades in, in the same
-         sky. One column as wide as the title's menu: Random (red, as Local
-         and Online), then each game (green, as the solo games) under it,
-         the one last picked outlined; Back at the bottom. */
+         sky. One column as wide as the title's menu: who you are (the
+         multiplayer screen's), then Random (red, as Local and Online) and
+         each game (green, as the solo games) under it, each with its
+         picture, the one last picked outlined; Back at the bottom. */
       #games {
         display: none;
         position: absolute;
@@ -288,16 +291,39 @@
         overflow-y: auto;
         animation: gamesIn 0.5s 0.2s ease-out both;
       }
+      #games .who,
+      #games .which,
       #games #gamelist {
+        display: flex;
         flex-direction: column;
         gap: 12px;
       }
       #games #gamelist button {
         flex: none;
       }
+      /* A phone held sideways: who you are on the left, the games on the
+         right. */
+      @media (orientation: landscape) and (max-height: 600px) {
+        #games > div {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+          align-items: start;
+          column-gap: 16px;
+          width: min(800px, 100%);
+        }
+        #games .which {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+        }
+        #games .menu-button {
+          justify-self: center;
+        }
+      }
       /* A phone held sideways: shorter buttons, so they all fit. */
       @media (max-height: 480px) {
-        #games > div {
+        #games > div,
+        #games .who,
+        #games .which {
           gap: 8px;
         }
         #games #gamelist {
@@ -320,7 +346,8 @@
       #games .menu-button {
         align-self: center;
       }
-      #games [hidden] {
+      #games [hidden],
+      #games .play[hidden] {
         display: none;
       }
       body.selecting #title {
@@ -367,37 +394,6 @@
       body.arriving #title {
         display: flex;
         visibility: hidden;
-      }
-      /* Your apple's colour: an arrow either side of the logo's apple, placed
-         by royale.js (_placePicks: the apple's middle, and how far out). */
-      #picks button {
-        display: none;
-        position: absolute;
-        left: calc(var(--pick-x) - var(--pick-out) - 22px);
-        top: calc(var(--pick-y) - 22px);
-        width: 44px;
-        height: 44px;
-        font: inherit;
-        font-size: 30px;
-        line-height: 1;
-        color: #fff;
-        background: rgba(0, 0, 0, 0.4);
-        border: 0;
-        border-radius: 50%;
-        padding: 0;
-        cursor: pointer;
-        animation: picksIn 0.7s ease-out both;
-      }
-      #picks button + button {
-        left: calc(var(--pick-x) + var(--pick-out) - 22px);
-      }
-      body.titlescreen #picks button {
-        display: block;
-      }
-      @keyframes picksIn {
-        from {
-          opacity: 0;
-        }
       }
       @keyframes titleIn {
         from {
@@ -476,6 +472,83 @@
       #title .solo button.busy,
       #games .solo button.busy {
         opacity: 0.6; /* loading, the first time */
+      }
+      /* The title's buttons: their apples (tools/thumbs.js) standing on the
+         bottom edge at the left and up out of the top, the words beside. */
+      #title .play button {
+        display: flex;
+        align-items: center;
+        height: var(--play-h);
+        padding: 0 10px 0 0;
+      }
+      #title .play button img {
+        align-self: flex-end;
+        height: calc(100% + 14px);
+        margin: 0 0 3px 10px;
+      }
+      #title .play button span {
+        flex: 1;
+      }
+      /* A game: its picture (tools/thumbs.js) on the left, its name and line
+         on the right. */
+      #games .which button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: auto;
+        padding: 6px 10px 6px 6px;
+        text-align: left;
+        font-size: clamp(24px, 6.4vw, 30px);
+      }
+      #games .which button img {
+        flex: none;
+        width: 104px;
+        aspect-ratio: 4 / 3;
+        border-radius: 8px;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
+      }
+      #games .which button span {
+        flex: 1;
+        min-width: 0;
+      }
+      @media (max-height: 480px) {
+        #games .which button {
+          padding: 3px 8px 3px 3px;
+          font-size: 22px;
+        }
+        #games .which button img {
+          width: 68px;
+        }
+      }
+      /* You, on the multiplayer screen: your apple (a picture in each colour,
+         tools/thumbs.js) between the arrows that change its colour, then
+         your name. */
+      #me {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #me button {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        font: inherit;
+        font-size: 30px;
+        line-height: 1;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.4);
+        border: 0;
+        border-radius: 50%;
+        padding: 0 0 4px;
+        cursor: pointer;
+      }
+      #meApple {
+        width: 56px;
+        height: 56px;
+      }
+      #me #name {
+        margin-left: 8px;
+        padding: 8px;
       }
       /* The solo games (toss.js, run.js, ninja.js, copter.js), played on this page: their
          score top right, Toss's wind and distance, Run's and Ninja's message; Royale's own
@@ -708,13 +781,22 @@
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
     <div id="games">
       <div>
-        <p class="caption" id="gamesCaption"></p>
-        <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
-        <div class="radio" id="where" role="radiogroup" aria-label="Who against"></div>
-        <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
-        <div class="play" id="random"></div>
-        <div class="play solo" id="gamelist"></div>
-        <div class="play" id="rooms" hidden></div>
+        <div class="who">
+          <p class="caption" id="gamesCaption"></p>
+          <div id="me">
+            <button data-step="-1" aria-label="Previous apple colour">&lsaquo;</button>
+            <img id="meApple" alt="" />
+            <button data-step="1" aria-label="Next apple colour">&rsaquo;</button>
+            <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
+          </div>
+          <div class="radio" id="where" role="radiogroup" aria-label="Who against"></div>
+          <div class="play" id="rooms" hidden></div>
+          <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
+        </div>
+        <div class="which">
+          <div class="play" id="random"></div>
+          <div class="play solo" id="gamelist"></div>
+        </div>
         <button class="menu-button" data-game="back">Back</button>
       </div>
     </div>
@@ -722,16 +804,13 @@
     <div id="room" hidden></div>
     <div id="title">
       <p id="titlemsg"></p>
+      <!-- Each with its apples (tools/thumbs.js); gone if the picture is. -->
       <div class="play solo">
-        <button data-act="single">Single player<small>just you</small></button>
+        <button data-act="single"><img src="assets/thumbs/single.webp" alt="" onerror="this.remove()" /><span>Single player<small>just you</small></span></button>
       </div>
       <div class="play">
-        <button data-act="multi">Multiplayer<small>vs bots or online</small></button>
+        <button data-act="multi"><img src="assets/thumbs/multi.webp" alt="" onerror="this.remove()" /><span>Multiplayer<small>vs bots or online</small></span></button>
       </div>
-    </div>
-    <div id="picks">
-      <button data-step="-1" aria-label="Previous apple colour">&lt;</button>
-      <button data-step="1" aria-label="Next apple colour">&gt;</button>
     </div>
     <div id="soloHud"></div>
     <div id="wind"></div>

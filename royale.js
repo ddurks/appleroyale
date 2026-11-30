@@ -876,12 +876,14 @@ class Game {
     // picked: _pickGame).
     if (store.get(TILT_KEY) && isTouch()) this._applyTilt(true);
 
-    // Your apple's colour: the arrows either side of the logo's apple.
+    // Your apple's colour: the arrows either side of your apple, by your
+    // name on the multiplayer screen.
     this.colour = appleColour();
-    document.getElementById("picks").addEventListener("click", (e) => {
+    document.getElementById("me").addEventListener("click", (e) => {
       const el = e.target.closest("[data-step]");
-      if (el && this.state === "title") this._setColour(this.colour + +el.dataset.step);
+      if (el && this.state === "select") this._setColour(this.colour + +el.dataset.step);
     });
+    this._showColour();
 
     // Your name: on the multiplayer screen; shown under your apple.
     this.playerName = store.get(NAME_KEY, "");
@@ -1160,18 +1162,20 @@ class Game {
       opts.map(([v, label]) => `<button data-${attr}="${v}" role="radio" aria-checked="${v === on}">${label}</button>`).join("");
     const where = document.getElementById("where");
     where.innerHTML = multi ? radio("where", [["bots", "vs bots"], ["online", "online"]], online ? "online" : "bots") : "";
-    where.hidden = this.nameEl.hidden = !multi; // a name's only for the others to see
+    where.hidden = document.getElementById("me").hidden = !multi; // your name and colour: only among other apples
     document.getElementById("tiers").hidden = !multi || online; // online, the server's bots
-    const button = (id, name, note) => `<button data-game="${id}">${name}<small>${note}</small></button>`;
+    // Each game's picture (assets/thumbs, made by tools/thumbs.js), left out if it has none.
+    const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
+    const button = (id, name, note, pic = "") => `<button data-game="${id}">${pic}<span>${name}<small>${note}</small></span></button>`;
     // Online, only the games the server runs (prototypes are vs bots till then).
     const game = (m) =>
       online && !ONLINE_GAMES.includes(m.id)
-        ? `<button data-game="${m.id}" disabled>${m.name}<small>vs bots only</small></button>`
-        : button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree");
+        ? `<button data-game="${m.id}" disabled>${thumb(m.id)}<span>${m.name}<small>vs bots only</small></span></button>`
+        : button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree", thumb(m.id));
     document.getElementById("gamelist").innerHTML = multi
       ? games().map(game).join("")
-      : SOLOS.map((m) => `<button data-solo="${m.id}">${m.name}<small>apple</small></button>`).join("");
-    document.getElementById("random").innerHTML = multi ? button("random", "Random", "a different game each round") : "";
+      : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}<small>apple</small></span></button>`).join("");
+    document.getElementById("random").innerHTML = multi ? button("random", "Random", "a different game each round", thumb("random")) : "";
     // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
     rooms.hidden = !this.selectOnline;
@@ -1600,7 +1604,6 @@ class Game {
       this._placeCrown(); // the view's size may have changed
       this.clouds.update(dt);
       this.logo.update(dt);
-      this._placePicks();
       this._fadeLogoIn(dt);
       this._fadeLogoOut(dt);
       return;
@@ -2255,6 +2258,13 @@ class Game {
     this.colour = (i + APPLE_COLOURS.length) % APPLE_COLOURS.length;
     store.set(COLOUR_KEY, this.colour);
     paintApple(this.logo.apple.node, this.colour);
+    this._showColour();
+  }
+
+  // Your apple, between its arrows on the multiplayer screen: a picture in
+  // each colour (assets/thumbs, made by tools/thumbs.js).
+  _showColour() {
+    document.getElementById("meApple").src = `assets/thumbs/apple-${this.colour}.webp`;
   }
 
   // Apple i's colour: yours your own; online, each player's (bots red);
@@ -2263,20 +2273,6 @@ class Game {
     if (i === this.humanIdx) return this.colour;
     if (this.online) return (this.online.colours && this.online.colours[i]) || 0;
     return otherColour(i - (i > this.humanIdx ? 1 : 0), this.colour);
-  }
-
-  // The colour arrows, either side of the logo's apple.
-  _placePicks() {
-    const cam = this.camera;
-    const a = this.logo.apple;
-    const box = this.engine.getRenderingCanvas().getBoundingClientRect();
-    const perPx = (cam.orthoTop - cam.orthoBottom) / box.height;
-    const k = a.node.scaling.y;
-    const x = box.width / 2 + (a.node.position.x - cam.position.x) / perPx;
-    const y = (cam.position.y + cam.orthoTop - a.node.position.y - k * a.mid) / perPx;
-    const out = (k * a.w) / 2 / perPx + 36;
-    const css = `--pick-x: ${x.toFixed(1)}px; --pick-y: ${y.toFixed(1)}px; --pick-out: ${out.toFixed(1)}px`;
-    if (css !== this.picksCss) document.getElementById("picks").style.cssText = this.picksCss = css;
   }
 
   _setPlayerName(raw) {
