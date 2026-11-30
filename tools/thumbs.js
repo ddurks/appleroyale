@@ -74,6 +74,16 @@ const LOOK = {
       await later(4000);
     })()`,
   },
+  // Mid-chase, the leaves on the stems.
+  snatch: {
+    wait: 2,
+    crop: [0.1, 0.12, 0.8],
+    stage: `(async () => {
+      const later = (ms) => new Promise((r) => setTimeout(r, ms));
+      while (!royale.solo.round || royale.solo.round.phase !== "chase") await later(100);
+      await later(2500);
+    })()`,
+  },
   // Rolling, once it's dropped into the box.
   maze: {
     wait: 1,
