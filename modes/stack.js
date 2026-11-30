@@ -786,7 +786,7 @@
       this.engine = engine;
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
-      this.stick = new Stick(canvas);
+      this.stick = new Stick(canvas, { hold: true }); // tap to bump, hold still to brace
       this.jolt = new Jolt();
       this.state = "left"; // descend → play → over; left, once you've gone
       this.t = 0;
