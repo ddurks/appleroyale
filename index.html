@@ -137,9 +137,11 @@
         top: 36%;
         left: 0;
         right: 0;
+        padding: 0 16px; /* on a narrow phone it wraps, clear of the edges */
         text-align: center;
         color: #fff;
-        font-size: 44px;
+        font-size: min(44px, 9vw);
+        overflow-wrap: break-word;
         line-height: 1.2;
         text-shadow: 0 3px 0 #000, 0 0 10px rgba(0, 0, 0, 0.7);
         pointer-events: none;
@@ -149,7 +151,6 @@
       /* A 3D game's what-to-do, while its lobby waits: smaller, in lines,
          and not over the fall from the title. */
       #banner.how {
-        padding: 0 16px;
         font-size: clamp(20px, 5.6vw, 30px);
         white-space: pre-line;
       }
@@ -385,7 +386,6 @@
       body.solo #soloHud,
       body.solo-toss #wind,
       body.solo-run #msg,
-      body.solo-3d #msg,
       body.solo-ninja #msg {
         display: block;
       }

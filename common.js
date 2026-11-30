@@ -6,6 +6,7 @@
 //   flatMaterial, blobShadow     plain colour; the shadow under an apple
 //   loadFaces, Face              the face pictures; one apple's face, swapped
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
+//   otherColour,                 the bots' (each other apple's) against you;
 //   appleSkin, paintApple        a skin in one of them; a model given one
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
 //   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
@@ -134,6 +135,13 @@ const COLOUR_KEY = "appleRoyale.colour";
 function appleColour() {
   const i = +store.get(COLOUR_KEY, 0);
   return APPLE_COLOURS[i] ? i : 0;
+}
+
+// The colour of the k-th other apple (from 0) in a game against bots
+// (Royale, stump sumo, timber!): the colours you didn't choose, in turn.
+function otherColour(k, yours = appleColour()) {
+  const others = APPLE_COLOURS.map((_, c) => c).filter((c) => c !== yours);
+  return others[k % others.length];
 }
 
 // A model's red skin in colour i: itself for red (or a colour we don't
