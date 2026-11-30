@@ -1075,9 +1075,9 @@
 
     // A new round, from its lobby: everyone dropping onto the stump, free
     // to mill about (the stump holding them) till it starts.
-    _newRound() {
+    // (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
-      const seed = (Math.random() * 2 ** 32) >>> 0;
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
       this.state = "lobby";
       this.lobbyT = LOBBY_TIME;
@@ -1167,6 +1167,7 @@
       const left = this.round.left;
       let text = "";
       if (!this.active) text = "";
+      else if (this.online) text = this.online.status();
       else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
       else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
       if (el.textContent !== text) el.textContent = text;
@@ -1178,7 +1179,8 @@
       this.clock += dt;
       this.grass.update(dt, 1 + 0.5 * Math.sin(0.25 * this.clock) + 0.3 * Math.sin(0.61 * this.clock)); // a breeze, rising and falling
       const r = this.round;
-      if (this.state === "lobby" || this.state === "play") {
+      if (this.online) this.online.update(dt); // the server's round (online3d.js)
+      else if (this.state === "lobby" || this.state === "play") {
         const s = this.stick.read();
         const you = [{ x: s.x, z: s.y, button: s.button }];
         this.acc += dt;
@@ -1520,5 +1522,5 @@
     }
   }
 
-  PARTY3D.add({ id: "stump", name: NAME, how: HOW_TO, Mode: Sumo });
+  PARTY3D.add({ id: "stump", name: NAME, how: HOW_TO, Mode: Sumo, Rules });
 })();

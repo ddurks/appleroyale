@@ -1,12 +1,15 @@
 // What the 3D party games share (modes/*.js): where they sign up for Apple
 // Royale's lobby to pick, and their controls.
 //
-//   PARTY3D.add({ id, name, how, Mode })   a game for Apple Royale's lobby
+//   PARTY3D.add({ id, name, how, Mode, Rules })   a game for Apple Royale's lobby
 //       to pick. Mode is built as the solo games are (royale.js _playSolo):
 //       Mode.create(engine, canvas) → { scene, camera, quality, enter(band),
 //       leave(), out(dt, f), frame(dt, over), resize?() }. royale.js sets
 //       onAgain on it: when a round's over, "play again" calls that instead
-//       (on to the next game: royale.js _again).
+//       (on to the next game: royale.js _again). Rules: its rules (what it
+//       exports in node). Online, royale.js sets `online` on it (online3d.js):
+//       its frame then shows the server's round (online.update(dt)), with
+//       online.status() for its status line.
 //   PARTY3D.list                            the games signed up, in order
 //   Stick                                   one thumb to move, one to act
 //   NameTags                                each apple's name under it, as in Royale
