@@ -131,7 +131,7 @@ const TILT_KEY = "appleRoyale.tilt"; // steering by tilt (arena3d.js Tilt) in ev
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
-  isTouch() ? "drag to move · tap to jump\nhold to charge · swipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
+  isTouch() ? "drag to move · tap to jump\nhold to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
 // Bot names, by seat (so every online client agrees). One fewer than the
 // seats, as at least one is a player: a bot in the last seat takes the name
 // the first player's seat leaves unused.
@@ -1983,7 +1983,7 @@ class Game {
     const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
     const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
     const p = BABYLON.Vector3.Project(new V3(v.x, v.y - APPLE_FOOT + APPLE_BODY / 2, 0), BABYLON.Matrix.IdentityReadOnly, vpm, vp);
-    const size = (1.5 * APPLE_BODY * canvas.clientHeight) / (this.camera.orthoTop - this.camera.orthoBottom);
+    const size = Math.max(56, (1.5 * APPLE_BODY * canvas.clientHeight) / (this.camera.orthoTop - this.camera.orthoBottom)); // never lost under a thumb
     el.style.width = el.style.height = `${size.toFixed(1)}px`;
     el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
     el.style.setProperty("--charge", f.toFixed(2));
