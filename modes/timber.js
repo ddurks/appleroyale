@@ -687,7 +687,8 @@
     }
 
     // Where to go: the nearest good place out from under every shadow it
-    // has seen, not in a seen log's way, away from the others.
+    // has seen, not in a seen log's way, and as far as its level's `crowd`
+    // has it (none for normal), away from the others.
     _think(a) {
       const r = this.round;
       const lv = this.lv;
@@ -788,17 +789,6 @@
 
   const SHADE = [0.16, 0.6]; // a shadow's darkness, first shake to falling
   const SHAKE_FALL = 0.012; // the camera's kick at a crash, at its nearest
-
-  // The others' colours: the ones you could have chosen but didn't, then more.
-  const NAMES = ["red", "dark red", "orange", "yellow", "green"]; // APPLE_COLOURS'
-  const MORE = [
-    ["pink", [0.95, 0.38, 0.58]],
-    ["plum", [0.42, 0.08, 0.38]],
-    ["lime", [0.62, 0.85, 0.12]],
-    ["gold", [0.95, 0.72, 0.2]],
-    ["peach", [0.98, 0.6, 0.42]],
-    ["brown", [0.36, 0.17, 0.06]],
-  ];
 
   const smooth = (f) => f * f * (3 - 2 * f);
 
@@ -934,7 +924,7 @@
       await this.sliceBurst.preload();
 
       this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "Space" && this._again());
+      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
       // On a device struggling to keep up: less grass, then fewer pixels, then
       // less grass again.
       this.quality = new Quality([
@@ -1138,23 +1128,12 @@
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }
 
-    // Who's which colour this round: you yours, the bots the others.
+    // Who's which colour this round: you yours, the bots' as in Royale.
     _paint() {
       const mine = appleColour();
-      const others = [];
-      APPLE_COLOURS.forEach((c, i) => i !== mine && others.push([NAMES[i], i]));
-      for (const m of MORE) others.push(m);
       this.apples.forEach((v, i) => {
-        const [name, c] = i === 0 ? ["you", mine] : others[i - 1];
-        if (typeof c === "number") {
-          v.colour = c;
-          v.body.material = appleSkin(v.red, c);
-        } else {
-          v.colour = null;
-          v.own = v.own || v.red.clone(`${v.red.name}_${name}`);
-          v.own.albedoColor = BABYLON.Color3.FromArray(c);
-          v.body.material = v.own;
-        }
+        v.colour = i === 0 ? mine : otherColour(i - 1, mine);
+        v.body.material = appleSkin(v.red, v.colour);
       });
     }
 
@@ -1169,7 +1148,6 @@
       this.state = "descend";
       this.t = 0;
       this.stick.enable(true);
-      this._msg("");
       this._fit(0);
     }
 
@@ -1177,7 +1155,7 @@
       this.active = false;
       this.state = "left";
       this.stick.enable(false);
-      this._banner("");
+      showBanner("");
       this._status("");
       this.tags.update([]);
     }
@@ -1233,19 +1211,6 @@
         lv.track.setEnabled(false);
       }
       document.getElementById("soloHud").textContent = "";
-    }
-
-    _msg(text) {
-      document.getElementById("msg").textContent = text;
-    }
-
-    // Royale's own big words mid-screen (royale.js setBanner); `how` for the
-    // what-to-do, smaller, in lines.
-    _banner(text, how = false) {
-      const el = document.getElementById("banner");
-      if (el.textContent !== text) el.textContent = text;
-      el.style.display = text ? "block" : "none";
-      el.classList.toggle("how", how);
     }
 
     // Royale's status line, top left (royale.js _updateHUD).
@@ -1480,9 +1445,9 @@
             v.gone = true;
             v.node.setEnabled(false);
             v.blob.setEnabled(false);
-            const burst = this.sliceBurst.burst({
+            this.sliceBurst.burst({
               center: new V3(a.x, 0.6, a.z),
-              colour: v.colour || 0,
+              colour: v.colour,
               lifetimeMs: 2200,
               radialMin: 0.6,
               radialMax: 1.6,
@@ -1490,9 +1455,6 @@
               upMax: 4,
               gravity: -20,
             });
-            if (burst && v.colour === null) {
-              for (const m of burst.root.getChildMeshes(false)) if (m.material && /applered/.test(m.material.name)) m.material = v.own;
-            }
           }
           return;
         }
@@ -1572,11 +1534,10 @@
         if (r.clock < GO_TIME) banner = "GO!";
         status = r.apples[0].alive ? `${left} apples left` : `You're out · ${left} left`;
       } else if (r.phase === "over") {
-        const who = r.winner === 0 ? "You win!" : `${NameTags.nameOf(r.winner)} wins`; // there's always one (Round.step)
-        const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-        banner = `${who}${this.t > OVER_WAIT ? `  —  ${touch ? "tap" : "press space"} to play again` : ""}`;
+        const who = r.winner === 0 ? "You win" : `${NameTags.nameOf(r.winner)} wins`; // there's always one (Round.step)
+        banner = this.t > OVER_WAIT ? wonWords(who) : who;
       }
-      this._banner(banner, how);
+      showBanner(banner, how);
       this._status(status);
     }
 

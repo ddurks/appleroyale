@@ -10,6 +10,10 @@
 //   PARTY3D.list                            the games signed up, in order
 //   Stick                                   one thumb to move, one to act
 //   NameTags                                each apple's name under it, as in Royale
+//   showBanner(text, how)                   Royale's big words mid-screen (index.html
+//       #banner); `how` for a game's what-to-do, smaller, in lines
+//   wonWords(who)                           the end of a round, in every game alike:
+//       "<who> wins — tap to play again" (R on a keyboard)
 //
 // Needs common.js.
 
@@ -167,6 +171,21 @@
     }
   }
 
+  // ─── Words ───────────────────────────────────────────────────────────
+
+  function showBanner(text, how = false) {
+    const el = document.getElementById("banner");
+    if (el.textContent !== text) el.textContent = text;
+    el.style.display = text ? "block" : "none";
+    el.classList.toggle("how", how);
+  }
+
+  // `who` won ("you win", "<name> wins"), and how to play again.
+  function wonWords(who) {
+    const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+    return `${who}  —  ${touch ? "tap" : "press R"} to play again`;
+  }
+
   window.PARTY3D = {
     list,
     add(mode) {
@@ -175,4 +194,6 @@
   };
   window.Stick = Stick;
   window.NameTags = NameTags;
+  window.showBanner = showBanner;
+  window.wonWords = wonWords;
 })();

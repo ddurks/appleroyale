@@ -124,7 +124,9 @@ Two 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
-Royale (`NameTags`). One control for all: drag on the left half of the
+Royale (`NameTags`), the bots in Royale's colours (`otherColour` in
+`common.js`), and Royale's words at the end (`wonWords`: tap, or **R**, to
+play again). One control for all: drag on the left half of the
 screen for a stick, touch the right half for the button (WASD/arrows and
 Space). Each file's rules run headless in node (`module.exports`), with no
 Babylon, in fixed steps, and were tuned by playing bots against exploit
