@@ -109,17 +109,24 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 - The rules live in `core.js` (no graphics; fixed 1/60 s steps), shared by
   the game, the bot lab and the multiplayer server. `royale.js` feeds it
   inputs and draws it.
-- The title screen: Apple Royale's games of ten apples, **Local** (vs bots;
-  **Enter**) or **Online** (vs players; **O**; Royale only), then the three solo games, local only, in green
-  (**Apple Toss**, **Apple Run**, **Apple Ninja**; the first time, they load). The arrows either side of the logo's apple change your apple's colour (`APPLE_COLOURS` in `common.js`): remembered, yours in every game, and seen by the others online. Bot difficulty **Easy / Normal / Hard** (keys **1–3**) and, on touch
-  screens, controls **Drag / Tilt** (in a lobby or a round); both remembered. After Local or
-  Online the title fades away and the choice of game fades in, in the same
-  sky: **Random** (a different one each round; **Enter**) or one of
-  **Royale**, **stump sumo** or **timber!** (online, Royale only);
-  remembered; **Back** (or **Esc**) to the title. Royale falls into the
-  tree's lobby; a 3D game fades into its own lobby. Played out,
-  it's on to the next (the same, or at random another). **Menu** (or
-  **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
+- The title screen: two buttons, one over the other as an apple's leaf
+  over its fruit: **Single player** (green; **S**) and **Multiplayer**
+  (red; **Enter** or **M**). The
+  arrows either side of the logo's apple change your apple's colour
+  (`APPLE_COLOURS` in `common.js`): remembered, yours in every game, and
+  seen by the others online. Each button fades the title away and its
+  choice of games in, in the same sky; **Back** (or **Esc**) returns.
+  Multiplayer's has your name (shown under your apple), **vs bots** or
+  **online**, the bots' difficulty **Easy / Normal / Hard** (vs bots; keys
+  **1–3**), then **Random** (a different game each round; **Enter**) or
+  **Royale**, **stump sumo** or **timber!** (online, Royale only); all
+  remembered. Royale falls into the tree's lobby; a 3D game fades into its
+  own lobby. Played out, it's on to the next (the same, or at random
+  another). Single player's is Apple Toss, Apple Run and Apple Ninja (the
+  first time, they load; `SOLOS` in `royale.js`). On touch screens,
+  controls **Drag / Tilt** show in lobbies and rounds, for every
+  game; remembered.
+  **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
 
