@@ -64,6 +64,42 @@ const LOOK = {
   },
   toss: { wait: 6, crop: [0.2, 0.3, 0.6] },
   run: { wait: 6, crop: [0.22, 0.3, 0.56] },
+  // Once the round's under way.
+  stack: {
+    wait: 2,
+    crop: [0.1, 0.12, 0.8],
+    stage: `(async () => {
+      const later = (ms) => new Promise((r) => setTimeout(r, ms));
+      while (royale.solo.round.phase !== "play") await later(100);
+      await later(4000);
+    })()`,
+  },
+  // Rolling, once it's dropped into the box.
+  maze: {
+    wait: 1,
+    crop: [0, 0, 1],
+    stage: `(async () => {
+      const later = (ms) => new Promise((r) => setTimeout(r, ms));
+      while (royale.solo.state !== "play") await later(100);
+      await later(1500);
+    })()`,
+  },
+  // Flying on through the orchard: a beat of the rotor whenever it's
+  // below the next gap.
+  copter: {
+    wait: 4,
+    crop: [0.05, 0.12, 0.72],
+    stage: `(async () => {
+      const s = royale.solo;
+      const later = (ms) => new Promise((r) => setTimeout(r, ms));
+      s._tap();
+      for (let i = 0; i < 200; i++) {
+        const next = s.posts.filter((p) => p.on && p.x > s.x - 1).sort((a, b) => a.x - b.x)[0];
+        if (s.y < (next ? next.gapY - 0.4 : 0) && s.vy < 0) s._tap();
+        await later(20);
+      }
+    })()`,
+  },
   // A handful tossed at once, the first sliced as they peak.
   ninja: {
     wait: 5,

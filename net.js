@@ -1,11 +1,18 @@
 // Online play: a WebSocket to the Apple Royale world (drawvidverse
 // worldserver, games/appleroyale). Speaks its protocol:
-//   → auth, join, c (your apple's colour), q (queue for a lobby), go (start
+//   → auth, join, c (your apple's colour), then one of q (a public lobby of
+//     a game), mk (make a private room), jn (join one by its code, or rejoin
+//     yours with your token); pk (the host picks the room's game), go (start
 //     now), i (one step's input), n (rename)
-//   ← welcome, hi (the server's rules fingerprint), s (snapshot, 30/s)
+//   ← welcome, hi (the server's rules fingerprints), rm (your room: its code,
+//     who's in it, its game), no (a room you can't join), s (snapshot, 30/s)
 // Snapshots come and inputs go as binary, in drawvidverse's shared format
 // (wire.js, copied from there by its tools/scripts/copy-wire.sh); the
 // welcome brings their schema. See the server's games/appleroyale/protocol.ts.
+//
+// A connection lost while in a room is tried again (RETRIES times, a little
+// longer between each), and the room rejoined with your token: the server
+// keeps your place, and your apple, for a while.
 
 (function () {
   "use strict";
@@ -29,26 +36,45 @@
   // stalled. Inputs aren't sent into it meanwhile: they'd only pile up and
   // arrive in one late burst (the server keeps just the newest few).
   const STALL_MS = 500;
+  const RETRIES = 6; // reconnecting: after 1, 2, 4, 4, 4, 4 s (the server keeps your place 30 s)
 
   class Net {
-    // handlers: onHello(rules), onSnapshot(s), onClose(reason)
-    constructor(name, colour, handlers) {
+    // handlers: onHello(rules), onRoom(rm), onNoRoom(why), onSnapshot(s),
+    // onReconnecting(), onClose(reason). entry: the first message after the
+    // colour: { t: "q", g } | { t: "mk", g } | { t: "jn", r }.
+    constructor(name, colour, handlers, entry) {
       this.h = handlers;
+      this.name = name;
       this.colour = colour;
+      this.entry = entry;
       this.closed = false;
-      this.ws = new WebSocket(serverUrl());
-      this.ws.binaryType = "arraybuffer";
-      this.ws.onopen = () => {
+      this.rejoin = null; // { r, k }: our room and token, once we're in one
+      this.tries = 0;
+      this._connect();
+    }
+
+    _connect() {
+      const ws = (this.ws = new WebSocket(serverUrl()));
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => {
         this._send({ t: "auth", token: "" });
-        this._send({ t: "join", name });
+        this._send({ t: "join", name: this.name });
       };
       this.heardAt = performance.now();
-      this.ws.onmessage = (e) => {
+      ws.onmessage = (e) => {
         this.heardAt = performance.now();
-        later(() => this._receive(e));
+        later(() => ws === this.ws && this._receive(e));
       };
-      this.ws.onclose = () => this.close("connection lost");
-      this.ws.onerror = () => this.close("can't reach the server");
+      ws.onclose = () => ws === this.ws && this._lost();
+      ws.onerror = () => {};
+    }
+
+    // The connection's gone: in a room, try again; else that's it.
+    _lost() {
+      if (this.closed) return;
+      if (!this.rejoin || this.tries >= RETRIES) return this.close(this.rejoin ? "connection lost" : "can't reach the server");
+      this.h.onReconnecting();
+      setTimeout(() => this.closed || this._connect(), 1000 * Math.min(4, 2 ** this.tries++));
     }
 
     _receive(e) {
@@ -66,16 +92,23 @@
           this.codec = DrawvidWire.compile(m.wire.schema);
         }
         this._send({ t: "c", c: this.colour });
-        this._send({ t: "q" });
-      }
-      else if (m.t === "hi") this.h.onHello(m.rules);
+        this._send(this.rejoin ? { t: "jn", r: this.rejoin.r, k: this.rejoin.k } : this.entry);
+      } else if (m.t === "hi") this.h.onHello(m.rules);
+      else if (m.t === "rm") {
+        this.rejoin = { r: m.r, k: m.k };
+        this.tries = 0;
+        this.h.onRoom(m);
+      } else if (m.t === "no") this.h.onNoRoom(m.why, !!this.rejoin);
       else if (m.t === "s") this.h.onSnapshot(m);
       else if (m.t === "error") this.close(m.message || m.code || "server error");
     }
 
+    // input: { move, button } (Royale), or the 3D games' stick: { move (its
+    // x), z, button }.
     input(seq, input) {
       if (performance.now() - this.heardAt > STALL_MS) return;
       const m = { t: "i", s: seq, m: input.move, b: input.button };
+      if (input.z) m.z = input.z;
       if (this.codec && this.codec.has("i")) this._sendRaw(this.codec.encode(m));
       else this._send(m);
     }
@@ -84,7 +117,12 @@
       this._send({ t: "go" });
     }
 
+    pick(game) {
+      this._send({ t: "pk", g: game });
+    }
+
     rename(name) {
+      this.name = name;
       this._send({ t: "n", name });
     }
 
@@ -102,8 +140,9 @@
     }
 
     _sendRaw(data) {
+      const ws = this.ws;
       later(() => {
-        if (this.ws.readyState === WebSocket.OPEN) this.ws.send(data);
+        if (ws.readyState === WebSocket.OPEN) ws.send(data);
       });
     }
   }
