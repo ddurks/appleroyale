@@ -31,7 +31,7 @@ down too.
 One page, `index.html`, with one engine and one title. `royale.js` is Apple
 Royale, the main game (with `core.js`, `net.js`, `bots.js`), and owns the
 page: the title, the render loop, and the switch into and out of the solo
-games, `toss.js` (`Toss`), `run.js` (`Run`) and `ninja.js` (`Ninja`). Each solo game is a scene
+games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`) and `maze.js` (`Maze`). Each solo game is a scene
 of its own, built on the page's engine the first time it's chosen, and only
 drawn while it's being played. (`toss.html` and `run.html` just send you to
 the title.) What they share:
@@ -116,7 +116,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   **Royale**, **stump sumo** or **timber!** (online, Royale only); all
   remembered. Royale falls into the tree's lobby; a 3D game fades into its
   own lobby. Played out, it's on to the next (the same, or at random
-  another). Single player's is Apple Toss, Apple Run and Apple Ninja (the
+  another). Single player's is Apple Toss, Apple Run, Apple Ninja and Apple Maze (the
   first time, they load; `SOLOS` in `royale.js`). On touch screens,
   controls **Buttons / Tilt** show in lobbies and rounds; remembered.
   **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
@@ -225,6 +225,24 @@ faces to you. The bomb is `assets/bomb.glb` (from `tools/bomb/bomb.blend`):
 the ball's middle at the origin, 0.85 in radius like the apple's body. A
 mesh with "spark" in its name flickers; nothing else about it is assumed, so
 another model exported over it just works.
+
+## Apple Maze
+
+`maze.js` (**Maze** under single player): your apple in a wooden box, a
+maze of low walls with holes in the floor, seen from above. Tilt the phone
+to roll it into the basket; the box tips as you do. The tilt is measured
+from how the phone is held as each level starts (no roll inside 1.5°, full
+at 15°, eased); iOS is asked for it by the tap that starts the game
+(`askTilt`). Without a tilt sensor: the arrow keys or WASD, or drag on the
+screen (70 px is all the way). The apple rolls in fixed steps, slowed by
+the floor, bouncing softly off the walls (a phone buzzes on a hard knock),
+and drops once its middle is over a hole: it sinks out of sight, the
+screen shakes, and a new one drops in at the start. The clock runs from
+your first tilt; each hand-made level keeps your best time. Five levels,
+easy to hard (`LEVELS`: a row of characters for each row of squares, `#`
+wall, `o` hole, `S` start, `G` basket), then mazes made up as you go
+(`generate`), bigger and with more holes; you carry on at the level you
+reached. Held sideways, the box turns a quarter to fit the screen.
 
 ## Online
 

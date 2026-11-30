@@ -573,6 +573,7 @@
       this.holder.scaling.setAll(1);
       for (const m of this.appleMeshes) m.visibility = 1;
       this.time = 0;
+      this.going = false;
       this.moved = false;
       this.hitT = 0;
       this.buzzT = 0;
@@ -708,7 +709,7 @@
       } else if (this.state === "drop") {
         if (this.drop.update(dt) === "ready") this._play();
       } else if (this.state === "play") {
-        this.time += dt;
+        if (this.going || (this.going = Math.hypot(want.x, want.z) > 0.05)) this.time += dt; // the clock from the first tilt
         for (this.acc += dt; this.acc >= STEP && this.state === "play"; this.acc -= STEP) this._step(STEP);
         if (!this.moved && Math.hypot(this.vel.x, this.vel.z) > 1) {
           this.moved = true;
