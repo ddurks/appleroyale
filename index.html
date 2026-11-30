@@ -73,6 +73,19 @@
         color: #d0d0d0;
         opacity: 0.55;
       }
+      /* Head Stack (modes/stack.js): how tall each tower is, over its top;
+         yours gold, the two shortest (out at the next cut) red. */
+      #names div.height {
+        font-size: 24px;
+        font-weight: 700;
+        color: #fff;
+      }
+      #names div.height.me {
+        color: #ffd23f;
+      }
+      #names div.height.low {
+        color: #ff5a4a;
+      }
       /* Top right: your name (editable any time), then the lobby buttons. */
       #topright {
         position: absolute;
@@ -719,6 +732,7 @@
     <!-- The 3D party games, each signing up with PARTY3D (a missing one is just left out). -->
     <script src="modes/sumo.js"></script>
     <script src="modes/timber.js"></script>
+    <script src="modes/stack.js"></script>
     <script src="royale.js"></script>
   </body>
 </html>
