@@ -31,7 +31,7 @@ down too.
 One page, `index.html`, with one engine and one title. `royale.js` is Apple
 Royale, the main game (with `core.js`, `net.js`, `bots.js`), and owns the
 page: the title, the render loop, and the switch into and out of the solo
-games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`) and `copter.js` (`Copter`). Each solo game is a scene
+games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`), `maze.js` (`Maze`) and `copter.js` (`Copter`). Each solo game is a scene
 of its own, built on the page's engine the first time it's chosen, and only
 drawn while it's being played. (`toss.html` and `run.html` just send you to
 the title.) What they share:
@@ -67,13 +67,18 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
     can't move while crouching, and a ground-pound onto you cancels it.
   - Press in the air → ground-pound. Keep holding through the landing and
     the charge starts as you touch down; release to launch.
-- On touch screens: three big buttons across the bottom — ◀ ▶ and an apple
-  (the action button, which squishes along with you). Touching anywhere
-  else on the game view is also the action button (and restarts). Portrait
-  phones zoom out so the whole field is visible.
-- **Tilt** (title screen, touch screens only): lean the phone left/right
-  to move instead of the arrows, faster the further you lean. Tap anywhere
-  for the action. Needs https (iOS asks permission when you pick it).
+- On touch screens (or with a mouse), no buttons: the whole view is the
+  pad, as in every game in the tree (`Stick` in `arena3d.js`). Drag
+  anywhere to move (the stick is where the thumb landed, and follows it
+  past full speed); tap to jump (pound in the air); hold still to charge,
+  let go to launch; flick up to jump, down to pound. A charge fills a ring
+  round your apple. A tap also restarts. Portrait phones zoom out so the
+  whole field is visible.
+- **Tilt** (at the top in a lobby or a round, touch screens only; one
+  choice for every game): lean the phone to move, faster the further you
+  lean; a drag still works, and taps, holds and flicks still act. Needs
+  https (iOS asks permission when you pick it, and again as a game is
+  picked).
 - Bounce into another apple → you bounce off each other.
 - Land on another apple's **head** → you bounce up and they get squished flat
   and knocked down. Ground-pound onto a head for a harder knockdown.
@@ -117,9 +122,11 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   **Royale**, **stump sumo** or **timber!** (online, Royale only); all
   remembered. Royale falls into the tree's lobby; a 3D game fades into its
   own lobby. Played out, it's on to the next (the same, or at random
-  another). Single player's is Apple Toss, Apple Run, Apple Ninja and Apple Copter (the
+  another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze and Apple
+  Copter (the
   first time, they load; `SOLOS` in `royale.js`). On touch screens,
-  controls **Buttons / Tilt** show in lobbies and rounds; remembered.
+  controls **Drag / Tilt** show in lobbies and rounds, for every
+  game; remembered.
   **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
@@ -132,13 +139,14 @@ with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
 Royale (`NameTags`), the bots in Royale's colours (`otherColour` in
 `common.js`), and Royale's words at the end (`wonWords`: tap, or **R**, to
-play again). One control for all: drag on the left half of the
-screen for a stick, touch the right half for the button (WASD/arrows and
-Space). Each file's rules run headless in node (`module.exports`), with no
+play again). One control for all, Royale's: drag anywhere to
+move, tap for the button, hold still to hold it (WASD/arrows and Space),
+or tilt. Each file's rules run headless in node (`module.exports`), with no
 Babylon, in fixed steps, and were tuned by playing bots against exploit
 bots.
 
-- **stump sumo** (`sumo.js`): hold to wind up, let go to lunge; knock
+- **stump sumo** (`sumo.js`): hold still to wind up, pull back to aim (a
+  slingshot), let go to lunge; a tap is the smallest lunge; knock
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
@@ -227,9 +235,27 @@ the ball's middle at the origin, 0.85 in radius like the apple's body. A
 mesh with "spark" in its name flickers; nothing else about it is assumed, so
 another model exported over it just works.
 
+## Apple Maze
+
+`maze.js` (**Maze** under single player): your apple in a wooden box, a
+maze of low walls with holes in the floor, seen from above. Tilt the phone
+to roll it into the basket; the box tips as you do. The tilt (`Tilt` in
+`arena3d.js`, whatever the drag/tilt setting) tips from how the phone is
+held as each level starts; iOS is asked for it by the tap that starts the
+game. Without a tilt sensor: the arrow keys or WASD, or drag on the
+screen (70 px is all the way). The apple rolls in fixed steps, slowed by
+the floor, bouncing softly off the walls (a phone buzzes on a hard knock),
+and drops once its middle is over a hole: it sinks out of sight, the
+screen shakes, and a new one drops in at the start. The clock runs from
+your first tilt; each hand-made level keeps your best time. Five levels,
+easy to hard (`LEVELS`: a row of characters for each row of squares, `#`
+wall, `o` hole, `S` start, `G` basket), then mazes made up as you go
+(`generate`), bigger and with more holes; you carry on at the level you
+reached. Held sideways, the box turns a quarter to fit the screen.
+
 ## Apple Copter
 
-`copter.js` (**Apple Copter** on the title screen): Flappy Bird with a
+`copter.js` (**Copter** under single player): Flappy Bird with a
 helicopter apple. Your apple, in your colour, flies sideways through the
 orchard, its leaves spinning on its stem like a rotor, between bark trunks
 standing up from the field and limbs hanging down from above. Tap anywhere

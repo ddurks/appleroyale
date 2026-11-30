@@ -765,6 +765,8 @@
 
   const NAME = "Timber!";
   const HOW_TO = "Dodge the falling trees: watch for their shadows\nJump the rolling logs";
+  const KEYS = "WASD or arrows to move · Space to jump";
+  const GESTURES = "drag to move · tap to jump"; // on a touch screen (arena3d.js Stick)
   const LEVEL_KEY = "appleRoyale.difficulty";
   const LOBBY_TIME = 8; // seconds milling about in the clearing before the first tree shakes (as royale.js)
   const GO_TIME = 0.6; // "GO!" stays up this long (royale.js GO_BANNER_TIME)
@@ -1177,6 +1179,7 @@
       if (this.active && this.state === "over" && this.t > OVER_WAIT) {
         if (this.onAgain) return this.onAgain();
         this._newRound();
+        this.stick.enable(true);
         this.state = "play";
         this.t = 0;
       }
@@ -1321,6 +1324,7 @@
         if (e.i === 0) {
           this.jolt.start();
           this.cone.setEnabled(false);
+          this.stick.enable(false); // nothing to steer: the controls go
         }
       } else if (e.type === "log") {
         const t = r.trees[e.log.tree];
@@ -1525,10 +1529,11 @@
       let how = false;
       let status = "";
       const left = r.apples.filter((a) => a.alive).length;
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}`, true];
+        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";
