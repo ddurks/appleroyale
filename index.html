@@ -238,9 +238,10 @@
         }
       }
       /* The title menu, under the 3D logo (royale.js TitleScreen): two
-         buttons, one over the other: Multiplayer (red: Apple Royale's games
-         of ten apples) and Single player (leaf green: Apple Toss, Run,
-         Ninja). Each opens its choice of games (#games). */
+         buttons, one over the other as an apple's leaf over its fruit: Single
+         player (leaf green: Apple Toss, Run, Ninja) and Multiplayer (red:
+         Apple Royale's games of ten apples). Each opens its choice of games
+         (#games). */
       #title {
         display: none;
         position: absolute;
@@ -657,11 +658,11 @@
     <div id="banner"></div>
     <div id="title">
       <p id="titlemsg"></p>
-      <div class="play">
-        <button data-act="multi">Multiplayer<small>vs bots or online</small></button>
-      </div>
       <div class="play solo">
         <button data-act="single">Single player<small>just you</small></button>
+      </div>
+      <div class="play">
+        <button data-act="multi">Multiplayer<small>vs bots or online</small></button>
       </div>
     </div>
     <div id="picks">

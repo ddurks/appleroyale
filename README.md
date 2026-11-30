@@ -104,8 +104,9 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 - The rules live in `core.js` (no graphics; fixed 1/60 s steps), shared by
   the game, the bot lab and the multiplayer server. `royale.js` feeds it
   inputs and draws it.
-- The title screen: two buttons, one over the other: **Multiplayer**
-  (red; **Enter** or **M**) and **Single player** (green; **S**). The
+- The title screen: two buttons, one over the other as an apple's leaf
+  over its fruit: **Single player** (green; **S**) and **Multiplayer**
+  (red; **Enter** or **M**). The
   arrows either side of the logo's apple change your apple's colour
   (`APPLE_COLOURS` in `common.js`): remembered, yours in every game, and
   seen by the others online. Each button fades the title away and its
