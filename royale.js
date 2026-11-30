@@ -128,20 +128,11 @@ const LOBBY_GRASS_REACH = 32; // at most this far either side of the middle
 const CLOUD_W = [2.5, 9]; // world-unit widths, farthest (lowest) to nearest (highest)
 const CLOUD_SPEED = [0.35, 1.5]; // units/s, likewise
 const NAME_KEY = "appleRoyale.name";
-const TILT_KEY = "appleRoyale.tilt";
-// Tilt steering is proportional: no move inside TILT_DEAD degrees, then
-// faster with the lean until full speed at TILT_FULL.
-const TILT_DEAD = 2;
-const TILT_FULL = 18;
+const TILT_KEY = "appleRoyale.tilt"; // steering by tilt (arena3d.js Tilt) in every game, or not
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
-
-// iOS only lets a page read the tilt after asking, and only from a tap.
-function askTilt() {
-  const D = window.DeviceOrientationEvent;
-  if (!D || typeof D.requestPermission !== "function") return Promise.resolve(true);
-  return D.requestPermission().then((r) => r === "granted", () => false);
-}
-const LEAF_SCALE = 1.2; // the leaf buttons' drawn size vs their button (index.html .leaf)
+// What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
+const HOW_TO = () =>
+  isTouch() ? "drag to move · tap to jump\nhold to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
 // Bot names, by seat (so every online client agrees). One fewer than the
 // seats, as at least one is a player: a bot in the last seat takes the name
 // the first player's seat leaves unused.
@@ -158,16 +149,13 @@ class InputManager {
   constructor() {
     this.left = false;
     this.right = false;
-    // Space is the one action button: tap = jump, hold then release =
-    // charged jump, press in the air = ground-pound (see core.js Apple.step).
+    // Space (or ↑ or W) is the one action button: tap = jump, hold then
+    // release = charged jump, press in the air = ground-pound (see core.js
+    // Apple.step).
+    this._held = new Set(); // keys down, so letting go of ← doesn't let go of A
     this._jumpReq = false;
     this._jumpHeld = false;
     this._restartReq = false;
-    // Tilt steering (a lobby option on touch screens): leaning the phone
-    // left or right moves you, in place of the leaf arrows.
-    this.tilt = false;
-    this.tiltMove = 0; // -1..1 from the last reading
-    window.addEventListener("deviceorientation", (e) => this._onTilt(e));
 
     const keys = new Set([
       "ArrowLeft",
@@ -176,6 +164,7 @@ class InputManager {
       "ArrowDown",
       "KeyA",
       "KeyD",
+      "KeyW",
       "Space",
       "KeyR",
     ]);
@@ -187,73 +176,44 @@ class InputManager {
     });
     window.addEventListener("keyup", (e) => this._key(e.code, false));
 
-    // Touch arrows (index.html #touch) press the same keys. Releasing,
-    // cancelling, or sliding a finger off an arrow lets it go.
-    for (const btn of document.querySelectorAll("#touch [data-code]")) {
-      const code = btn.dataset.code;
-      btn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        btn.classList.add("down");
-        this._key(code, true);
-      });
-      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) {
-        btn.addEventListener(ev, () => {
-          btn.classList.remove("down");
-          this._key(code, false);
-        });
-      }
-    }
-    // A touch (or click) anywhere else on the game view is the action button,
-    // held while any such finger stays down. It also restarts a finished round.
+    // A finger (or a mouse) on the game view is the pad, as in every game
+    // in the tree (arena3d.js Stick): drag to move, tap to jump (to pound in
+    // the air), hold still to charge and let go to launch; a flick up jumps,
+    // one down pounds in the air. A touch also restarts a finished round.
     const canvas = document.getElementById("renderCanvas");
-    const actionPointers = new Set();
-    const press = (e) => {
-      this._restartReq = true;
-      actionPointers.add(e.pointerId);
-      this._key("Space", true);
-    };
-    canvas.addEventListener("pointerdown", press);
-    // ...and so is the apple button in the touch bar.
-    document.getElementById("action").addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      press(e);
+    this.you = () => null; // your apple (core.js), for the flicks; set by Game
+    this.stick = new Stick(canvas, {
+      hold: true,
+      onFlick: (dir) => {
+        const a = this.you();
+        const onBranch = a && (a.grounded || a.coyote > 0);
+        if (a && (dir > 0 ? onBranch : !onBranch)) this._jumpReq = true;
+      },
     });
-    const release = (e) => {
-      if (actionPointers.delete(e.pointerId) && actionPointers.size === 0) {
-        this._key("Space", false);
-      }
-    };
-    window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", release);
+    canvas.addEventListener("pointerdown", () => (this._restartReq = true));
   }
 
   _key(code, down) {
-    if (code === "ArrowLeft" || code === "KeyA") this.left = down;
-    if (code === "ArrowRight" || code === "KeyD") this.right = down;
-    if (code === "Space") {
-      if (down && !this._jumpHeld) this._jumpReq = true;
-      this._jumpHeld = down;
-    }
+    if (down) this._held.add(code);
+    else this._held.delete(code);
+    const held = (...codes) => codes.some((c) => this._held.has(c));
+    this.left = held("ArrowLeft", "KeyA");
+    this.right = held("ArrowRight", "KeyD");
+    const jump = held("Space", "ArrowUp", "KeyW");
+    if (jump && !this._jumpHeld) this._jumpReq = true;
+    this._jumpHeld = jump;
     if (code === "KeyR" && down) this._restartReq = true;
-  }
-
-  _onTilt(e) {
-    if (e.gamma === null) return;
-    const angle = (screen.orientation ? screen.orientation.angle : window.orientation) || 0;
-    // Degrees leaning right, whichever way up the screen is.
-    const lean = angle === 90 ? e.beta : angle === 270 || angle === -90 ? -e.beta : angle === 180 ? -e.gamma : e.gamma;
-    const f = (Math.abs(lean) - TILT_DEAD) / (TILT_FULL - TILT_DEAD);
-    this.tiltMove = Math.sign(lean) * Math.min(Math.max(f, 0), 1);
   }
 
   // One step's input for the core. The action button counts as held this
   // step if it was pressed since the last one, so a tap shorter than a step
   // still registers (as a press, then a release next step).
   sample() {
-    const button = this._jumpHeld || this._jumpReq;
+    const s = this.stick.read();
+    const button = this._jumpHeld || this._jumpReq || s.button;
     this._jumpReq = false;
     const keys = (this.right ? 1 : 0) - (this.left ? 1 : 0);
-    return { move: keys || (this.tilt ? this.tiltMove : 0), button };
+    return { move: keys || s.x, button };
   }
   consumeRestart() {
     const v = this._restartReq;
@@ -802,6 +762,10 @@ class Game {
     this.engine = new BABYLON.Engine(canvas, true);
     Object.assign(this, makeScene(this.engine));
     this.input = new InputManager();
+    this.input.you = () => {
+      const v = this.views[this.humanIdx];
+      return v && v.core.alive ? v.core : null;
+    };
 
     this.round = null; // the core round (core.js); also the bots' `world`
     this.views = []; // AppleView per core apple
@@ -866,13 +830,14 @@ class Game {
       const el = e.target.closest("[data-tier]");
       if (el) this._setDifficulty(+el.dataset.tier);
     });
-    // Buttons or tilt, at the top in a lobby or a round (touch screens).
+    // Drag or tilt, at the top in a lobby or a round of any game (touch
+    // screens).
     document.getElementById("controls").addEventListener("click", (e) => {
       const el = e.target.closest("[data-ctl]");
       if (el) this._setTilt(el.dataset.ctl === "tilt");
     });
     // The lobby's buttons, top right: their own element (the canvas is the
-    // action button).
+    // pad).
     this.barEl = document.getElementById("bar");
     this.menuBtn = document.getElementById("menuBtn");
     this.menuBtn.addEventListener("click", () => this._menu());
@@ -883,8 +848,8 @@ class Game {
       else if (el.dataset.act === "go") this._startNow();
     });
 
-    // Tilt, if it was on last time (iOS is asked again when a game of Royale
-    // is started: _play).
+    // Tilt, if it was on last time (iOS is asked again when a game is
+    // picked: _pickGame).
     if (store.get(TILT_KEY) && isTouch()) this._applyTilt(true);
 
     // Your apple's colour: the arrows either side of the logo's apple.
@@ -921,6 +886,9 @@ class Game {
         (solo || this).quality.update(raw);
         this.fader.update(dt);
         const over = () => this.fader.render();
+        // Royale's pad, while it's Royale being played.
+        const steer = !solo && document.body.classList.contains("royale");
+        if (steer !== this.input.stick.on) this.input.stick.enable(steer);
         if (solo) solo.frame(dt, over);
         else {
           this._update(dt);
@@ -931,7 +899,6 @@ class Game {
       window.addEventListener("resize", () => {
         this.engine.resize();
         this._updateOrtho();
-        this._layoutStem();
         if (this.solo && this.solo.resize) this.solo.resize();
       });
     });
@@ -953,15 +920,15 @@ class Game {
   }
 
   _setTilt(on) {
-    if (on) askTilt().then((ok) => this._applyTilt(ok));
+    if (on) Tilt.ask().then((ok) => this._applyTilt(ok));
     else this._applyTilt(false);
   }
 
-  // With tilt on the leaf arrows hide (index.html body.tilt); tapping
-  // anywhere is still the action button.
+  // With tilt on, leaning the phone steers in every game (tipped from how
+  // it's held now); a drag still steers too, and taps, holds and flicks act.
   _applyTilt(on) {
-    this.input.tilt = on;
-    document.body.classList.toggle("tilt", on);
+    Tilt.on = on;
+    Tilt.calibrate();
     store.set(TILT_KEY, on ? "1" : "");
     this._renderTitleMenu();
   }
@@ -972,7 +939,7 @@ class Game {
     const radio = (attr, opts, on) =>
       opts.map(([v, label]) => `<button data-${attr}="${v}" role="radio" aria-checked="${v === on}">${label}</button>`).join("");
     document.getElementById("tiers").innerHTML = radio("tier", BOT_TIERS.map((t, i) => [String(i), t.name]), String(this.difficulty));
-    document.getElementById("controls").innerHTML = radio("ctl", [["buttons", "Buttons"], ["tilt", "Tilt"]], this.input.tilt ? "tilt" : "buttons");
+    document.getElementById("controls").innerHTML = radio("ctl", [["drag", "Drag"], ["tilt", "Tilt"]], Tilt.on ? "tilt" : "drag");
   }
 
   // ── Title ──────────────────────────────────────────────────────────
@@ -1059,7 +1026,7 @@ class Game {
     if (!d) return null;
     d.t += dt;
     this.clouds.update(dt);
-    const to = LOBBY_CAM_Y - this._lobbyDrop("lobby", 0);
+    const to = LOBBY_CAM_Y;
     // Your apple is the logo's until it lands.
     const you = this.views[this.humanIdx];
     if (d.t >= FALL_END) {
@@ -1203,6 +1170,8 @@ class Game {
   // first time, the button busy meanwhile) fades in, its own lobby first.
   async _pickGame(id, btn) {
     if (this.soloLoading) return;
+    // Tilting: the tap that got here is iOS's leave to ask for it.
+    if (Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false));
     this.pick = id;
     store.set(MODE_KEY, id);
     const game = this.selectOnline ? "royale" : this._chooseGame();
@@ -1230,9 +1199,6 @@ class Game {
     this.logoOut = null;
     this.input.sample(); // drop taps made on the title
     document.body.classList.add("royale");
-    if (this.iconColour !== this.colour) this._initActionIcon(); // the action button's apple, in your new colour
-    // Tilting: the tap that got here is iOS's leave to ask for it.
-    if (this.input.tilt) askTilt().then((ok) => ok || this._applyTilt(false));
     const fromY = this.camera.position.y;
     if (online) {
       this._hideTitle();
@@ -1366,8 +1332,7 @@ class Game {
     // mobile players see every rival. The bottom edge (kill floor / lobby
     // ground) stays anchored at camera.y - CAMERA_HALF_HEIGHT; the extra
     // height opens upward. The screen's bottom edge is the floor on every
-    // device (fall completely past it and you're out); on touch screens the
-    // buttons are drawn over the scene.
+    // device (fall completely past it and you're out).
     const halfW = Math.max(CAMERA_HALF_HEIGHT * aspect, CAM_FOLLOW_EDGE);
     const halfH = halfW / aspect;
     this.camera.orthoTop = 2 * halfH - CAMERA_HALF_HEIGHT;
@@ -1378,20 +1343,6 @@ class Game {
       this.round.fillAhead = this._fillAhead();
       this.round.ceiling = this._ceiling();
     }
-  }
-
-  // On touch screens the lobby's ground would sit under the buttons, hiding
-  // you: in the lobby the view drops by the button bar's height (plus a
-  // little), easing back to normal while everyone is carried up the tree.
-  _lobbyDrop(phase, transT) {
-    if (phase !== "lobby" && phase !== "transition") return 0;
-    const bar = document.getElementById("touch").offsetHeight; // 0 when hidden
-    if (!bar) return 0;
-    const canvas = this.engine.getRenderingCanvas();
-    const perPx = (this.camera.orthoTop - this.camera.orthoBottom) / canvas.clientHeight;
-    const drop = (bar + 16) * perPx;
-    if (phase === "lobby") return drop;
-    return drop * (1 - transT * transT * (3 - 2 * transT));
   }
 
   // A local round's solid top: the top of the screen, however tall the view
@@ -1430,7 +1381,6 @@ class Game {
     );
     const titleWords = await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "title.glb", scene);
     await this._buildColumn();
-    this._initActionIcon();
     this.faceTextures = loadFaces(scene);
     if (typeof window.AppleSliceBurstEffect === "function") {
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
@@ -1443,7 +1393,7 @@ class Game {
       for (const v of this.views) v.updateEyes(dt);
       if (this.trophy) this.trophy.update(dt, this.state === "over" && this.youWon);
       if (this.lobbyClouds) this.lobbyClouds.update(dt);
-      this._updateActionIcon();
+      this._updateCharge();
       this._updateColumn(dt);
       if (this.lobbyGrass) {
         this.lobbyGrass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t)); // a breeze, rising and falling
@@ -1558,7 +1508,7 @@ class Game {
     // on the top of the green, two thirds of the way up them, so the
     // ground reads as having depth.
     const cam = this.camera;
-    const depth = LOBBY_GROUND_Y - (LOBBY_CAM_Y - this._lobbyDrop("lobby", 0) + cam.orthoBottom); // of ground in view
+    const depth = LOBBY_GROUND_Y - (LOBBY_CAM_Y + cam.orthoBottom); // of ground in view
     const reach = Math.min(LOBBY_GRASS_REACH, cam.orthoRight + 3);
     const count = Math.round(Math.min(LOBBY_GRASS_MOST, LOBBY_GRASS_PER * 2 * reach * Math.max(depth, 1)));
     const behind = Math.round(LOBBY_GRASS_BEHIND * 2 * reach);
@@ -1642,12 +1592,15 @@ class Game {
     }
 
     const r = this.round;
-    this.camera.position.y = fallY ?? this.prevCamY + (r.cameraY - this.prevCamY) * alpha - this._lobbyDrop(r.phase, r.transT);
+    this.camera.position.y = fallY ?? this.prevCamY + (r.cameraY - this.prevCamY) * alpha;
     this.ceilingY = r.scrollY + r.ceiling; // the core's ceiling (+ the apple's top)
     for (const v of this.views) v.render(dt, alpha);
     this._syncBranches(alpha);
     this._updateCameraX(dt);
 
+    // In the lobby, what to do, in a few words (as the 3D games' lobbies).
+    const how = r.phase === "lobby" && !this.descent ? `Royale\n${HOW_TO()}` : "";
+    if (how !== this.howShown) this.setBanner(how, !!how);
     if (r.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(r.countdown))));
     else if (this.goTimer > 0) {
       this.goTimer -= dt;
@@ -1946,7 +1899,7 @@ class Game {
     else if (phase === "transition") {
       camY = C.LOBBY_CAM_Y + (C.GAME_CAM_Y - C.LOBBY_CAM_Y) * t * t * (3 - 2 * t);
     }
-    this.camera.position.y = fallY ?? camY - this._lobbyDrop(phase, t);
+    this.camera.position.y = fallY ?? camY;
     this.ceilingY = m.scrollY + VIEW_HEIGHT;
 
     const alpha = o.acc / DT;
@@ -1994,6 +1947,7 @@ class Game {
     this.shakeAmp = amount;
     this.shakeT = 0;
     this.shakeKind = kind;
+    navigator.vibrate?.(Math.round(amount * 150)); // and the phone with it, as hard
   }
 
   _updateShake(dt) {
@@ -2016,196 +1970,26 @@ class Game {
 
   // ── UI ───────────────────────────────────────────────────────────
 
-  // The touch bar's art: your apple's left and right leaves (the ◀ ▶
-  // buttons), its stem standing between them, and the whole apple minus
-  // face and eyes (the action button), each rendered once into an image on a
-  // small engine of its own, which then goes. They're photographed in a
-  // fixed pose (the idle clip's first frame), so every load gets the same
-  // pictures. The action button's apple squashes, stretches and idles in 2D
-  // (_updateActionIcon). Only made when the touch bar is showing.
-  async _initActionIcon() {
-    this.iconColour = this.colour;
-    if (!document.getElementById("touch").offsetHeight) return;
-    // Its canvas is taken away once the pictures are made; made again for another colour (_play).
-    const canvas = document.getElementById("actionCanvas") || document.getElementById("action").appendChild(Object.assign(document.createElement("canvas"), { id: "actionCanvas" }));
-    const engine = new BABYLON.Engine(canvas, true, { alpha: true, premultipliedAlpha: false });
-    const scene = new BABYLON.Scene(engine);
-    scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
-    addLights(scene);
-    new BABYLON.FreeCamera("iconCam", new V3(0, 0, -18), scene).setTarget(new V3(0, 0, 0));
-
-    const container = await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "apple.glb", scene);
-    const inst = container.instantiateModelsToScene((n) => `icon_${n}`, false);
-    paintApple(inst.rootNodes[0], this.colour);
-    const parts = inst.rootNodes[0].getChildMeshes(false);
-    for (const m of parts) if (/face|eyeball/.test(m.name)) m.setEnabled(false);
-    const idle = inst.animationGroups.find((g) => g.name.toLowerCase().includes("idle"));
-    for (const g of inst.animationGroups) g.stop();
-    if (idle) {
-      idle.start(true);
-      idle.goToFrame(idle.from);
-      idle.pause();
-    }
-    const leaves = parts.find((m) => /leaves/.test(m.name));
-    const stem = parts.find((m) => /stem/.test(m.name));
-    const body = parts.filter((m) => m.isEnabled() && m.getTotalVertices() > 0);
-    engine.runRenderLoop(() => scene.render());
-    let frames = 0;
-    const obs = scene.onAfterRenderObservable.add(() => {
-      if (++frames < 3) return; // the frozen pose is drawn (bones updated)
-      scene.onAfterRenderObservable.remove(obs);
-      this._renderTouchArt(engine, scene, leaves, stem, body, () => {
-        engine.dispose();
-        canvas.remove();
-      });
-    });
-  }
-
-  // The action button's apple (a picture) squashed and stretched with
-  // yours, bobbing gently all the while as the 3D one idles.
-  _updateActionIcon() {
-    const img = this.actionApple;
-    if (!img) return;
-    const you = this.views[this.humanIdx];
-    const sq = you && you.core.alive && you.squashNode ? you.squashNode.scaling : null;
-    const bob = Math.sin(this.t * 2 * Math.PI * 1.2);
-    const tf = `scale(${((sq ? sq.x : 1) * (1 - 0.025 * bob)).toFixed(3)}, ${((sq ? sq.y : 1) * (1 + 0.035 * bob)).toFixed(3)})`;
-    if (tf !== this.actionTf) img.style.transform = this.actionTf = tf;
-  }
-
-  // Render each leaf on its own into a transparent image (a copy of the
-  // leaves mesh keeping only the triangles on that side of the stem), then
-  // the stem, each framed by a tight orthographic camera. One at a time
-  // (Babylon takes one screenshot at a time).
-  _renderTouchArt(engine, scene, leaves, stem, body, done) {
-    leaves.refreshBoundingInfo(true);
-    const mid = leaves.getBoundingInfo().boundingBox.centerWorld.x;
-    // A mesh's triangles in world space, as drawn: skinned into the current
-    // (frozen) pose.
-    const triangles = (mesh) => {
-      const pos = mesh.getPositionData(true, true);
-      const idx = mesh.getIndices();
-      const toWorld = mesh.getWorldMatrix();
-      const world = (i) => {
-        const w = new V3();
-        V3.TransformCoordinatesFromFloatsToRef(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], toWorld, w);
-        return w;
-      };
-      const out = [];
-      for (let t = 0; t < idx.length; t += 3) out.push({ i: [idx[t], idx[t + 1], idx[t + 2]], p: [world(idx[t]), world(idx[t + 1]), world(idx[t + 2])] });
-      return out;
-    };
-    const bounds = (tris) => {
-      const min = new V3(Infinity, Infinity, Infinity);
-      const max = new V3(-Infinity, -Infinity, -Infinity);
-      for (const t of tris) for (const q of t.p) {
-        min.minimizeInPlace(q);
-        max.maximizeInPlace(q);
-      }
-      return { min, max };
-    };
-    const leafTris = triangles(leaves);
-    // A mesh of just one side's triangles, and the bounds of what it draws.
-    const leaf = (left) => {
-      const tris = leafTris.filter((t) => (t.p[0].x + t.p[1].x + t.p[2].x) / 3 < mid === left);
-      const m = leaves.clone(left ? "leafL" : "leafR", leaves.parent);
-      m.makeGeometryUnique();
-      m.setIndices(tris.flatMap((t) => t.i));
-      m.setEnabled(false); // only drawn into its screenshot
-      const { min, max } = bounds(tris);
-      const pad = 0.12 * (max.x - min.x);
-      // Next to no margin below, so the leaf can sit on the bottom edge.
-      return { key: left ? "ArrowLeft" : "ArrowRight", meshes: [m], min, max, pad, padBottom: 0.01, own: true };
-    };
-    const shots = [leaf(true), leaf(false)];
-    if (stem) {
-      const { min, max } = bounds(triangles(stem));
-      shots.push({ key: "stem", meshes: [stem], min, max, pad: 0.01, padBottom: 0.01 });
-    }
-    const { min, max } = bounds(body.flatMap(triangles));
-    shots.push({ key: "apple", meshes: body, min, max, pad: 0.01, padBottom: 0.01 });
-    let tries = 0;
-    const shoot = () => {
-      if (!shots.length) {
-        this._layoutStem();
-        return done();
-      }
-      const shot = shots[0];
-      const { meshes, min, max, pad, padBottom } = shot;
-      const cx = (min.x + max.x) / 2;
-      const cy = (min.y + max.y) / 2;
-      const hw = (max.x - min.x) / 2 + pad;
-      const top = max.y + pad;
-      const bottom = min.y - padBottom;
-      const cam = new BABYLON.FreeCamera("artCam", new V3(cx, cy, -18), scene);
-      cam.setTarget(new V3(cx, cy, 0));
-      cam.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
-      cam.orthoLeft = -hw;
-      cam.orthoRight = hw;
-      cam.orthoTop = top - cy;
-      cam.orthoBottom = bottom - cy;
-      const h = 256;
-      const size = { width: Math.max(8, Math.round((h * 2 * hw) / (top - bottom))), height: h };
-      for (const m of meshes) m.setEnabled(true);
-      BABYLON.Tools.CreateScreenshotUsingRenderTarget(
-        engine, cam, size,
-        (data) => {
-          cam.dispose();
-          // Now and then a shot comes back empty (a few KB of transparent
-          // PNG; a leaf is ~50 KB): take it again.
-          if (data.length < (shot.key === "stem" ? 1000 : 10000) && ++tries < 4) {
-            setTimeout(shoot, 100);
-            return;
-          }
-          if (shot.key === "stem") {
-            this.stemArt = { url: data, width: 2 * hw, top };
-          } else if (shot.key === "apple") {
-            this.actionApple = document.getElementById("actionApple");
-            this.actionApple.src = data;
-          } else {
-            const btn = document.querySelector(`#touch [data-code="${shot.key}"]`);
-            if (btn) btn.innerHTML = `<span class="leaf" style="background-image: url(${data})"></span>`;
-            // For the stem: a leaf picture's size and the leaf's middle, in world units.
-            this.leafArt = { width: 2 * hw, height: top - bottom, bottom, cy };
-          }
-          if (shot.own) meshes[0].dispose();
-          shots.shift();
-          tries = 0;
-          shoot();
-        },
-        "image/png", 4, true, undefined, false, false, false, 1,
-        (tex) => {
-          tex.renderList = meshes;
-        },
-      );
-    };
-    shoot();
-  }
-
-  // The stem stands between the two leaf buttons, from the bottom of the
-  // screen up to a little above the leaves, at the leaves' scale — as it
-  // sits on an apple's head.
-  _layoutStem() {
-    const el = document.getElementById("stem");
-    const left = document.querySelector('#touch [data-code="ArrowLeft"]');
-    const right = document.querySelector('#touch [data-code="ArrowRight"]');
-    if (!el || !left || !right || !this.stemArt || !this.leafArt) return;
-    const bar = document.getElementById("touch").getBoundingClientRect();
-    const L = left.getBoundingClientRect();
-    const R = right.getBoundingClientRect();
-    if (!L.width) return; // touch bar hidden
-    // A leaf's picture is fitted (contain) into its button on the bottom
-    // edge, then scaled up from the bottom.
-    const aspect = this.leafArt.width / this.leafArt.height;
-    const shown = Math.min(L.width, L.height * aspect) * LEAF_SCALE;
-    const px = shown / this.leafArt.width; // screen px per world unit
-    const leafMidY = L.bottom - bar.top - (this.leafArt.cy - this.leafArt.bottom) * px;
-    const width = this.stemArt.width * px;
-    el.style.width = `${width}px`;
-    el.style.left = `${(L.right + R.left) / 2 - bar.left - width / 2}px`;
-    el.style.top = `${leafMidY - (this.stemArt.top - this.leafArt.cy) * px}px`;
-    el.style.backgroundImage = `url(${this.stemArt.url})`;
-    el.style.display = "block";
+  // A charge jump's charge, drawn round your apple in the world (index.html
+  // #charge): a ring filling up, gold once full (and the phone ticks).
+  _updateCharge() {
+    const el = document.getElementById("charge");
+    const v = this.views[this.humanIdx];
+    const a = v && v.core.alive ? v.core : null;
+    const f = a && a.charging ? Math.max(0, (a.charge - C.CHARGE_TAP) / (C.CHARGE_TIME - C.CHARGE_TAP)) : 0;
+    if (f === 1 && !this.chargeFull) navigator.vibrate?.(15);
+    this.chargeFull = f === 1;
+    el.style.display = f > 0 ? "block" : "none";
+    if (!f) return;
+    const canvas = this.engine.getRenderingCanvas();
+    const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
+    const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
+    const p = BABYLON.Vector3.Project(new V3(v.x, v.y - APPLE_FOOT + APPLE_BODY / 2, 0), BABYLON.Matrix.IdentityReadOnly, vpm, vp);
+    const size = Math.max(56, (1.5 * APPLE_BODY * canvas.clientHeight) / (this.camera.orthoTop - this.camera.orthoBottom)); // never lost under a thumb
+    el.style.width = el.style.height = `${size.toFixed(1)}px`;
+    el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+    el.style.setProperty("--charge", f.toFixed(2));
+    el.classList.toggle("full", f === 1);
   }
 
   // Your apple in colour i (round the end of APPLE_COLOURS), from now on.
@@ -2339,9 +2123,11 @@ class Game {
     }
   }
 
-  // Big words mid-screen (arena3d.js showBanner, as the 3D games').
-  setBanner(text) {
-    showBanner(text);
+  // Big words mid-screen (arena3d.js showBanner, as the 3D games'); `how`
+  // for the lobby's what-to-do.
+  setBanner(text, how = false) {
+    showBanner(text, how);
+    this.howShown = how ? text : ""; // (_update)
   }
 
   // The tree: its foot standing on the lobby's ground, and

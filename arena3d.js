@@ -8,7 +8,9 @@
 //       onAgain on it: when a round's over, "play again" calls that instead
 //       (on to the next game: royale.js _again).
 //   PARTY3D.list                            the games signed up, in order
-//   Stick                                   one thumb to move, one to act
+//   Stick                                   the controls: one thumb on the whole
+//       screen (Royale's too), drag to move, tap, hold, flick
+//   Tilt                                    steering by leaning the phone, if chosen
 //   NameTags                                each apple's name under it, as in Royale
 //   showBanner(text, how)                   Royale's big words mid-screen (index.html
 //       #banner); `how` for a game's what-to-do, smaller, in lines
@@ -23,50 +25,134 @@
   const list = [];
 
   // ─── Stick ───────────────────────────────────────────────────────────
-  // The controls every 3D party game has: a direction and one button.
-  // On a touch screen, a finger down on the left half of the game is a
-  // stick wherever it lands (drag from there, up to STICK_R pixels for full
-  // speed), and a finger on the right half holds the button. On a keyboard,
-  // WASD or the arrows, and Space. read() → { x, y, button }: x right, y up
-  // the screen (away from the camera), each -1..1, length at most 1.
+  // The controls every game in the tree has (Royale's too: royale.js
+  // InputManager). No buttons: the whole game view is the pad, played with
+  // one thumb, and nothing needs a finger kept on a small target.
+  //   drag    a finger down anywhere, then moved: a stick from where it
+  //           landed (STICK_R pixels for full speed; dragged on past that,
+  //           the stick comes along behind it, so turning back is never a
+  //           long way). Lift and come back down within CARRY_T and it
+  //           carries on as it was, so a tap between drags doesn't stop you.
+  //   tap     quick and still: the button, pressed once (a jump).
+  //   hold    still for HOLD_T (with `hold` on): the button held till it
+  //           lifts (a charge, a wind-up). With `sling` on, dragging it
+  //           aims, as a slingshot does: the stick points away from the pull.
+  //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
+  // A second finger taps and holds the same while the first steers. Drawn:
+  // a faint ring where a drag's stick is, the knob under the thumb, and a
+  // ripple where a tap lands; a charge or wind-up is drawn on the apple, by
+  // its game. Tilt (below), when it's on, steers while no finger drags. On
+  // a keyboard, WASD or the arrows, and Space. new Stick(canvas, { hold,
+  // sling, minHold, onFlick }): minHold, seconds the button stays down at
+  // the least once pressed (a tap's too). read() → { x, y, button }: x
+  // right, y up the screen (away from the camera), each -1..1, length at
+  // most 1.
 
   const STICK_R = 56; // CSS pixels from where the finger landed to full tilt
   const STICK_DEAD = 0.12;
+  const SLOP = 10; // pixels a finger can wander and still be still (a tap, a hold)
+  const TAP_T = 0.3; // seconds: lifted sooner (and still), a tap
+  const HOLD_T = 0.2; // …held still this long, a hold
+  const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
+  const FLICK_D = 30; // pixels up or down…
+  const FLICK_T = 0.12; // …within this long: a flick
+  const now = () => performance.now() / 1000;
+  const buzz = (ms) => navigator.vibrate?.(ms); // a tick under the thumb, where a phone can
 
   class Stick {
-    constructor(canvas) {
+    constructor(canvas, opts = {}) {
       this.canvas = canvas;
+      this.opts = opts;
       this.on = false; // only while its game is being played
       this.keys = new Set();
-      this.move = null; // { id, x0, y0, x, y }
-      this.acts = new Set(); // pointer ids holding the button
+      this.fingers = new Map(); // pointer id → { x0, y0, x, y, t0, kind: "new" | "drag" | "hold", trail, flick }
+      this.move = null; // the finger steering, with its stick's middle (ox, oy)
+      this.carry = null; // { x, y, t }: the stick as the last drag let go
+      this.pulse = false; // a tap, till it's read
+      this.downAt = -Infinity; // when the button last went down (minHold)
       // The stick, drawn where the finger is: a ring, and a knob in it.
       this.ring = document.createElement("div");
       this.ring.className = "stick";
       this.ring.innerHTML = "<i></i>";
       document.body.appendChild(this.ring);
+      // A tap's ripple.
+      this.dot = document.createElement("div");
+      this.dot.className = "tapDot";
+      document.body.appendChild(this.dot);
 
       const local = (e) => {
         const r = canvas.getBoundingClientRect();
-        return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width };
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
       };
       canvas.addEventListener("pointerdown", (e) => {
-        if (!this.on || e.pointerType === "mouse") return;
+        if (!this.on || (e.pointerType === "mouse" && e.button !== 0)) return;
+        e.preventDefault();
+        try {
+          canvas.setPointerCapture(e.pointerId); // its moves keep coming here, off the edge too
+        } catch {}
         const p = local(e);
-        if (p.x < p.w / 2 && !this.move) this.move = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y };
-        else this.acts.add(e.pointerId);
+        const t = now();
+        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t, x: p.x, y: p.y }], flick: 0 };
+        this.fingers.set(e.pointerId, f);
+        if (!this.move) {
+          this.move = f;
+          const c = this.carry && t - this.carry.t < CARRY_T ? this.carry : { x: 0, y: 0 };
+          f.ox = p.x - c.x;
+          f.oy = p.y - c.y;
+        }
+        this.carry = null;
+        if (this.opts.hold) f.timer = setTimeout(() => this._hold(f), HOLD_T * 1000);
         this._draw();
       });
       canvas.addEventListener("pointermove", (e) => {
-        if (!this.move || e.pointerId !== this.move.id) return;
+        const f = this.fingers.get(e.pointerId);
+        if (!f) return;
         const p = local(e);
-        this.move.x = p.x;
-        this.move.y = p.y;
+        const t = now();
+        f.x = p.x;
+        f.y = p.y;
+        f.trail.push({ t, x: p.x, y: p.y });
+        while (f.trail.length > 2 && f.trail[1].t < t - FLICK_T) f.trail.shift();
+        if (f.kind === "new" && Math.hypot(p.x - f.x0, p.y - f.y0) > SLOP) {
+          f.kind = "drag";
+          clearTimeout(f.timer);
+        }
+        // Past full tilt, the stick follows the finger.
+        const len = Math.hypot(p.x - f.ox, p.y - f.oy);
+        if (f === this.move && f.kind !== "hold" && len > STICK_R) {
+          f.ox = p.x - ((p.x - f.ox) * STICK_R) / len;
+          f.oy = p.y - ((p.y - f.oy) * STICK_R) / len;
+        }
+        // A flick: far enough up or down (more than across) in the last
+        // FLICK_T; once a stroke.
+        if (this.opts.onFlick && f.kind === "drag") {
+          const s = f.trail[0];
+          const up = s.y - p.y;
+          const dir = Math.abs(up) >= FLICK_D && Math.abs(up) > 1.5 * Math.abs(p.x - s.x) ? Math.sign(up) : 0;
+          if (dir && dir !== f.flick) {
+            buzz(8);
+            this.opts.onFlick(dir);
+          }
+          f.flick = dir;
+        }
         this._draw();
       });
       const up = (e) => {
-        if (this.move && e.pointerId === this.move.id) this.move = null;
-        this.acts.delete(e.pointerId);
+        const f = this.fingers.get(e.pointerId);
+        if (!f) return;
+        this.fingers.delete(e.pointerId);
+        clearTimeout(f.timer);
+        const t = now();
+        if (e.type === "pointerup" && f.kind === "new" && t - f.t0 < TAP_T) {
+          this.pulse = true;
+          this.downAt = t;
+          buzz(8);
+          this._ripple(f);
+        }
+        if (f === this.move) {
+          if (f.kind !== "hold") this.carry = { x: f.x - f.ox, y: f.y - f.oy, t };
+          this.move = null;
+        }
         this._draw();
       };
       canvas.addEventListener("pointerup", up);
@@ -78,13 +164,29 @@
       window.addEventListener("blur", () => this.keys.clear());
     }
 
-    // On while its game is played; off, it lets go of everything.
+    // A finger still for HOLD_T: the button's held.
+    _hold(f) {
+      if (!this.on || f.kind !== "new" || ![...this.fingers.values()].includes(f)) return;
+      f.kind = "hold";
+      f.hx = f.x;
+      f.hy = f.y;
+      this.downAt = now();
+      buzz(12);
+      this._draw();
+    }
+
+    // On while its game is played (tilt steering from how the phone's held
+    // now); off, it lets go of everything.
     enable(on) {
+      if (on && !this.on) Tilt.calibrate();
       this.on = on;
       if (!on) {
         this.keys.clear();
-        this.move = null;
-        this.acts.clear();
+        for (const f of this.fingers.values()) clearTimeout(f.timer);
+        this.fingers.clear();
+        this.move = this.carry = null;
+        this.pulse = false;
+        this.downAt = -Infinity;
       }
       this._draw();
     }
@@ -93,9 +195,18 @@
       const k = (...codes) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
       let x = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
       let y = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown");
-      if (this.move) {
-        x = (this.move.x - this.move.x0) / STICK_R;
-        y = -(this.move.y - this.move.y0) / STICK_R;
+      const m = this.move;
+      if (m && m.kind !== "hold") {
+        x = (m.x - m.ox) / STICK_R;
+        y = -(m.y - m.oy) / STICK_R;
+      } else if (!x && !y && Tilt.on) {
+        x = Tilt.x;
+        y = Tilt.y;
+      }
+      const hold = [...this.fingers.values()].find((f) => f.kind === "hold");
+      if (hold && this.opts.sling && Math.hypot(hold.x - hold.hx, hold.y - hold.hy) > SLOP) {
+        x = -(hold.x - hold.hx) / STICK_R;
+        y = (hold.y - hold.hy) / STICK_R;
       }
       const len = Math.hypot(x, y);
       if (len < STICK_DEAD) x = y = 0;
@@ -103,25 +214,76 @@
         x /= len;
         y /= len;
       }
-      return { x, y, button: this.acts.size > 0 || this.keys.has("Space") };
+      const button = !!hold || this.pulse || now() - this.downAt < (this.opts.minHold || 0) || this.keys.has("Space");
+      this.pulse = false;
+      return { x, y, button };
     }
 
+    // The ring under a drag, or a slingshot's pull, faint.
     _draw() {
-      const m = this.on && this.move;
-      this.ring.style.display = m ? "block" : "none";
-      if (!m) return;
-      const r = this.canvas.getBoundingClientRect();
-      let dx = m.x - m.x0;
-      let dy = m.y - m.y0;
+      const m = this.move;
+      const hold = this.opts.sling && [...this.fingers.values()].find((f) => f.kind === "hold");
+      const at = hold ? { ox: hold.hx, oy: hold.hy, x: hold.x, y: hold.y } : m && m.kind !== "hold" && (m.kind === "drag" || m.x !== m.ox || m.y !== m.oy) ? m : null;
+      const show = this.on && !!at;
+      this.ring.style.display = show ? "block" : "none";
+      if (!show) return;
+      let dx = at.x - at.ox;
+      let dy = at.y - at.oy;
       const len = Math.hypot(dx, dy);
-      if (len > STICK_R) {
-        dx *= STICK_R / len;
-        dy *= STICK_R / len;
-      }
-      this.ring.style.transform = `translate(${r.left + m.x0}px, ${r.top + m.y0}px)`;
+      if (len > STICK_R) (dx *= STICK_R / len), (dy *= STICK_R / len); // a slingshot pulled past the ring: the knob at its edge
+      this.ring.style.transform = `translate(${at.ox}px, ${at.oy}px)`;
       this.ring.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
     }
+
+    // A ripple where a tap landed.
+    _ripple(f) {
+      const d = this.dot;
+      d.style.transform = `translate(${f.x}px, ${f.y}px)`;
+      d.classList.remove("on");
+      void d.offsetWidth; // so it starts over
+      d.classList.add("on");
+    }
   }
+
+  // ─── Tilt ────────────────────────────────────────────────────────────
+  // Steering by leaning the phone: a choice for every game, remembered
+  // (royale.js _setTilt). x: leaning left or right, from level; y: tipping
+  // the top away or back, from however the phone was held as the game
+  // began (calibrate(), by Stick.enable). Each nothing inside TILT_DEAD
+  // degrees, then up to full at TILT_FULL, smoothed a little. iOS only lets
+  // a page read it after asking, from a tap: ask() → a promise of whether
+  // it may.
+
+  const TILT_DEAD = 2;
+  const TILT_FULL = 18;
+  const TILT_EASE = 0.3; // of the way to each new reading
+
+  const Tilt = {
+    on: false,
+    x: 0,
+    y: 0,
+    tip0: null, // the tip taken as level (null: the next reading's)
+    ask() {
+      const D = window.DeviceOrientationEvent;
+      if (!D || typeof D.requestPermission !== "function") return Promise.resolve(true);
+      return D.requestPermission().then((r) => r === "granted", () => false);
+    },
+    calibrate() {
+      this.tip0 = null;
+    },
+  };
+  window.addEventListener("deviceorientation", (e) => {
+    if (e.gamma === null) return;
+    const angle = (screen.orientation ? screen.orientation.angle : window.orientation) || 0;
+    // Degrees leaning right, and tipping the top away, whichever way up the screen is.
+    const side = angle === 270 || angle === -90;
+    const lean = angle === 90 ? e.beta : side ? -e.beta : angle === 180 ? -e.gamma : e.gamma;
+    const tip = angle === 90 ? e.gamma : side ? -e.gamma : angle === 180 ? e.beta : -e.beta;
+    if (Tilt.tip0 === null) Tilt.tip0 = tip;
+    const f = (deg) => Math.sign(deg) * Math.min(Math.max((Math.abs(deg) - TILT_DEAD) / (TILT_FULL - TILT_DEAD), 0), 1);
+    Tilt.x += (f(lean) - Tilt.x) * TILT_EASE;
+    Tilt.y += (f(tip - Tilt.tip0) - Tilt.y) * TILT_EASE;
+  });
 
   // ─── NameTags ────────────────────────────────────────────────────────
   // Each apple's name just under it, as in Royale (royale.js _updateLabels,
@@ -193,6 +355,7 @@
     },
   };
   window.Stick = Stick;
+  window.Tilt = Tilt;
   window.NameTags = NameTags;
   window.showBanner = showBanner;
   window.wonWords = wonWords;
