@@ -111,6 +111,7 @@ const DIFFICULTY_KEY = "appleRoyale.difficulty";
 const MODES = [{ id: "royale", name: "Royale" }];
 const MODE_KEY = "appleRoyale.mode";
 const games = () => [...MODES, ...PARTY3D.list];
+const ONLINE_GAMES = ["royale", "stump", "timber"]; // the ones the server runs (drawvidverse's appleroyale sims)
 // The single-player games, on the single player screen (their classes:
 // _buildSolo).
 const SOLOS = [
@@ -1162,8 +1163,13 @@ class Game {
     where.hidden = this.nameEl.hidden = !multi; // a name's only for the others to see
     document.getElementById("tiers").hidden = !multi || online; // online, the server's bots
     const button = (id, name, note) => `<button data-game="${id}">${name}<small>${note}</small></button>`;
+    // Online, only the games the server runs (prototypes are vs bots till then).
+    const game = (m) =>
+      online && !ONLINE_GAMES.includes(m.id)
+        ? `<button data-game="${m.id}" disabled>${m.name}<small>vs bots only</small></button>`
+        : button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree");
     document.getElementById("gamelist").innerHTML = multi
-      ? games().map((m) => button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree")).join("")
+      ? games().map(game).join("")
       : SOLOS.map((m) => `<button data-solo="${m.id}">${m.name}<small>apple</small></button>`).join("");
     document.getElementById("random").innerHTML = multi ? button("random", "Random", "a different game each round") : "";
     // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
