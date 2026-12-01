@@ -287,12 +287,16 @@ reached. Held sideways, the box turns a quarter to fit the screen.
 
 `copter.js` (**Copter** under single player): Flappy Bird with a
 helicopter apple. Your apple, in your colour, flies sideways through the
-orchard, its leaves spinning on its stem like a rotor, between bark trunks
-standing up from the field and limbs hanging down from above. Tap anywhere
+orchard, its leaves spinning on its stem like a rotor, between little
+trees standing up from the grass and boughs hanging down from above, each
+with the round crown of Apple Toss's tree as the ones behind have (those a
+little hazy, so the ones to fly between stand out), as big as there's room
+for. The grass (`grass.js`) leans in the wind you fly into and flattens
+under the rotor. Tap anywhere
 (or **Space**, **↑**, **W**) for a beat of the rotor: a lift up, as Flappy
 Bird's flap (a tap is the cleanest thing to do on a phone, and each one
-feels the same). Gravity pulls it down meanwhile. Touch a trunk, a limb or
-the ground, or fly off the top, and the run's over: knocked off the wood
+feels the same). Gravity pulls it down meanwhile. Touch a crown, its wood or
+the ground, or fly off the top, and the run's over: knocked off
 it tumbles down, eyes rolling, and bursts into slices on the ground. The
 score is gaps passed; it gets faster, the gaps smaller and closer, and
 further up or down from one to the next, the more you pass (the numbers

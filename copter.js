@@ -1,12 +1,13 @@
 // Apple Copter: Flappy Bird with the helicopter apple. Your apple flies
 // sideways through the orchard, the leaves on its stem spinning like a
-// rotor, between trunks standing up from the ground and limbs hanging down
-// from above. Tap (or Space) for a beat of the rotor, a lift up; gravity
+// rotor, between the crowns of little trees standing up from the ground
+// and of boughs hanging down from above (Apple Toss's tree, as the ones
+// behind). Tap (or Space) for a beat of the rotor, a lift up; gravity
 // pulls it down meanwhile. Touch anything, or leave the screen, and the
 // run's over. The score is gaps passed; it gets faster and tighter as it
 // goes. The apple faces you all the way, pulling faces at what's coming.
 
-// Needs common.js, logo.js and sliceBurst.js.
+// Needs common.js, logo.js, grass.js and sliceBurst.js.
 
 (function () {
   "use strict";
@@ -30,8 +31,8 @@
   const HIT_R = 0.72; // round the body's middle, what can touch things (a little inside the skin)
   const TOP_R = 0.4; // how far over the top of the screen the leaves may go
 
-  // The course: a trunk up from the ground and a limb down from above every
-  // so far along, the gap between them. It gets harder the more gaps you've
+  // The course: a tree up from the ground and a bough down from above every
+  // so far along, the gap between their crowns. It gets harder the more gaps you've
   // passed (hardness, 0 easiest to 1): faster, closer together, smaller
   // gaps, further up or down from one to the next. Each pair below is
   // easiest, hardest.
@@ -42,11 +43,21 @@
   const GAP_H = [6.2, 4.6];
   const STEP = [2.5, 6]; // how far the gap's middle may move from one to the next
   const FIRST = 1.3; // the first trunk, this many screens' widths ahead
-  const TRUNK_R = 0.85;
-  const LIMB_R = 0.7;
-  const POSTS = 9; // trunks and limbs made once, and used again
-  const POST_LONG = 60; // each runs on this far past its end, out of sight
-  const BARK_TILE = 3; // how much trunk one copy of the bark picture covers, up it
+  const POSTS = 9; // trees and boughs made once, and used again
+  const POST_LONG = 60; // each one's wood runs on this far, out of sight
+  const BARK_TILE = 2.5; // how much wood one copy of the bark picture covers, along it
+  // A crown: Apple Toss's tree (assets/tosstree.glb) without its trunk, its
+  // canopy a ball CROWN_R round (as modelled: 9.6 round, its middle 17.4 up)
+  // at its biggest. Each is as big as there's room for between the gap and
+  // the ground (or the top of the screen), CROWN_FILL of it, so wood shows
+  // too: a sapling under a low gap, a big tree under a high one; never less
+  // than CROWN_LEAST of the biggest.
+  const CROWN_SCALE = 0.2;
+  const CROWN_MID = 17.4 * CROWN_SCALE;
+  const CROWN_R = 9.6 * CROWN_SCALE;
+  const CROWN_FILL = 0.7;
+  const CROWN_LEAST = 0.45;
+  const WOOD_R = 0.32; // the trunk or bough it's on
 
   // The orchard behind: a field, trees standing at its far edge, clouds.
   const FIELD_D = 34; // how far back the field goes
@@ -57,6 +68,18 @@
   const CLOUD_Z = 170;
   const CLOUD_W = [0.05, 0.17]; // as Apple Toss's
   const CLOUD_SPEED = [0.03, 0.05];
+  const HAZE = [8, 260]; // the trees behind a little into the sky's colour (from this far past the course; all of it by this far), so the ones to fly between stand out
+
+  // The grass (grass.js), sown over a stretch GRASS_TILE long and drawn
+  // GRASS_TILES times, end to end, each moved on ahead once it's passed:
+  // thick at the near edge, thinning to the far (where a blade's a few
+  // pixels, in one piece).
+  const GRASS_TILE = 34;
+  const GRASS_TILES = 4;
+  const GRASS_BLADES = 6500; // to a stretch
+  const GRASS_NEAR = -7; // its near edge (in front of the course, so trunks stand in it)
+  const GRASS_FINE = 3; // out to here, blades in 3 pieces
+  const DOWNWASH = 2.2; // the rotor's wind flattens the grass, this low over it
 
   // The apple: its rotor (the leaves) and how it moves under it.
   const ROTOR_SIZE = 1.5; // the leaves, bigger than the model's, to be a rotor
@@ -74,7 +97,7 @@
   // Faces (common.js FACES): the model's own, focused, unless something's up.
   const FACE_RISE = 2.6; // "o": climbed this far since it last stopped falling
   const FACE_FALL = 13; // "woah": falling this fast
-  const FACE_NEAR = 1.1; // grimace: within this of a trunk or limb
+  const FACE_NEAR = 1.1; // grimace: within this of a tree or bough
   const FACE_LOW = 1.4; // frown: within this of the ground
   const MILESTONE = 10; // every this many gaps, elated…
   const MILESTONE_T = 1;
@@ -114,20 +137,21 @@
       this.camera.minZ = 0.1;
       this._fit();
       this.clouds = new Clouds(scene, { band: () => this._skyBand(), z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED });
+      scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
+      scene.fogColor = new BABYLON.Color3(SKY.r, SKY.g, SKY.b);
+      for (const c of this.clouds.clouds) c.mesh.applyFog = false;
 
-      const [apple, leaf, tree] = await Promise.all(
-        ["apple", "leaf", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
-      );
+      const [apple, tree] = await Promise.all(["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       this._addApple(apple);
       this._buildField();
       this._buildTrees(tree);
-      this._buildPosts(leaf);
+      this._buildPosts(tree);
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
       await this.sliceBurst.preload();
 
       this.intro = await Intro.create(this);
       this._bindInput();
-      this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
+      this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]); // less grass, then fewer pixels, on a device struggling to keep up
       await new Promise((r) => scene.executeWhenReady(r));
       window.copter = this; // handy for debugging in the console
     }
@@ -177,6 +201,8 @@
       this.camD = this.viewH / 2 / Math.tan(FOV / 2);
       this.top = this.viewH / 2;
       this.groundY = -this.viewH / 2 + Math.max(GROUND_MIN, GROUND * this.viewH);
+      this.scene.fogStart = this.camD + HAZE[0];
+      this.scene.fogEnd = this.camD + HAZE[1];
     }
 
     // Where the camera is across: the apple APPLE_AT of the way over.
@@ -221,12 +247,27 @@
     }
 
     // The ground: a long block of field under the course, going back to
-    // where the trees stand, kept under the camera.
+    // where the trees stand, kept under the camera; and its grass.
     _buildField() {
       const field = BABYLON.MeshBuilder.CreateBox("field", { width: 600, height: 40, depth: FIELD_D + 6 }, this.scene);
-      field.material = flatMaterial(this.scene, "fieldMat", "#4f8f2c");
+      field.material = Grass.soil(this.scene);
       field.isPickable = false;
       this.field = field;
+      const bands = [new Float32Array(16 * GRASS_BLADES), new Float32Array(16 * GRASS_BLADES)];
+      const counts = [0, 0];
+      for (let i = 0; i < GRASS_BLADES; i++) {
+        const z = GRASS_NEAR + (FIELD_D - GRASS_NEAR) * Math.random() ** 2;
+        const b = z < GRASS_FINE ? 0 : 1;
+        const wide = 0.16 + 0.1 * Math.random() + 0.006 * (z - GRASS_NEAR); // far blades a little wider, to fill in
+        Grass.blade(bands[b], counts[b]++, GRASS_TILE * Math.random(), 0, z, wide, 0.6 + 0.6 * Math.random());
+      }
+      const [fine, far] = bands.map((m, b) => m.slice(0, 16 * counts[b]));
+      this.grass = new Grass(this.scene, fine, { levels: 3 });
+      this.grass.addLayer(far, 1);
+      for (let i = 1; i < GRASS_TILES; i++) {
+        this.grass.addLayer(fine, 3);
+        this.grass.addLayer(far, 1);
+      }
     }
 
     // Apple Toss's tree (assets/tosstree.glb), a row of them along the
@@ -252,50 +293,40 @@
       }
     }
 
-    // The trunks and limbs, made once: a post is a trunk standing up to the
-    // gap and a limb hanging down to it, each running on far past the
-    // screen's edge, bark all round (assets/bark.png), with a few of the
-    // tree's leaves (assets/leaf.glb) on twigs off their sides.
-    _buildPosts(leafContainer) {
+    // The trees and boughs, made once. A post is a tree standing up to the
+    // gap and a bough hanging down to it: each a crown (the tree behind's,
+    // small, without its trunk) on wood in the same bark, running on far
+    // past the screen's edge. `trunk` and `limb` are where they meet the gap.
+    _buildPosts(tree) {
       const scene = this.scene;
-      const bark = new BABYLON.StandardMaterial("bark", scene);
-      bark.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
-      bark.specularColor = BABYLON.Color3.Black();
-      leafContainer.addAllToScene();
-      const leaf = leafContainer.meshes.find((m) => m.getTotalVertices() > 0);
-      leaf.setParent(null);
-      leaf.material.backFaceCulling = false;
-      leaf.isVisible = false; // only its copies
-      const wood = (name, r) => {
-        const uv = new BABYLON.Vector4(0, 0, 2, POST_LONG / BARK_TILE);
-        const m = BABYLON.MeshBuilder.CreateCylinder(name, { height: POST_LONG, diameter: 2 * r, tessellation: 18, faceUV: [uv, uv, uv] }, scene);
+      const bark = tree.materials.find((m) => m.name === "tt_bark");
+      const wood = (name, parent, y) => {
+        const uv = new BABYLON.Vector4(0, 0, 1, POST_LONG / BARK_TILE);
+        const m = BABYLON.MeshBuilder.CreateCylinder(name, { height: POST_LONG, diameter: 2 * WOOD_R, tessellation: 12, faceUV: [uv, uv, uv] }, scene);
         m.material = bark;
         m.isPickable = false;
-        return m;
+        m.parent = parent;
+        m.position.y = y;
       };
-      // Leaves off the sides of a piece of wood (its end at its origin, its
-      // length going `dir`, up or down): along it a way, pointing out and
-      // a little forward or back.
-      const leaves = (parent, r, dir) => {
-        for (const [side, along, z] of [[-1, 2.2, -0.5], [1, 3.4, 0.4], [-1, 5, 0.3]]) {
-          const l = leaf.createInstance("leaf");
-          l.parent = parent;
-          l.position.set(side * r, dir * along, z);
-          l.rotation.set(0, side > 0 ? 0.5 : -0.5, -side * (dir > 0 ? 0.9 : 2.2));
-          l.scaling.setAll(0.42);
+      // A crown, its middle `y` from the gap's edge, turned any way round.
+      const crown = (name, parent, y) => {
+        const root = tree.instantiateModelsToScene((n) => `${name}_${n}`, false).rootNodes[0];
+        for (const m of root.getChildMeshes(false)) {
+          m.isPickable = false;
+          if (m.material === bark) m.dispose();
         }
+        root.scaling.scaleInPlace(CROWN_SCALE);
+        root.rotate(Y, 2 * Math.PI * Math.random());
+        root.parent = parent;
+        root.position.y = y - CROWN_MID;
       };
       this.posts = [];
       for (let i = 0; i < POSTS; i++) {
         const post = { trunk: new BABYLON.TransformNode(`trunk${i}`, scene), limb: new BABYLON.TransformNode(`limb${i}`, scene) };
-        const t = wood("trunkWood", TRUNK_R);
-        t.parent = post.trunk;
-        t.position.y = -POST_LONG / 2;
-        leaves(post.trunk, TRUNK_R, -1);
-        const l = wood("limbWood", LIMB_R);
-        l.parent = post.limb;
-        l.position.y = POST_LONG / 2;
-        leaves(post.limb, LIMB_R, 1);
+        wood("trunkWood", post.trunk, -CROWN_R - POST_LONG / 2);
+        crown(`trunkCrown${i}`, post.trunk, -CROWN_R);
+        wood("limbWood", post.limb, CROWN_R + POST_LONG / 2);
+        crown(`limbCrown${i}`, post.limb, CROWN_R);
         this._hidePost(post);
         this.posts.push(post);
       }
@@ -404,22 +435,29 @@
       const step = mix(STEP);
       const mid = clamp(this.lastGap + (2 * Math.random() - 1) * step, lo, hi);
       this.lastGap = mid;
-      Object.assign(post, { on: true, passed: false, x: this.nextX, gapY: mid, gapH });
+      const size = (room) => clamp((CROWN_FILL * room) / (2 * CROWN_R), CROWN_LEAST, 1);
+      const sizes = [size(mid - gapH / 2 - this.groundY), size(this.top - mid - gapH / 2)]; // the tree's, the bough's
+      Object.assign(post, { on: true, passed: false, x: this.nextX, gapY: mid, gapH, sizes });
       post.trunk.position.set(post.x, mid - gapH / 2, 0);
       post.limb.position.set(post.x, mid + gapH / 2, 0);
+      post.trunk.scaling.setAll(sizes[0]);
+      post.limb.scaling.setAll(sizes[1]);
       post.trunk.setEnabled(true);
       post.limb.setEnabled(true);
       this.nextX += mix(SPACING);
     }
 
-    // How far the apple's middle is from the post's wood (as the screen
-    // shows it: a trunk or limb is a rectangle side on), less the apple's
-    // own reach.
+    // How far the apple's middle is from the post (as the screen shows it,
+    // side on: each crown a circle, the wood beyond its middle a
+    // rectangle), less the apple's own reach.
     _clearance(post) {
-      const away = (r, dy) => Math.hypot(Math.max(0, Math.abs(this.x - post.x) - r), Math.max(0, dy));
-      const trunk = away(TRUNK_R, this.y - (post.gapY - post.gapH / 2));
-      const limb = away(LIMB_R, post.gapY + post.gapH / 2 - this.y);
-      return Math.min(trunk, limb) - HIT_R;
+      const dx = this.x - post.x;
+      const [under, over] = post.sizes;
+      const lo = post.gapY - post.gapH / 2 - CROWN_R * under; // the crowns' middles
+      const hi = post.gapY + post.gapH / 2 + CROWN_R * over;
+      const crown = (y, size) => Math.hypot(dx, this.y - y) - CROWN_R * size;
+      const wood = (dy, size) => Math.hypot(Math.max(0, Math.abs(dx) - WOOD_R * size), Math.max(0, dy));
+      return Math.min(crown(lo, under), crown(hi, over), wood(this.y - lo, under), wood(hi - this.y, over)) - HIT_R;
     }
 
     _fly(dt) {
@@ -455,7 +493,7 @@
       if (this.y + this.appleH - APPLE_R - TOP_R > this.top) return this._crash("top");
     }
 
-    // Touched something: knocked back off a trunk or limb, or down from the
+    // Touched something: knocked back off a tree or bough, or down from the
     // top of the screen, to fall in a daze; into the ground, slices.
     _crash(how, post) {
       this.state = "dead";
@@ -523,6 +561,17 @@
       cam.position.set(camX, 0, -this.camD);
       cam.rotation.set(0, 0, 0);
       this.field.position.set(camX, this.groundY - 20, FIELD_D / 2 - 3);
+      // The grass: its stretches (a near and a far mesh each) end to end
+      // about the camera, in a wind against the way you fly, flattened
+      // under the rotor.
+      const first = Math.round(camX / GRASS_TILE) - GRASS_TILES / 2;
+      this.grass.meshes.forEach((m, i) => {
+        const t = first + ((((i >> 1) - first) % GRASS_TILES) + GRASS_TILES) % GRASS_TILES;
+        m.position.set(t * GRASS_TILE, this.groundY, 0);
+      });
+      this.grass.update(dt, -1.1 - 0.5 * Math.sin(0.3 * this.clock));
+      const low = this.body.isEnabled() && this.y - HIT_R - this.groundY < DOWNWASH;
+      this.grass.press([low && { x: this.x, y: this.groundY, z: 0, r: 2 }]);
       this.clouds.update(dt, -1);
       const reach = (this.halfW * (this.camD + TREE_Z)) / this.camD;
       const last = Math.max(...this.trees.map((t) => t.position.x));

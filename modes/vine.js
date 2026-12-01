@@ -649,6 +649,7 @@
       root.computeWorldMatrix(true);
       const leaf = root.getChildMeshes(false).find((m) => m.getTotalVertices() > 0);
       leaf.setParent(null);
+      leaf.makeGeometryUnique(); // (shared, the instances' places would be the last vine's for all)
       leaf.bakeCurrentTransformIntoVertices();
       root.dispose();
       leaf.isPickable = false;
