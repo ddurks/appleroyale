@@ -108,7 +108,7 @@ const DIFFICULTY_KEY = "appleRoyale.difficulty";
 // The games of ten apples, picked after Local or Online (or one at random
 // each round): Royale (core.js) and the 3D party games (arena3d.js,
 // modes/*.js; against bots only).
-const MODES = [{ id: "royale", name: "Royale" }];
+const MODES = [{ id: "royale", name: "Branch Brawl" }];
 const MODE_KEY = "appleRoyale.mode";
 const games = () => [...MODES, ...PARTY3D.list];
 const ONLINE_GAMES = ["royale", "stump", "timber"]; // the ones the server runs (drawvidverse's appleroyale sims)
@@ -1166,16 +1166,17 @@ class Game {
     document.getElementById("tiers").hidden = !multi || online; // online, the server's bots
     // Each game's picture (assets/thumbs, made by tools/thumbs.js), left out if it has none.
     const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
-    const button = (id, name, note, pic = "") => `<button data-game="${id}">${pic}<span>${name}<small>${note}</small></span></button>`;
+    const button = (id, name, note, pic = "") =>
+      `<button data-game="${id}">${pic}<span>${name}${note ? `<small>${note}</small>` : ""}</span></button>`;
     // Online, only the games the server runs (prototypes are vs bots till then).
     const game = (m) =>
       online && !ONLINE_GAMES.includes(m.id)
         ? `<button data-game="${m.id}" disabled>${thumb(m.id)}<span>${m.name}<small>vs bots only</small></span></button>`
-        : button(m.id, m.name, this._party3d(m.id) ? "3d" : "in the tree", thumb(m.id));
+        : button(m.id, m.name, "", thumb(m.id));
     document.getElementById("gamelist").innerHTML = multi
       ? games().map(game).join("")
       : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}<small>apple</small></span></button>`).join("");
-    document.getElementById("random").innerHTML = multi ? button("random", "Random", "a different game each round", thumb("random")) : "";
+    document.getElementById("random").innerHTML = multi ? button("random", "Random", "", thumb("random")) : "";
     // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
     rooms.hidden = !this.selectOnline;
@@ -1643,7 +1644,7 @@ class Game {
     this._updateCameraX(dt);
 
     // In the lobby, what to do, in a few words (as the 3D games' lobbies).
-    const how = r.phase === "lobby" && !this.descent ? `Royale\n${HOW_TO()}` : "";
+    const how = r.phase === "lobby" && !this.descent ? `${MODES[0].name}\n${HOW_TO()}` : "";
     if (how !== this.howShown) this.setBanner(how, !!how);
     if (r.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(r.countdown))));
     else if (this.goTimer > 0) {
