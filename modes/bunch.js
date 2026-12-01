@@ -808,7 +808,25 @@
     return { x: (dx / d) * 0.7, z: (dz / d) * 0.7, button: false };
   }
 
-  const Rules = { Round, Watch, amble, newAmble, DT, N, CROWD, M, R, LEAD, PEN_X, PEN_Z, PEN_MIN, DASH_REACH, TOUCH, COOL_T, SHOWN_T, STUMBLE_T, WIGGLE, IDLE, MARCH, LEVELS, tell, firstAhead, mulberry32 };
+  // The round modes/digest.js plays for this game's rules fingerprint (the
+  // page's and the server's must match to play online): the ten players'
+  // apples played by its made-up pads, moved on a step by press(), each
+  // step's outcome mixed in (every apple still in the pen, the windfalls
+  // too), to the end (the pickers see to that).
+  function fingerprint({ mix, press, pads }) {
+    const round = new Round(12345, pads.map(() => null));
+    const inputs = () => pads.map((p) => ({ x: p.x, z: p.z, button: p.b }));
+    for (let k = 0; k < 120; k++) press(), round.lobby(inputs());
+    round.start();
+    for (let k = 0; k < 60 * 90 && !round.over; k++) {
+      press();
+      round.step(inputs());
+      for (const a of round.apples) if (a.here) mix(a.s), mix(a.x), mix(a.z), mix(a.state);
+    }
+    mix(round.winner);
+  }
+
+  const Rules = { Round, Watch, amble, newAmble, DT, N, CROWD, M, R, LEAD, PEN_X, PEN_Z, PEN_MIN, DASH_REACH, TOUCH, COOL_T, SHOWN_T, STUMBLE_T, WIGGLE, IDLE, MARCH, LEVELS, tell, firstAhead, mulberry32, fingerprint };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   if (typeof BABYLON === "undefined") return;
 
@@ -862,6 +880,13 @@
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
       this.jolt = new Jolt();
       this.stick = new Stick(canvas);
+      // Read the way the camera's turned (online3d.js reads it too).
+      const read = this.stick.read.bind(this.stick);
+      this.stick.read = () => {
+        const s = read();
+        const c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+        return { x: s.x * c + s.y * sn, y: -s.x * sn + s.y * c, button: s.button };
+      };
       this.shake = 0;
       this.clock = 0;
       this.acc = 0;
@@ -1100,6 +1125,7 @@
     leave() {
       this.active = false;
       this.state = "left";
+      this.mirrored = !!this.online; // (the server's round: left as it stands, not played on here)
       this.stick.enable(false);
       showBanner("");
       this._hud();
@@ -1125,16 +1151,16 @@
 
     // A new round, from its lobby: the players dropping into the pen as
     // themselves (their colours, their names), free to mill about till
-    // the bunch is tipped in.
-    _newRound() {
+    // the bunch is tipped in. (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
-      const seed = (Math.random() * 2 ** 32) >>> 0;
       const r = (this.round = new Round(seed, Array.from({ length: N }, (_, k) => (k === 0 ? null : level))));
       r.lobby(); // (everyone to their place in it)
       this.state = "lobby";
       this.lobbyT = LOBBY_TIME;
       this.acc = 0;
       this.youOut = false;
+      this.mirrored = false;
       this.note = null;
       this.outTags = [];
       this.stick.enable(false);
@@ -1173,9 +1199,14 @@
       const r = this.round;
       for (const p of r.players) this._puff(r.apples[p.slot].x, 0.5, r.apples[p.slot].z, 0.6, 1.6, 0.3);
       r.start();
+      this._tip();
+    }
+
+    // The bunch, from where the rules have dealt it, about to tumble in.
+    _tip() {
       this.state = "play";
       for (const v of this.slots) {
-        this._place(v, r.apples[v.s]);
+        this._place(v, this.round.apples[v.s]);
         v.dropping = true;
         v.dropAt = TUMBLE * ((v.s * 0.618) % 1);
       }
@@ -1194,7 +1225,7 @@
       if (!this.active) text = "";
       else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
       else if (this.state === "play") {
-        text = this.youOut ? `you're out · ${r.left} left` : `${r.left} players left`;
+        text = this._left();
         if (!this.youOut && r.t >= 0) {
           const a = r.apples[r.players[0].slot];
           mine = this.note ? this.note.text : a.cool > 0 ? `lunge in ${Math.ceil(a.cool)}` : "lunge ready";
@@ -1205,9 +1236,15 @@
           else if (a.skin) mine += "<br>thick skin";
         }
       }
+      if (this.active && this.online) text = this.online.status();
       if (el.textContent !== text) el.textContent = text;
       const hud = document.getElementById("soloHud");
       if (this.mine !== mine) hud.innerHTML = this.mine = mine;
+    }
+
+    // How many players are left, as the status line says it.
+    _left() {
+      return this.youOut ? `you're out · ${this.round.left} left` : `${this.round.left} players left`;
     }
 
     // ─── A frame ─────────────────────────────────────────────────────
@@ -1216,29 +1253,30 @@
       this.clock += dt;
       const r = this.round;
       this.grass.update(dt, 0.8 + 0.4 * Math.sin(0.25 * this.clock) + 0.3 * Math.sin(0.61 * this.clock)); // a breeze, rising and falling
-      // Your stick, the way the camera's turned.
-      const s = this.state === "lobby" || this.state === "play" ? this.stick.read() : { x: 0, y: 0, button: false };
-      const c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
-      const you = [{ x: s.x * c + s.y * sn, z: -s.x * sn + s.y * c, button: s.button }];
       if (this.state === "over") this.overT += dt;
-      this.acc += dt;
-      while (this.acc >= DT) {
-        this.acc -= DT;
-        for (const v of this.slots) {
-          v.px = r.apples[v.s].x;
-          v.pz = r.apples[v.s].z;
+      if (this.online) this.online.update(dt); // the server's round (online3d.js)
+      else if (!this.mirrored) {
+        const s = this.state === "lobby" || this.state === "play" ? this.stick.read() : { x: 0, y: 0, button: false };
+        const you = [{ x: s.x, z: s.y, button: s.button }];
+        this.acc += dt;
+        while (this.acc >= DT) {
+          this.acc -= DT;
+          for (const v of this.slots) {
+            v.px = r.apples[v.s].x;
+            v.pz = r.apples[v.s].z;
+          }
+          if (this.state === "lobby") r.lobby(you);
+          else r.step(you); // (over: the rules run on for the winner's last slide)
+          this._events();
         }
-        if (this.state === "lobby") r.lobby(you);
-        else r.step(you); // (over: the rules run on for the winner's last slide)
-        this._events();
+        if (this.state === "lobby") {
+          // Yours moves once it's dropped in; at the end, the bunch is tipped in.
+          if (!this.stick.on && this.slots[r.players[0].slot].drop.landed) this.stick.enable(this.active);
+          this.lobbyT -= dt;
+          if (this.lobbyT <= 0) this._begin();
+        }
+        if (this.active && this.state === "play") showBanner(!this.youOut && r.t < FIND_T ? "which one is you?" : "");
       }
-      if (this.state === "lobby") {
-        // Yours moves once it's dropped in; at the end, the bunch is tipped in.
-        if (!this.stick.on && this.slots[r.players[0].slot].drop.landed) this.stick.enable(this.active);
-        this.lobbyT -= dt;
-        if (this.lobbyT <= 0) this._begin();
-      }
-      if (this.active && this.state === "play") showBanner(!this.youOut && r.t < FIND_T ? "which one is you?" : "");
       if (this.note && (this.note.t -= dt) <= 0) this.note = null;
       const alpha = this.acc / DT;
       this._drawApples(dt, alpha);
@@ -1525,5 +1563,201 @@
     }
   }
 
-  PARTY3D.add({ id: "bunch", name: NAME, how: HOW_TO, Mode: Bunch });
+  // ─── Online ──────────────────────────────────────────────────────────
+  // This game's part of online3d.js (its header says what each is for). The
+  // server (drawvidverse's games/appleroyale/sims/bunch.ts) sends what's
+  // seen of the pen and no more: each slot's apple (`ba`: where it is, the
+  // way it faces, what it's doing; whose, only in the lobby and while
+  // it's shown), the pen and how many players are left (`bp`), and to
+  // you alone which slot is yours and what else only you know (`bm`). The
+  // slots a round's played in are neither its lobby's nor this page's own
+  // round's (made from the seed sent, which is the lobby's alone): every
+  // apple here is set from what's sent.
+
+  const STATES = ["free", "dash", "hit", "miss", "down", "down"]; // what a slot's apple is doing, by index (5: sprawling)
+  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "cool", "want", "held", "downT"]; // m3: these of yours, then what it's doing
+  const TURN = TAU / 120; // the way an apple faces, as sent
+
+  const online = {
+    begin(d) {
+      d.lobby = false; // the lobby's been shown (so its players puff away as the round starts)
+      d.tipK = 0; // the server's step the bunch was tipped in by
+      d.slot = -1; // yours, as last heard
+      d.ahead = 0; // steps of yours played on past the newest snapshot
+      d.doing = new Int8Array(M); // what each slot's apple was doing, the frame before
+    },
+
+    // Yours: the slot the server says, while it's in your hands (`alive`:
+    // Online3D's word for that). Another slot's than it was (the round's,
+    // after the lobby's): it's where the server has it at once, with
+    // nothing to ease from.
+    me(d) {
+      const s = d.snaps[d.snaps.length - 1];
+      if (!s || !s.bm) return null;
+      const a = d.mode.round.apples[s.bm[0]];
+      a.alive = true;
+      if (a.s !== d.slot) {
+        d.slot = a.s;
+        online.setMe(d, s.m3);
+      }
+      return a;
+    },
+
+    setMe(d, st) {
+      const me = d.me();
+      Online3D.fill(me, ME, st, ["held"]);
+      me.state = STATES[st[ME.length]];
+      d.ahead = 0;
+    },
+
+    // (The logs are in the move; what a lunge lands on is the server's to
+    // say. Nobody moves while the bunch tumbles in: the round's clock, as
+    // the server will have it when it comes to this input.)
+    predict(d, input, again) {
+      const r = d.mode.round;
+      const s = d.snaps[d.snaps.length - 1];
+      if (s.ph === "playing" && s.rc + ++d.ahead * DT < 0) return;
+      const from = r.events.length;
+      r._move(d.me(), input);
+      if (again) r.events.length = from;
+    },
+
+    // The server's events are of slots (e: its own row, [id, step, type,
+    // slot, other]); "out" has the seat whose apple it was, then the slot
+    // of the apple that did it.
+    event(d, ev, e) {
+      const r = d.mode.round;
+      const [, k, type, s, j, by] = e;
+      if (k < d.tipK) return; // (the lobby's last, its slots not the round's)
+      const me = d.me();
+      if (type === "dash" && me && me.s === s) return; // yours: predicted
+      if (type === "out") r.events.push({ type, s, k: d.local(j), by: me && me.s === by ? 0 : -1 });
+      else r.events.push({ type, s, j });
+    },
+
+    mirror(d, s0, s1, f) {
+      const m = d.mode;
+      const r = m.round;
+      const newest = d.snaps[d.snaps.length - 1];
+      const lobby = s0.ph === "lobby";
+      // The lobby's over: a puff where each player stood, and (once the
+      // pen below is the round's) the whole bunch tipped in.
+      const tip = !lobby && m.state === "lobby";
+      if (tip) {
+        if (d.lobby) for (const a of r.apples) if (a.here) m._puff(a.x, 0.5, a.z, 0.6, 1.6, 0.3);
+        d.tipK = s0.k;
+      }
+      d.lobby = lobby;
+      // (Nothing's blended from the lobby's slots to the round's, nor is
+      // yours in the one yours in the other.)
+      const to = (s1.ph === "lobby") === lobby ? s1 : s0;
+      const span = (to.k - s0.k) * DT; // seconds from the one to the other (how fast an apple's going isn't sent)
+      const mine = (newest.ph === "lobby") === lobby ? d.me() : null;
+      r.t = lerp(s0.rc, to.rc, f);
+      r.over = s0.ph === "over";
+      r.winner = r.over ? d.local(s0.w) : -1;
+      r.size = lerp(s0.bp[0], to.bp[0], f);
+      r.hx = PEN_X * r.size;
+      r.hz = PEN_Z * r.size;
+      r.left = s0.bp[1];
+      r.apples.forEach((a, s) => {
+        const p = s0.ba[s];
+        const q = to.ba[s] || p;
+        a.here = !!p;
+        // Whose it is: yours you know; anyone else's only when it's said
+        // (while it's shown; in the lobby, everyone's).
+        const who = p ? p[3] >> 3 : 0;
+        a.who = who ? d.local(who - 1) : a === mine ? 0 : -1;
+        a.shown = who && !lobby ? 1 : 0;
+        if (a.who >= 0) r.players[a.who].slot = s;
+        if (!p || a === mine) return; // (yours is predicted)
+        a.x = lerp(p[0], q[0], f);
+        a.z = lerp(p[1], q[1], f);
+        a.vx = span ? (q[0] - p[0]) / span : 0;
+        a.vz = span ? (q[1] - p[1]) / span : 0;
+        // The way it faces and what it's doing: as of s0, so nothing's
+        // seen before the event that explains it. (How long it's been at
+        // it is counted here.)
+        a.fx = Math.cos(p[2] * TURN);
+        a.fz = Math.sin(p[2] * TURN);
+        const doing = p[3] & 7;
+        a.st = doing === d.doing[s] ? a.st + d.dt : 0;
+        d.doing[s] = doing;
+        a.state = STATES[doing];
+        a.downT = doing === 5 ? STUMBLE_T : 0;
+      });
+      // What only you know of yours, as new as there is: its thick skin,
+      // and what watching it would tell (Watch).
+      if (mine) {
+        const [, skin, quiet, run, heat] = newest.bm;
+        mine.skin = !!skin;
+        r.watch.quiet[mine.s] = quiet;
+        r.watch.run[mine.s] = run;
+        r.watch.heat[mine.s] = heat;
+      }
+      // The game's state: lobby → play → over. Its lobby clock only times
+      // the drop-in. (Yours gone from a round still on: you're out, though
+      // the event that says so never came: back from a lost connection.)
+      m.lobbyT -= d.dt;
+      if (tip) m._tip();
+      if (!lobby && !r.over && !s0.bm && !m.youOut) {
+        m.youOut = true;
+        m.stick.enable(false);
+      }
+      if (r.over && m.state !== "over") {
+        m.state = "over";
+        m.overT = 0;
+        m.stick.enable(false);
+      }
+    },
+
+    // The events queued (the server's, and those of predicting yours), shown;
+    // and yours moves once it's dropped in.
+    flush(d) {
+      const m = d.mode;
+      m._events();
+      const me = d.me();
+      if (m.active && !m.stick.on && me && (m.state !== "lobby" || m.slots[me.s].drop.landed)) m.stick.enable(true);
+    },
+
+    words(d) {
+      return !d.mode.youOut && d.mode.round.t < FIND_T ? "which one is you?" : "";
+    },
+
+    status(d) {
+      return d.mode._left();
+    },
+
+    // Each player's own apple (seen in the lobby, shown, and winning) in
+    // its colour, its name under it; the bunch is nobody's, and stays as
+    // it is. (As Online3D's own, onto the stars.)
+    paint(d) {
+      const m = d.mode;
+      if (!d.names.length) return;
+      const mine = d.colours[d.you] || 0;
+      let bots = 0;
+      m.stars.forEach((star, L) => {
+        const human = !!d.names[d.seat(L)];
+        star.colour = human ? d.colours[d.seat(L)] || 0 : otherColour(bots++, mine);
+        star.body.material = appleSkin(star.red, star.colour);
+        if (L === 0) return;
+        m.tags.els[L].textContent = d.nameOf(L);
+        m.tags.els[L].classList.toggle("bot", !human);
+      });
+    },
+
+    // Every slot's apple where the round has it; yours eased from where
+    // prediction had it to where the server put it.
+    place(d, a) {
+      const mine = d.me();
+      for (const v of d.mode.slots) {
+        const ap = d.mode.round.apples[v.s];
+        const p = (ap === mine && d.prev) || ap;
+        v.px = lerp(p.x, ap.x, a) + (ap === mine ? d.err.x : 0);
+        v.pz = lerp(p.z, ap.z, a) + (ap === mine ? d.err.z : 0);
+      }
+    },
+  };
+
+  PARTY3D.add({ id: "bunch", name: NAME, how: HOW_TO, Mode: Bunch, Rules, online });
 })();
