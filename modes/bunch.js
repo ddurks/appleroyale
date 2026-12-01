@@ -115,7 +115,7 @@
   const HEAT_T = 1.5;
   const WIGGLE = 3.1;
   const IDLE = 6.2;
-  const MARCH = 3.8;
+  const MARCH = 4.2; // (a windfall shoved along the way it faces can seem to walk on a little longer than a walk)
   const RUN_V = 1.2; // walking, as seen: faster than this, the way it faces (not shoved along)
 
   function mulberry32(seed) {
@@ -719,7 +719,7 @@
     } else if (rng() < p.slips * DT) {
       const kind = rng();
       b.slip = kind < 0.4 ? "stand" : kind < 0.75 ? "march" : "fidget";
-      b.slipT = b.slip === "stand" ? 6.5 + 2 * rng() : b.slip === "march" ? 4 + rng() : 1.6;
+      b.slipT = b.slip === "stand" ? 6.5 + 2 * rng() : b.slip === "march" ? 4.5 + rng() : 1.6;
       b.slipH = Math.atan2(-a.z, -a.x) + (rng() * 2 - 1); // (a march: across the pen)
     }
     b.next -= DT;
