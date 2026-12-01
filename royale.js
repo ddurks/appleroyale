@@ -120,6 +120,7 @@ const SOLOS = [
   { id: "ninja", name: "Ninja" },
   { id: "maze", name: "Maze" },
   { id: "copter", name: "Copter" },
+  { id: "flight", name: "Flight" },
 ];
 // Leaving the title, the camera falls from the sky past the treetop (its
 // crown sits CROWN_SCREENS screens of canopy above the lobby's view) and
@@ -1263,6 +1264,7 @@ class Game {
   async _playSolo(kind, btn) {
     if (this.soloLoading) return;
     if (kind === "maze") Tilt.ask(); // steered by tilting: the tap that got here is iOS's leave to ask
+    if (kind === "flight" && Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false)); // (as _pickGame)
     if (!this.solos[kind]) {
       this.soloLoading = true;
       btn.classList.add("busy");
@@ -1290,7 +1292,7 @@ class Game {
   _buildSolo(kind) {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
-      const Mode = { toss: Toss, run: Run, ninja: Ninja, maze: Maze, copter: Copter }[kind] || this._party3d(kind).Mode;
+      const Mode = { toss: Toss, run: Run, ninja: Ninja, maze: Maze, copter: Copter, flight: Flight }[kind] || this._party3d(kind).Mode;
       this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas()).then((s) => (this.solos[kind] = s));
     }
     return this.soloBuilds[kind];

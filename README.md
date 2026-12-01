@@ -31,7 +31,7 @@ down too.
 One page, `index.html`, with one engine and one title. `royale.js` is Apple
 Royale, the main game (with `core.js`, `net.js`, `bots.js`), and owns the
 page: the title, the render loop, and the switch into and out of the solo
-games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`), `maze.js` (`Maze`) and `copter.js` (`Copter`). Each solo game is a scene
+games, `toss.js` (`Toss`), `run.js` (`Run`), `ninja.js` (`Ninja`), `maze.js` (`Maze`), `copter.js` (`Copter`) and `flight.js` (`Flight`). Each solo game is a scene
 of its own, built on the page's engine the first time it's chosen, and only
 drawn while it's being played. (`toss.html` and `run.html` just send you to
 the title.) What they share:
@@ -124,11 +124,11 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   **Branch Brawl** (Royale), **stump sumo** or **timber!** (online, Royale only); all
   remembered. Royale falls into the tree's lobby; a 3D game fades into its
   own lobby. Played out, it's on to the next (the same, or at random
-  another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze and Apple
-  Copter (the
+  another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze, Apple
+  Copter and Apple Flight (the
   first time, they load; `SOLOS` in `royale.js`). On touch screens,
   controls **Drag / Tilt** show in lobbies and rounds, for every
-  game; remembered.
+  game, and in Apple Flight; remembered.
   **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
@@ -337,6 +337,67 @@ wobbles, squashes and whirrs its rotor faster with each beat. The rotor is
 the model's leaves, which hang off two bones (named for eyebrows), turned
 together about the stem. Behind: the field, a row of Apple Toss's trees
 (`tosstree.glb`) and the clouds, passing slower the farther they are.
+
+## Apple Flight
+
+`flight.js` (**Flight** under single player): the helicopter apple seen
+from behind and above, flying on by itself low over the grass through an
+orchard without end. You only steer, left and right: lean the phone (when
+**Tilt** is chosen: the Drag / Tilt choice shows at the top here too, and
+iOS is asked by the tap that picks the game), or drag a finger left or
+right from wherever it went down (60 px is a full turn; dragged on past
+that, its middle comes along, so turning back is never far), or the arrow
+keys or **A** and **D**. Steering sets how fast it goes across (11 a
+second, to 17 at its hardest), eased over 0.09 s; the apple banks into the
+turn (half a radian at full turn) and the camera a little with it,
+following across a moment behind so the apple leads. Tap anywhere (or
+**Space**) to set off, and to go again.
+
+The trees are Apple Toss's (`tosstree.glb`), small: 5.4 to 7 tall, the
+apple 1.7. They're whole trees to fly between, not trunks to fly under: at
+that size a crown comes down to where the apple flies, and it's the crown
+that's touched, out to 0.8 of its radius from the trunk (the apple, 0.72
+from its middle; both measured flat on the ground, where each tree's
+shadow and the apple's show it). Touch one and the run's over: knocked
+back and aside, cartwheeling, to slices on the ground. The score is how
+far you've flown, and 5 more for each crown passed within 0.45 of touching
+("+5 close!" under the score).
+
+The course (`Course` in `flight.js`) is rows of trees across the way, each
+tree in its own stretch of its row (or none there) and a little before or
+behind it, the same for the same seed however far across you fly. What
+keeps it fair: no two trees of a row are nearer than the row's gap, so
+every gap can be flown, and rows are far enough apart for the speed to get
+from a gap of one to a gap of the next. It gets harder the farther you go
+(`hardness`: two thirds of the way by 900): 14 to 30 a second, rows 22 to
+19 apart, a tree to every 11 to 7.6 across with 40% to 12% of those
+missing, gaps of at least 5.5 to 3.6. Checked without a screen (`Flight.Course`
+flown in node, 100 seeds): no gap under its row's; always a way on, to
+5200 along; a bot steering at once never touches a tree in 20000, one
+steering 250 ms late gets a median 1215 (where it's three quarters of the
+way to its hardest), 400 ms late 470, and one that never steers 67.
+
+The camera keeps over the tallest crown, so it never flies through one,
+and a tree the apple's gone by that would come between the two shrinks out
+of the way. So the apple's face is turned from you as it flies: it looks
+back over its shoulder at you after a near miss ("woah") and every 250
+along (elated), turns to face you, grimacing, eyes rolling, when it's
+knocked, and faces you while it waits to set off.
+
+Every tree in sight is the same few meshes, drawn once for each (thin
+instances), in three makes by how far off it is. All but a few thousand of
+the tree's 137,000 triangles are its 813 leaves, so: within 20 of the
+camera, the leaves themselves (those round the back left out); to 58, each
+leaf a kite of two triangles; beyond, those over a plainer ball, without
+the apples. Trees come out of a haze in the sky's colour, 42 to 120 off:
+the scene's fog on the trees, and, as `grass.js` takes no fog, a sheet in
+the sky's colour just over the blades, clear near the camera and solid from
+120 on. The grass is three sowings, each a square of blades drawn wherever
+the camera sees ground within its reach, as many of its blades as suit how
+far off it is (about 60,000 in sight on a wide screen); it leans in the wind
+the apple flies into and flattens under the rotor. On a device that can't
+keep up: half the grass, then kites for leaves from 10 off, then fewer
+pixels.
 
 ## Online
 

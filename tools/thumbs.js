@@ -133,6 +133,26 @@ const LOOK = {
       }
     })()`,
   },
+  // Looking back at you, 250 along: steered round whichever tree of the
+  // next row it's lined up with till then.
+  flight: {
+    wait: 4,
+    crop: [0.14, 0.1, 0.72],
+    stage: `(async () => {
+      const s = royale.solo;
+      const later = (ms) => new Promise((r) => setTimeout(r, ms));
+      while (!(s.happy && s.glance > 0 && s.glance < 0.45)) {
+        if (s.state !== "fly") s._tap();
+        const c = s.course;
+        const row = c.rows.find((r) => r.x > s.x - 3);
+        const trees = row ? [-1, 0, 1].map((d) => c.tree(row, c.cell(row, s.z) + d)).filter(Boolean) : [];
+        const t = trees.sort((a, b) => Math.abs(a.z - s.z) - Math.abs(b.z - s.z))[0];
+        s.keys.clear();
+        if (t && Math.abs(t.z - s.z) < t.hit + 1.8) s.keys.add(t.z > s.z ? "ArrowRight" : "ArrowLeft");
+        await later(20);
+      }
+    })()`,
+  },
   // A handful tossed at once, the first sliced as they peak.
   ninja: {
     wait: 5,
