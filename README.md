@@ -172,7 +172,13 @@ bots.
   on, and the vines longer: each withers away behind its tip, the length
   it's allowed growing through the round (an apple out, its vine withers
   away fast). Each vine is one mesh per apple, written into as it grows,
-  never made again.
+  never made again. Online the vines are sent as they're laid (`vine.js`,
+  "The vines, sent": some two bytes a piece), and every length of vine
+  again in turn through each second, so a page that missed any (still
+  loading, its tab hidden) is whole again in a second or two; one back
+  from a lost connection gets them all at once. Your own vine is laid as
+  your apple's predicted, the server's pieces taking its place as they
+  come.
 - **One of the Bunch** (`bunch.js`): a bluffing game. The ten players are
   tipped into a log pen with 36 windfalls that amble about on their own,
   and every apple looks the same: no colours, no names, no marker on
@@ -399,8 +405,9 @@ pixels.
 ## Online
 
 **Online** on the multiplayer screen plays the games the server runs
-against people (Branch Brawl, stump sumo, timber! and leaf snatch so far;
-the rest say "vs bots only" there: see "Putting a game online"):
+against people (Branch Brawl, stump sumo, timber!, leaf snatch and Vine
+Line so far; the rest say "vs bots only" there: see "Putting a game
+online"):
 
 - **A game (or Random)**: a public lobby of it. Other players walk around
   with you, and the round starts when it's full, 15 s after the first
@@ -498,10 +505,10 @@ before and after, and compare).
     only, to predict from: no `Infinity`) and `ev` (events, `[type,
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
-    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch). A
-    snapshot can have 53 fields in all (26 are taken), so keep a game to
-    four or so: a list of rows, not a field for each thing. The server
-    won't start with a name used twice.
+    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch), `va
+    vv` (vine). A snapshot can have 53 fields in all (28 are taken), so
+    keep a game to four or so: a list of rows, not a field for each thing.
+    The server won't start with a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
     Snatch's is 270 bytes (stump's too). Send what the drawing reads,
     rounded; what the page can work out from the rest (who's out, who
@@ -520,8 +527,8 @@ before and after, and compare).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `ed8f7308`, timber
-  `134089d3`, snatch `e2a0a87e`. Run it again after every change to the
-  game's file, last thing before the tests.
+  `134089d3`, snatch `e2a0a87e`, vine `57d3f6a0`. Run it again after
+  every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.snatch.test.ts` (a match of humans and bots played
   through, every snapshot through the binary format; a human leaving
@@ -565,6 +572,21 @@ before and after, and compare).
     connection.
   - A game's own clocks that only run in its stepping (a drop-in's, a
     banner's) need running in `mirror`.
+- And vine:
+  - A round that counts itself in can have its own last seconds online
+    (vine's gather to the starts): `start()` sets the round's `count` that
+    far on, and the Sim's phase is `countdown` till play (the engine and
+    the page take it as neither lobby nor play: nobody new seated, nothing
+    predicted, no words but the game's own).
+  - What only grows (a vine) needn't go whole in each snapshot, but a page
+    does miss snapshots: all of them while it's still building the game,
+    and whatever comes while its tab's hidden (`Online3D` keeps the last
+    40). So what's new to each seat, and all of it again bit by bit; all
+    at once to a seat just taken (`setBot(i, false)`: a player back).
+  - The stick is sent as the screen has it: a game whose camera turns
+    (vine's, on a wide screen) turns its stick's `read` to match.
+  - `tools/online-check.js` plays at 900 by 700; a game's `screen` in its
+    `CHECKS` says otherwise, and its `look` adds to what's seen.
 
 ### 4. Check it
 

@@ -545,7 +545,121 @@
     }
   }
 
-  const RULES = { STEP, N, BODY_R, AX, AZ, EDGE, HIT, VINE_R, SEG, HOP_T, HOP_H, HOP_WAIT, COUNTDOWN, GATHER, Round, Bot, LEVELS, outside, mulberry32 };
+  // ─── The vines, sent ─────────────────────────────────────────────────
+  // Online the server plays the round and a page draws a copy of it, the
+  // same vines in it: sent in rows, each a few pieces of one vine, as whole
+  // numbers (places in hundredths):
+  //
+  //   [i, k, first, from, step, x, z,  dx, dz,  dx, dz, …]
+  //
+  // apple i's pieces from its k-th on, each on from the last: the k-th from
+  // (x, z), laid `step` steps into play, starting a new length of vine
+  // (after a gap) if `first`; each one's end as (dx, dz) from its start. No
+  // row runs across a gap. `from`: the first piece of that vine anyone has
+  // need of now (those before it have withered away). Both ends of it are
+  // here, to be kept alike; which rows go to whom, and when, is the server's
+  // to say (drawvidverse's games/appleroyale/sims/vine.ts).
+
+  const cm = (v) => Math.round(v * 100);
+
+  // Apple i's vine from piece k0 on, as its lengths between gaps: each
+  // [its first piece, one past its last].
+  function vineLengths(round, i, k0) {
+    const segs = round.apples[i].segs;
+    const out = [];
+    for (let k = k0 + 1; k <= segs.length; k++) {
+      if (k < segs.length && !round.segs[segs[k]].first) continue;
+      out.push([k0, k]);
+      k0 = k;
+    }
+    return out;
+  }
+
+  // The server's end: pieces k0 up to k1 of apple i's vine, as a row.
+  // began: the round's t a step before play began (its t less its clock,
+  // while it plays).
+  function vineRow(round, i, k0, k1, from, began) {
+    const piece = (k) => round.segs[round.apples[i].segs[k]];
+    const s = piece(k0);
+    let [x, z] = [cm(s.ax), cm(s.az)];
+    const row = [i, k0, s.first ? 1 : 0, from, Math.round((s.born - began) / STEP), x, z];
+    for (let k = k0; k < k1; k++) {
+      const [bx, bz] = [cm(piece(k).bx), cm(piece(k).bz)];
+      row.push(bx - x, bz - z);
+      [x, z] = [bx, bz];
+    }
+    return row;
+  }
+
+  // A page's end: how much of each vine it has, and out of a row the pieces
+  // that are news to it.
+  class Rows {
+    constructor() {
+      this.have = new Array(N).fill(0); // of each apple's vine: the piece it's to have next
+      this.far = [0]; // how far an apple's gone, k steps into play
+      this.pace = new Round(0, 1); // (the rules' own speed, step by step)
+    }
+
+    // How far an apple's gone k steps into play, as the rules add it up (the
+    // same for every apple still in).
+    gone(k) {
+      while (this.far.length <= k) {
+        this.pace.clock += STEP;
+        this.far.push(this.far[this.far.length - 1] + this.pace.speed * STEP);
+      }
+      return this.far[k];
+    }
+
+    // A row's pieces that follow on from what's been taken of that vine (the
+    // rest it has already, or can't place yet: the server sends every length
+    // of vine again in turn), as Round._lay makes them: { i, ax, az, bx, bz,
+    // arc, born (since play began), first }.
+    take(row) {
+      const [i, k0, first, from, step0, x0, z0] = row;
+      if (this.have[i] < from) this.have[i] = from;
+      const out = [];
+      if (k0 > this.have[i] || k0 + (row.length - 7) / 2 <= this.have[i]) return out;
+      let [step, x, z, arc] = [step0, x0, z0, 0];
+      for (let n = 7, k = k0; n < row.length; n += 2, k++) {
+        const [bx, bz] = [x + row[n], z + row[n + 1]];
+        // (Each was laid the step its apple had gone that much farther.)
+        const to = arc + Math.hypot(row[n], row[n + 1]) / 100;
+        while (k > k0 && Math.abs(this.gone(step + 1) - to) < Math.abs(this.gone(step) - to)) step++;
+        arc = this.gone(step);
+        if (k === this.have[i]) {
+          out.push({ i, ax: x / 100, az: z / 100, bx: bx / 100, bz: bz / 100, arc, born: step * STEP, first: k === k0 && !!first });
+          this.have[i]++;
+        }
+        [x, z] = [bx, bz];
+      }
+      return out;
+    }
+  }
+
+  // The round modes/digest.js plays for this game's rules fingerprint (the
+  // page's and the server's must match to play online): ten apples steered
+  // by its made-up pads, moved on a step by press(), each step's outcome
+  // mixed in; then a vine as it's sent, and as a page takes it.
+  function fingerprint({ mix, press, pads }) {
+    const round = new Round(12345, N, 2);
+    for (let k = 0; k < 60 * 60 && round.phase !== "over"; k++) {
+      press();
+      round.step(pads.map((p) => ({ x: p.x, z: p.z, hop: p.b })));
+      for (const a of round.apples) mix(a.x), mix(a.z), mix(a.y), mix(a.alive);
+      mix(round.segs.length);
+    }
+    mix(round.winner);
+    const rows = new Rows();
+    round.apples.forEach((a, i) => {
+      for (const [k0, k1] of vineLengths(round, i, 0)) {
+        const row = vineRow(round, i, k0, k1, 0, round.t - round.clock);
+        row.forEach(mix);
+        for (const p of rows.take(row)) mix(p.bx), mix(p.bz), mix(p.arc), mix(p.born), mix(p.first);
+      }
+    });
+  }
+
+  const RULES = { STEP, N, BODY_R, AX, AZ, EDGE, HIT, VINE_R, SEG, HOP_T, HOP_H, HOP_WAIT, COUNTDOWN, GATHER, Round, Bot, LEVELS, outside, mulberry32, vineLengths, vineRow, Rows, fingerprint };
   if (typeof module !== "undefined" && module.exports) module.exports = RULES;
   if (typeof BABYLON === "undefined") return;
 
@@ -845,6 +959,15 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.stick = new Stick(canvas);
+      // Its way on the screen, read as a way on the ground (by _step, and
+      // online3d.js): the camera's turned a quarter round on a wide screen.
+      const read = this.stick.read.bind(this.stick);
+      this.stick.read = () => {
+        const s = read();
+        const c = Math.cos(this.yaw);
+        const sn = Math.sin(this.yaw);
+        return { x: s.x * c + s.y * sn, y: -s.x * sn + s.y * c, button: s.button };
+      };
       this.jolt = new Jolt();
       this.state = "left"; // descend → play → over; left, once you've gone
       this.t = 0;
@@ -986,10 +1109,18 @@
     // vines to match.
     _paint() {
       const mine = appleColour();
-      const seen = {};
       this.apples.forEach((v, i) => {
         v.colour = i === 0 ? mine : otherColour(i - 1, mine);
         v.body.material = appleSkin(v.red, v.colour);
+      });
+      this._tint();
+    }
+
+    // Each vine in its apple's colour. (Online the apples' are their
+    // players': online3d.js.)
+    _tint() {
+      const seen = {};
+      this.apples.forEach((v, i) => {
         seen[v.colour] = (seen[v.colour] || 0) + 1;
         this.vines[i].paint(v.colour, seen[v.colour] - 1);
       });
@@ -1040,8 +1171,8 @@
       }
     }
 
-    _newRound() {
-      const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+    // (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
       this.round = new Round(seed, N, LOBBY_TIME);
       const level = clamp(+store.get(LEVEL_KEY, "1") || 0, 0, 2);
       this.bots = this.round.apples.map((_, i) => (i ? new Bot(this.round, i, level, seed + 7 * i) : null));
@@ -1082,7 +1213,8 @@
           this.state = "play";
           this.t = 0;
         }
-      } else if (this.state === "play" || this.state === "over") {
+      } else if (this.online) this.online.update(dt); // the server's round (online3d.js)
+      else if (this.state === "play" || this.state === "over") {
         this.acc += dt;
         while (this.acc >= STEP) {
           this.acc -= STEP;
@@ -1119,10 +1251,7 @@
         v.pz = a.z;
       });
       const s = this.state === "play" && this.active ? this.stick.read() : { x: 0, y: 0, button: false };
-      // The stick's way on the screen, as a way on the ground.
-      const c = Math.cos(this.yaw);
-      const sn = Math.sin(this.yaw);
-      const you = { x: s.x * c + s.y * sn, z: -s.x * sn + s.y * c, hop: s.button };
+      const you = { x: s.x, z: s.y, hop: s.button };
       const inputs = this.bots.map((b, i) => (!b ? you : r.phase === "count" ? this._wander(i) : b.input()));
       r.step(inputs);
       for (const e of r.events) this._event(e);
@@ -1269,6 +1398,11 @@
     _text() {
       const r = this.round;
       if (!this.active) return;
+      if (this.online) {
+        // (Its words are online3d.js's; the last seconds, as they gather, ours.)
+        if (this.online.left > 0) showBanner(String(Math.ceil(this.online.left)));
+        return this._status(this.online.status());
+      }
       let banner = "";
       let how = false;
       let status = "";
@@ -1365,5 +1499,162 @@
     }
   }
 
-  PARTY3D.add({ id: "vine", name: NAME, how: HOW_TO, Mode: Vine, Rules: RULES });
+  // ─── Online ──────────────────────────────────────────────────────────
+  // This game's part of online3d.js (its header says what each is for). ME
+  // is the server's list (drawvidverse's games/appleroyale/sims/vine.ts):
+  // what m3 brings of yours, then how many pieces of vine it's laid.
+  //
+  // The vines come in rows ("The vines, sent", above), a few pieces at a
+  // time, and each piece is laid into the game's round when the apples
+  // drawn reach it. Yours you're ahead of: the server's pieces of it at
+  // once, then the ones the rules lay as yours is predicted, till the
+  // server's own come.
+
+  const ME = ["x", "z", "y", "vx", "vz", "h", "hop", "wait", "held", "dist", "run", "gap", "laying", "lx", "lz", "fresh"];
+
+  // A piece (as Rows.take gives them) onto the end of vine L in round r, as
+  // the rules lay one: Round._lay, with the apple as it was then.
+  function lay(r, L, p) {
+    const a = r.apples[L];
+    const was = { x: a.x, z: a.z, dist: a.dist, lx: a.lx, lz: a.lz, fresh: a.fresh };
+    const t = r.t;
+    Object.assign(a, { lx: p.ax, lz: p.az, x: p.bx, z: p.bz, dist: p.arc, fresh: p.first });
+    r.t = p.born;
+    r._lay(L);
+    Object.assign(a, was);
+    r.t = t;
+  }
+
+  const online = {
+    mine: ["hop", "land"],
+
+    begin(d, s) {
+      const m = d.mode;
+      const r = m.round;
+      m.state = "play";
+      m.t = 0;
+      d.rows = new Rows(); // the vines, as the server's sent them
+      d.wait = r.apples.map(() => []); // each one's pieces not yet shown
+      d.own = 0; // how many pieces of yours the server's laid; how many are shown
+      d.shown = 0;
+      d.ahead = []; // yours since, as predicted
+      d.spare = []; // (their places in the round's list, used over again)
+      d.clock = 0; // the round's, as far as yours is predicted
+      d.left = 0; // seconds till they're off, as they gather
+      // Yours is predicted in a round of one, as the rules move any apple;
+      // the vine it would lay is kept aside (ahead).
+      const sc = (d.scratch = new Round(s.seed, 1, Infinity));
+      const me = (sc.apples[0] = r.apples[0]);
+      sc._lay = () => {
+        d.ahead.push({ ax: me.lx, az: me.lz, bx: me.x, bz: me.z, arc: me.dist, born: sc.clock, first: !!me.fresh || !(d.own + d.ahead.length) });
+        me.fresh = false;
+        [me.lx, me.lz] = [me.x, me.z];
+      };
+      // (Come into a round part played: those out already are just gone.)
+      r.apples.forEach((a, L) => {
+        if (s.va[d.seat(L)].length > 3) return;
+        a.alive = false;
+        m.apples[L].gone = true;
+        m.apples[L].node.setEnabled(false);
+        m.apples[L].blob.setEnabled(false);
+        if (L === 0) m.cone.setEnabled(false), m.hopRing.setEnabled(false);
+      });
+    },
+
+    setMe(d, st) {
+      // (A second of your steering unanswered: the link had stalled, and
+      // net.js sent none of it. Not to be played again on top of this.)
+      if (d.pending.length > 60) d.pending.length = 0;
+      Online3D.fill(d.mode.round.apples[0], ME, st, ["held", "laying", "fresh"]);
+      d.clock = Math.max(0, d.snaps[d.snaps.length - 1].rc); // (this snapshot's: it's in already)
+      d.own = st[ME.length];
+      d.ahead = [];
+    },
+
+    predict(d, input, again) {
+      const sc = d.scratch;
+      sc.events.length = 0;
+      if (d.snaps[d.snaps.length - 1].ph === "lobby") sc._walk([input]);
+      else {
+        sc.clock = d.clock += STEP;
+        sc._move(0, { x: input.x, z: input.z, hop: input.button });
+      }
+      if (!again) for (const e of sc.events) d.mode._event(e); // (its hops and landings: i is 0, yours)
+    },
+
+    event: (d, e) => d.mode._event(e),
+
+    mirror(d, s0, s1, f) {
+      const m = d.mode;
+      const r = m.round;
+      const newest = d.snaps[d.snaps.length - 1];
+      const rc = lerp(s0.rc, s1.rc, f);
+      r.clock = r.t = Math.max(0, rc); // (a piece's `born` is counted from play's start here)
+      r.phase = s1.ph === "over" ? "over" : s1.ph === "playing" ? "play" : "count";
+      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
+      d.left = s1.ph === "countdown" ? -rc : 0;
+      if (d.tinted !== d.names) m._tint();
+      d.tinted = d.names;
+      // The rows of the snapshots not yet looked at, taken in.
+      for (const s of d.snaps) {
+        for (const row of s.vv || []) for (const p of d.rows.take(row)) d.wait[d.local(p.i)].push(p);
+        delete s.vv;
+      }
+      const predicting = d.predicting();
+      const led = d.led; // yours was predicted, the frame before
+      d.led = predicting;
+      if (!predicting) d.ahead = [];
+      const step = r.clock / STEP;
+      const far = lerp(d.rows.gone(Math.floor(step)), d.rows.gone(Math.floor(step) + 1), step % 1); // how far those still in have gone
+      r.apples.forEach((a, L) => {
+        const S = d.seat(L);
+        const p = s0.va[S];
+        const q = s1.va[S];
+        // Its vine: the pieces laid by now (of yours, all the server's sent).
+        if (L === 0) a.segs.length = d.shown;
+        while (d.wait[L].length && (L === 0 || d.wait[L][0].born <= r.t)) lay(r, L, d.wait[L].shift());
+        if (L === 0) d.shown = a.segs.length;
+        // Out (a short row): yours when the server says, the others as the
+        // apples drawn reach it; where it stopped, its vine withering away.
+        const now = L === 0 ? newest.va[S] : p;
+        if (now.length < 5) {
+          if (a.alive) m._event({ type: "out", i: L });
+          // (Yours was drawn ahead of the server: back to where it stopped.)
+          if (a.alive && L === 0 && now.length) {
+            m.apples[0].node.position.set(now[0], 0, now[1]);
+            m.apples[0].blob.position.set(now[0], 0.05, now[1]);
+          }
+          a.alive = a.laying = false;
+          if (now.length) [a.x, a.z] = now;
+          if (p.length < 5) a.dist = p.length ? lerp(p[2], q.length ? q[2] : p[2], f) : Infinity;
+          return;
+        }
+        if (L === 0 && predicting) {
+          // And what you're ahead of the server by.
+          d.ahead.forEach((piece, k) => {
+            if (d.spare[k] === undefined) d.spare[k] = r.segs.push({}) - 1;
+            a.segs.push(d.spare[k]);
+            Object.assign(r.segs[d.spare[k]], piece);
+          });
+          return;
+        }
+        const to = q.length ? q : p; // (out next: on to where it stopped)
+        const up = q.length < 5 ? p : q;
+        const dt = (s1.k - s0.k) * STEP;
+        const [x, z] = [a.x, a.z];
+        [a.vx, a.vz] = dt > 0 ? [(to[0] - p[0]) / dt, (to[1] - p[1]) / dt] : [0, 0];
+        [a.x, a.z, a.y, a.h, a.dist] = [lerp(p[0], to[0], f), lerp(p[1], to[1], f), lerp(p[2], up[2], f), p[3] + wrap(up[3] - p[3]) * f, far];
+        // (Yours, out of your hands as they gather: eased from where you had it.)
+        if (L === 0 && led) [d.err.x, d.err.z] = [d.err.x + x - a.x, d.err.z + z - a.z];
+        // Its vine's growing end: on from the last piece shown, to the apple.
+        const last = r.segs[a.segs[a.segs.length - 1]];
+        if (last) [a.lx, a.lz] = [last.bx, last.bz];
+        a.fresh = false;
+        a.laying = !!p[4] && !!last && Math.hypot(a.x - a.lx, a.z - a.lz) < 2 * SEG;
+      });
+      m.vines[0].n = Math.min(m.vines[0].n, r.apples[0].segs.length); // (yours may be shorter than it was drawn: predicted, then not)
+    },
+  };
+
+  PARTY3D.add({ id: "vine", name: NAME, how: HOW_TO, Mode: Vine, Rules: RULES, online });
 })();
