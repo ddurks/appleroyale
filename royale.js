@@ -63,7 +63,7 @@ const SOLO_OUT = [0.35, 0.9]; // a solo game's picture fades from over the sky b
 const INTERP_STEPS = 4;
 // The server's message format (its engine.ts PROTOCOL): checked along with
 // the rules, so a page that speaks an older one is told to reload.
-const NET_PROTOCOL = 6;
+const NET_PROTOCOL = 7;
 // Why a room couldn't be joined (net.js onNoRoom), on the title.
 const NO_ROOM = {
   none: "There's no lobby with that code.",
@@ -77,6 +77,19 @@ const ME_FIELDS = [
   "dropThrough", "squish", "squishV", "squishHold", "button",
 ];
 const CORRECTION_DECAY = 12; // 1/s: how fast a prediction correction is eased out
+// Online, between matches, everyone's in their room's clouds (modes/clouds.js,
+// drawn here on the title's sky): your apple drops from its place on the
+// multiplayer screen to them as the view comes in, the clouds rising into
+// it; or, back from a match, the view fades in and it drops in from above.
+const SKY_DROP_TIME = 1.1; // your apple, from the multiplayer screen to where it's falling to
+const SKY_RISE_TIME = 0.9; // the clouds rising into the view meanwhile
+const SKY_RISE = 9; // from this far under their places
+// A Branch Climber match begins with the core's carry up to the start slots
+// (its transition), drawn online as everyone falling from the sky into their
+// places, one after another, then landing with a squash.
+const FALL_G = 60; // units/s²
+const FALL_GAP = 0.07; // seconds between one slot's apple setting off and the next's
+const FALL_START = { id: "start", x: 0, y: 0, w: 2 * (APPLE_X_LIMIT + 0.5) }; // the start branch, as the core makes it once they're up
 
 // Horizontal camera follow — keeps the human on screen on narrow (mobile)
 // aspect ratios; on wide screens the whole field fits and the camera stays put.
@@ -604,6 +617,19 @@ function setFromSnapshot(a, q, p = q, f = 1) {
   a.jumpWindup = 0;
 }
 
+// The clouds' view on a screen this shape (width / height): how far it
+// sees either side and up and down from its middle (modes/clouds.js).
+function skyView(aspect) {
+  const halfH = Math.max(CLOUDS.MIN_HALF_H, CLOUDS.HALF_W / aspect);
+  return { halfW: halfH * aspect, halfH };
+}
+
+// An apple colour (APPLE_COLOURS' index) for the page's own words: a room's
+// members, the vote's.
+function cssColour(c) {
+  return APPLE_COLOURS[c] ? `rgb(${APPLE_COLOURS[c].map((v) => Math.round(255 * v ** (1 / 2.2))).join(",")})` : "#d8262b";
+}
+
 // Online: the server's full state of our apple: ME_FIELDS in order (true/false
 // as 1/0), then its standing and pass branches by id.
 function applyFullState(a, st, round) {
@@ -818,13 +844,14 @@ class Game {
       } else if (this.state === "select") {
         const m = /^Digit([1-3])$/.exec(e.code);
         if (m) this._setDifficulty(+m[1] - 1);
-        const random = document.querySelector('#games [data-game="random"]');
-        if (e.code === "Enter" && random && !random.disabled) this._pickGame("random", random); // (online, Royale's alone)
+        const main = document.querySelector("#random [data-game]"); // Random, or online Play online
+        if (e.code === "Enter" && main && !main.disabled) this._pickGame(main.dataset.game, main);
         if (e.code === "Escape") this._closeSelect();
         return;
       } else if (e.code === "Escape") this._menu();
-      if (this.solo) return; // its own keys
-      if (e.code === "KeyG") this._startNow();
+      // In the clouds: 1, 2 or 3 votes for that game.
+      const m = /^Digit([1-3])$/.exec(e.code);
+      if (m && this.state === "clouds") this._vote(+m[1] - 1);
     });
     // The title menu: Multiplayer or Single player.
     document.getElementById("title").addEventListener("click", (e) => {
@@ -855,6 +882,14 @@ class Game {
       else if (el.dataset.room === "share") this._invite(true);
       else if (el.dataset.room === "copy") this._invite(false);
     });
+    // The vote's cards, in the clouds (a card is its own element: the canvas,
+    // the pad, never hears the tap, so it's no jump).
+    document.getElementById("vote").addEventListener("click", (e) => {
+      const el = e.target.closest("[data-vote]");
+      if (!el) return;
+      el.blur(); // (Space, the jump, mustn't press it again)
+      this._vote(+el.dataset.vote);
+    });
     // The bots, on the multiplayer screen.
     document.getElementById("tiers").addEventListener("click", (e) => {
       const el = e.target.closest("[data-tier]");
@@ -866,17 +901,9 @@ class Game {
       const el = e.target.closest("[data-ctl]");
       if (el) this._setTilt(el.dataset.ctl === "tilt");
     });
-    // The lobby's buttons, top right: their own element (the canvas is the
-    // pad).
-    this.barEl = document.getElementById("bar");
+    // Menu, top left: its own element (the canvas is the pad).
     this.menuBtn = document.getElementById("menuBtn");
     this.menuBtn.addEventListener("click", () => this._menu());
-    this.barEl.addEventListener("click", (e) => {
-      const el = e.target.closest("[data-act]");
-      if (!el) return;
-      if (el.dataset.act === "menu") this._menu();
-      else if (el.dataset.act === "go") this._startNow();
-    });
 
     // Tilt, if it was on last time (iOS is asked again when a game is
     // picked: _pickGame).
@@ -982,6 +1009,7 @@ class Game {
     this._clearRound();
     this.round = null;
     this.state = "title";
+    this.column.setEnabled(true); // (gone while in the clouds)
     this.descent = null;
     document.body.classList.remove("falling");
     const camY = this.camera.position.y;
@@ -1043,11 +1071,9 @@ class Game {
     this.crown.setEnabled(true);
   }
 
-  // Where your apple stands (feet), for the logo's apple to land on. Online
-  // before a match is found: the middle of the ground.
+  // Where your apple stands (feet), for the logo's apple to land on.
   _landingSpot() {
     const v = this.views[this.humanIdx];
-    if (!v) return { x: 0, y: LOBBY_GROUND_Y - 0.58 };
     return { x: v.core.x, y: v.core.y - APPLE_FOOT };
   }
 
@@ -1085,6 +1111,10 @@ class Game {
   // picture fades from over the title's.
   _beginAscent(message, solo) {
     const cam = this.camera;
+    if (this.state === "clouds") {
+      this.state = "ascent";
+      this._updateOrtho(); // (the clouds' view is its own)
+    }
     let from = { x: cam.position.x - this.shakeOff.x, y: cam.position.y - this.shakeOff.y };
     this.shakeOff.x = this.shakeOff.y = 0;
     // The treetop two screens above wherever the view is, the title above it.
@@ -1174,15 +1204,19 @@ class Game {
     const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
     const button = (id, name, note, pic = "") =>
       `<button data-game="${id}">${pic}<span>${name}${note ? `<small>${note}</small>` : ""}</span></button>`;
-    // Online, only the games the server runs (prototypes are vs bots till then).
-    const game = (m) =>
-      online && !ONLINE_GAMES.includes(m.id)
-        ? `<button data-game="${m.id}" disabled>${thumb(m.id)}<span>${m.name}<small>vs bots only</small></span></button>`
-        : button(m.id, m.name, "", thumb(m.id));
-    document.getElementById("gamelist").innerHTML = multi
-      ? games().map(game).join("")
-      : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("");
-    document.getElementById("random").innerHTML = multi ? button("random", "Random", "", thumb("random")) : "";
+    // Online there's no choosing: a public room votes on each game (a
+    // private room's host picks it there).
+    const game = (m) => button(m.id, m.name, "", thumb(m.id));
+    document.getElementById("gamelist").innerHTML = !multi
+      ? SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("")
+      : online
+        ? ""
+        : games().map(game).join("");
+    document.getElementById("random").innerHTML = !multi
+      ? ""
+      : online
+        ? button("online", "Play online", "vote on each game", thumb("random"))
+        : button("random", "Random", "", thumb("random"));
     // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
     rooms.hidden = !this.selectOnline;
@@ -1190,7 +1224,7 @@ class Game {
     else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "their lobby")}`;
     else rooms.innerHTML = button("private", "Private lobby", "invite friends") + button("code", "Join with code", "a friend's lobby");
     if (this.codeEntry && this.selectOnline) document.getElementById("code").focus();
-    if (multi) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    if (multi && !online) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
     if (this.state === "select") return;
     this.state = "select";
     document.body.classList.remove("titlescreen");
@@ -1226,8 +1260,8 @@ class Game {
     if (this.selectOnline) return this._pickOnline(id, btn);
     this.pick = id;
     store.set(MODE_KEY, id);
-    const game = this.selectOnline ? "royale" : this._chooseGame();
-    if (!this._party3d(game)) return this._play(this.selectOnline, game);
+    const game = this._chooseGame();
+    if (!this._party3d(game)) return this._play(game);
     if (!this.solos[game]) {
       this.soloLoading = true;
       btn.classList.add("busy");
@@ -1244,22 +1278,15 @@ class Game {
     this._enter3d(game);
   }
 
-  // Into the tree with `game` (of games()), online or not: its lobby.
-  _play(online, game) {
+  // Into the tree with `game` (of games()), vs bots: its lobby.
+  _play(game) {
     this.mode = game;
     document.body.classList.remove("selecting");
     this.logoOut = null;
     this.input.sample(); // drop taps made on the title
     document.body.classList.add("royale");
     const fromY = this.camera.position.y;
-    if (online) {
-      this._hideTitle();
-      this.state = "lobby"; // the server's lobby, once one is found (_newMirror)
-      this._buildLobby(); // the ground to land on meanwhile
-      this._updateHUD();
-    } else {
-      this._startLobby();
-    }
+    this._startLobby();
     this._beginDescent(fromY);
   }
 
@@ -1381,6 +1408,7 @@ class Game {
   _updateOrtho() {
     if (!this.camera) return;
     const aspect = this.engine.getAspectRatio(this.camera);
+    if (this.state === "clouds") return this._skyOrtho(aspect);
     // Narrow (portrait) screens zoom out until the whole play width fits, so
     // mobile players see every rival. The bottom edge (kill floor / lobby
     // ground) stays anchored at camera.y - CAMERA_HALF_HEIGHT; the extra
@@ -1484,6 +1512,7 @@ class Game {
   // Tear down the previous round / lobby.
   _clearRound() {
     this._disposeLobby();
+    this._disposeSky();
     for (const v of this.views) v.dispose();
     for (const bv of this.branchViews.values()) bv.dispose();
     this.views = [];
@@ -1626,7 +1655,8 @@ class Game {
     this.camera.position.y -= this.shakeOff.y;
     this.shakeOff.x = this.shakeOff.y = 0;
     if (this.online) {
-      this._updateOnline(dt, fallY);
+      if (this.state === "clouds") this._updateSky(dt);
+      else this._updateOnline(dt, fallY);
       return;
     }
 
@@ -1709,10 +1739,14 @@ class Game {
   }
 
   // Keep one bark mesh per core branch (the lobby ground is drawn as grass).
+  // Online, a match's carry up is drawn as a fall (_fallIn): the start branch
+  // there from the first, nothing carrying anyone.
   _syncBranches(alpha) {
     const live = new Set();
-    for (const b of this.round.branches) {
-      if (b.ground) continue;
+    const r = this.round;
+    const fall = this.online && r.phase === "transition";
+    for (const b of fall ? [...r.branches, FALL_START] : r.branches) {
+      if (b.ground || (fall && r.apples.some((a) => a.carrier === b))) continue;
       live.add(b.id);
       let bv = this.branchViews.get(b.id);
       if (!bv) {
@@ -1747,14 +1781,13 @@ class Game {
   // The server runs the round; we mirror it in a core Round (same branches,
   // same phases), predict our own apple with the core, and draw everyone
   // else INTERP_STEPS behind the newest snapshot, blended between two.
-
-  _startNow() {
-    if (this.online && this.online.phase === "lobby") this.online.net.startNow();
-  }
+  // Between matches we're in our room's clouds (below: the same, with the
+  // clouds' rules).
 
   // A choice on the multiplayer screen, online (`id`, from its button
-  // `btn`, busy till we're in): a game (or random) for a public lobby, a
-  // private lobby of our own, or a friend's by its code.
+  // `btn`, busy till we're in): a public room, a private room of our own
+  // (its game the one last picked, if that's played online), or a friend's
+  // by its code.
   _pickOnline(id, btn) {
     if (this.online) return; // (already on the way)
     if (id === "code") {
@@ -1762,17 +1795,15 @@ class Game {
       return this._openSelect("multi", true);
     }
     let entry;
-    if (id === "private") entry = { t: "mk", g: ONLINE_GAMES.includes(this.pick) ? this.pick : "random" }; // (the game last picked may be one played vs bots only)
+    if (id === "private") entry = { t: "mk", g: ONLINE_GAMES.includes(this.pick) ? this.pick : "royale" };
     else if (id === "join") {
       const code = (this.invite || document.getElementById("code").value).toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!code) return;
       entry = { t: "jn", r: code };
-    } else {
-      this.pick = id;
-      store.set(MODE_KEY, id);
-      entry = { t: "q", g: id };
-    }
+    } else entry = { t: "q" };
     if (btn.tagName === "BUTTON") btn.classList.add("busy");
+    const at = this._pictureAt();
+    if (at) entry.at = at.at;
     this._goOnline(entry, btn);
   }
 
@@ -1780,26 +1811,25 @@ class Game {
   // server says what we're in (_onlineView).
   _goOnline(entry, btn) {
     const name = this.playerName || "Apple";
-    // Each online game's rules fingerprint, in GAME_ORDER, then the protocol's
-    // version: the server's `hi` must say the same.
+    // Each online game's rules fingerprint, in GAME_ORDER, the clouds', then
+    // the protocol's version: the server's `hi` must say the same.
     // (Worked out once: each plays a headless round.)
     const digest = (id) => (RULES_DIGESTS[id] ??= id === "royale" ? APPLE_CORE.rulesDigest() : modeDigest(id, this._party3d(id).Rules));
     const o = (this.online = {
       net: null,
-      view: null, // what's shown: "royale", a 3D game's id, or "wait" (the lobby ground: a round's on without us)
+      view: null, // what's shown: "clouds", "royale", or a 3D game's id
       btn,
       room: null, // the server's `rm`
       phase: null, // the match's, as the newest snapshot has it
       d3: null, // a 3D game's Online3D (online3d.js)
       mirror: null, // the core Round mirroring our match (Royale)
-      rules: [...ONLINE_GAMES.map(digest), NET_PROTOCOL].join("."),
+      rules: [...ONLINE_GAMES.map(digest), (RULES_DIGESTS.clouds ??= modeDigest("clouds", CLOUDS)), NET_PROTOCOL].join("."),
       snaps: [], // recent snapshots, oldest first
       renderK: 0, // the (fractional) server step others are drawn at
       events: [], // not yet shown: [id, step, type, ...]
       lastEvent: 0,
       pending: [], // our inputs the server hasn't applied yet
       seq: 0,
-      humans: 0,
       acc: 0,
     });
     const live = (fn) => (...args) => this.online === o && fn(...args);
@@ -1836,10 +1866,10 @@ class Game {
     this.humanIdx = Math.floor(NUM_APPLES / 2);
   }
 
-  // Our room, as it changes. In it with no round to play yet: the lobby's
-  // ground meanwhile.
+  // Our room, as it changes (who's in it, its vote or game).
   _onRoom(rm) {
     const o = this.online;
+    if (rm.vo && (!o.room || String(o.room.vo) !== String(rm.vo))) o.myVote = -1; // a new vote
     o.room = rm;
     o.reconnecting = false;
     if (rm.r === this.invite) {
@@ -1848,34 +1878,34 @@ class Game {
       url.searchParams.delete("room");
       history.replaceState(null, "", url); // (a reload isn't another join)
     }
-    if (rm.wait && !o.view) this._onlineView("wait");
     this._renderRoom();
   }
 
-  // The server's snapshot of our match: to Royale's mirror, or the 3D
-  // game's Online3D; a new game first shown (_onlineView).
+  // The server's snapshot of our room's clouds or our match: to the
+  // clouds', to Royale's mirror, or to the 3D game's Online3D; a new one
+  // first shown (_onlineView).
   _onSnapshot(s) {
     const o = this.online;
-    if (!o || s.k === undefined) return; // not in a match yet
+    if (!o || s.k === undefined) return; // not in a room yet
     o.latest = s;
     o.phase = s.ph;
-    o.lobbyLeft = s.lt;
+    o.lobbyLeft = s.lt; // (seconds left to vote)
     if (s.n) {
-      // Sent with a match's first snapshot and when they change.
+      // Sent with a match's (or the clouds') first snapshot and when they change.
       o.names = s.n;
-      o.humans = s.n.filter((n) => n).length;
       o.colours = s.c;
     }
     const g = s.g || "royale";
     if (o.view !== g) this._onlineView(g, s);
+    else if (g === "clouds") this._onSkySnapshot(s);
     else if (g === "royale") this._onRoyaleSnapshot(s);
     else o.d3.snapshot(s);
   }
 
-  // Show `g` (a game, or "wait"): from the menu, Royale falls into the
-  // tree as offline and a 3D game fades in; between games, one fades into
-  // the next. A 3D game is built the first time (snapshots meanwhile
-  // dropped: it starts from the newest).
+  // Show `g` (the clouds, or a game): from the menu, the clouds (your
+  // apple dropping into them: _enterSky); then each match fades in over
+  // them as it begins, and they over it as it ends. A 3D game is built the
+  // first time (snapshots meanwhile dropped: it starts from the newest).
   async _onlineView(g, s) {
     const o = this.online;
     if (o.switching) return;
@@ -1889,53 +1919,33 @@ class Game {
     const from = o.view;
     o.view = g;
     if (o.btn && o.btn.classList) o.btn.classList.remove("busy");
-    if (this._party3d(g)) {
-      if (!from) {
-        this.fader.from(this.scene, this.camera, [this.logo.root]);
-        document.body.classList.remove("selecting");
-        this.logo.show(false);
-        this.logoOut = null;
-        this.clouds.show(false);
-      } else if (this.solo) {
-        this.fader.from(this.solo.scene, this.solo.camera);
-        this._endSolo();
-      } else {
-        this.fader.from(this.scene, this.camera);
-        this._endDescent();
-      }
-      return this._enterOnline3d(g, s);
-    }
-    if (!from) this._play(true, "royale");
-    else if (this.solo) {
+    if (g === "clouds") return this._enterSky(from, s);
+    // A match: whatever was shown (the clouds, or the last match) fades away over it.
+    if (this.solo) {
       this.fader.from(this.solo.scene, this.solo.camera);
       this._endSolo();
-      this._endDescent();
-      document.body.classList.add("royale");
-      this.mode = "royale";
-      this.state = "lobby";
-    }
-    o.mirror = null;
-    if (s) this._onRoyaleSnapshot(s);
-  }
-
-  // (Leaving the tree mid-fall from the title, or coming back to it from a
-  // 3D game: done falling, the treetop and its sky gone.)
-  _endDescent() {
-    this.descent = null;
-    document.body.classList.remove("falling");
+    } else this.fader.from(this.scene, this.camera);
+    document.body.classList.remove("selecting");
     this.logo.show(false);
-    this.crown.setEnabled(false);
+    this.logoOut = null;
     this.clouds.show(false);
+    this.crown.setEnabled(false);
+    this._clearRound();
+    this.round = null;
+    if (this._party3d(g)) return this._enterOnline3d(g, s);
+    document.body.classList.add("royale");
+    this.mode = "royale";
+    this.state = "transition";
+    this.column.setEnabled(true);
+    this._updateOrtho();
+    o.mirror = null;
+    this._onRoyaleSnapshot(s);
   }
 
   // Into the 3D game `g` (built), online: its drawing shows the server's
   // round (online3d.js), and play again is the server's next round.
   _enterOnline3d(g, s) {
     const o = this.online;
-    if (this.round) {
-      this._clearRound();
-      this.round = null;
-    }
     o.mirror = null;
     this.setBanner("");
     document.body.classList.remove("royale");
@@ -1956,36 +1966,81 @@ class Game {
     this._renderRoom();
   }
 
-  // A private lobby's panel, top middle (index.html #room), in its lobby
-  // (or waiting for the round on): its code, who's in it, its game (the
-  // host picks), the host's start, and the invite.
+  // In the clouds, a room's panels: a private room's (top middle, index.html
+  // #room): its code, who's in it, its game (the host's to pick, and to
+  // start), and the invite; a public room's vote (#vote, _renderVote).
   _renderRoom() {
     const o = this.online;
     const room = o && o.room;
     let html = "";
-    if (room && !room.pub && (o.phase === "lobby" || room.wait) && !this.descent) {
+    if (room && !room.pub && o.view === "clouds") {
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-      const css = (c) => (APPLE_COLOURS[c] ? `rgb(${APPLE_COLOURS[c].map((v) => Math.round(255 * v ** (1 / 2.2))).join(",")})` : "#d8262b");
-      const picks = [...games().filter((m) => ONLINE_GAMES.includes(m.id)).map((m) => [m.id, m.name]), ["random", "Random"]];
-      const who = room.p.map((x) => `<li${x.a ? ' class="away"' : ""}><i style="background:${css(x.c)}"></i>${esc(x.n)}${x.h ? " ★" : ""}</li>`).join("");
-      const pick = room.host
-        ? `<div class="radio">${picks.map(([id, name]) => `<button data-pick="${id}" role="radio" aria-checked="${id === room.pick}">${name}</button>`).join("")}</div>`
-        : `<p>${esc(picks.find(([id]) => id === room.pick)[1])}</p>`;
+      const picks = games().filter((m) => ONLINE_GAMES.includes(m.id)).map((m) => [m.id, m.name]);
+      const who = room.p.map((x) => `<li${x.a ? ' class="away"' : ""}><i style="background:${cssColour(x.c)}"></i>${esc(x.n)}${x.h ? " ★" : ""}</li>`).join("");
+      const name = (picks.find(([id]) => id === room.pick) || ["", ""])[1];
+      const pick = room.host && !room.on
+        ? `<div class="radio picks">${picks.map(([id, n]) => `<button data-pick="${id}" role="radio" aria-checked="${id === room.pick}">${n}</button>`).join("")}</div>`
+        : `<p class="game">${esc(name)}</p>`;
       const text = `Come play Apple Royale with me: ${this._inviteUrl(room.r)}`;
       const invite = navigator.share
         ? `<button data-room="share">Invite</button>`
         : `<a class="button" href="sms:?&body=${encodeURIComponent(text)}">Text</a>`;
-      const go = room.host && !room.wait ? `<button data-room="go" class="on">Start</button>` : "";
+      const go = room.host && !room.on ? `<button data-room="go" class="on">Start</button>` : "";
+      const now = room.wait ? "a match is on: you're in the next one" : room.on ? "starting…" : room.host ? "" : "waiting for the host to start";
       html =
         `<p>Lobby <b>${esc(room.r)}</b></p><ul>${who}</ul>${pick}` +
         `<div class="acts">${invite}<button data-room="copy">${this.copied === room.r ? "Copied" : "Copy link"}</button>${go}</div>` +
-        (room.wait ? "<p>A round's on: you're in the next one</p>" : "");
+        (now ? `<p>${now}</p>` : "");
     }
-    if (html === this.roomHtml) return;
-    this.roomHtml = html;
-    const el = document.getElementById("room");
+    if (html !== this.roomHtml) {
+      this.roomHtml = html;
+      const el = document.getElementById("room");
+      el.innerHTML = html;
+      el.hidden = !html;
+    }
+    this._renderVote();
+  }
+
+  // A public room's vote, in the clouds (index.html #vote): its three
+  // games as cards, each with its picture and who's voted for it, yours
+  // marked; the seconds left; then the one chosen, the others faded. Or,
+  // a match on without us, that we're in the next.
+  _renderVote() {
+    const o = this.online;
+    const room = o && o.room;
+    let html = "";
+    if (room && room.pub && o.view === "clouds" && !this.sky?.drop) {
+      if (room.wait) html = `<p class="head">a match is on: you're in the next one</p>`;
+      else if (room.vo) {
+        const won = room.won ?? -1;
+        const mine = won < 0 && o.myVote >= 0 ? o.myVote : room.p[room.i]?.v ?? -1;
+        const name = (id) => games().find((m) => m.id === id).name;
+        const cards = room.vo
+          .map((id, i) => {
+            const dots = room.p.filter((x) => x.v === i && !x.a).map((x) => `<i style="background:${cssColour(x.c)}"></i>`).join("");
+            const cls = won < 0 ? (i === mine ? "mine" : "") : i === won ? "won" : "out";
+            return `<button data-vote="${i}" class="${cls}"${won >= 0 ? " disabled" : ""}><img src="assets/thumbs/${id}.webp" alt=""><span>${name(id)}</span><b>${dots}</b></button>`;
+          })
+          .join("");
+        const head = won >= 0 ? `${name(room.vo[won])}!` : `vote for the next game${o.lobbyLeft !== undefined ? ` · ${o.lobbyLeft}` : ""}`;
+        html = `<p class="head">${head}</p><div class="cards">${cards}</div>`;
+      }
+    }
+    if (html === this.voteHtml) return;
+    this.voteHtml = html;
+    const el = document.getElementById("vote");
     el.innerHTML = html;
     el.hidden = !html;
+  }
+
+  // Our vote: the card at i (shown at once; the server's word follows).
+  _vote(i) {
+    const o = this.online;
+    const room = o && o.room;
+    if (!room || !room.pub || !room.vo || room.won !== undefined || room.wait || o.view !== "clouds") return;
+    o.myVote = i;
+    o.net.vote(i);
+    this._renderVote();
   }
 
   // The link to our private lobby (keeping ?server and ?lag, for testing).
@@ -2011,7 +2066,245 @@ class Game {
     else prompt("Copy this link:", url);
   }
 
-  // A fresh match (or our first): a mirror round in its lobby, lobby scenery.
+  // ── The clouds (modes/clouds.js) ──
+  // Our room's clouds, between matches: on the title's sky, the clouds'
+  // rules (the core's, with the clouds for branches) mirrored as a match's
+  // are (_onRoyaleSnapshot, _updateOnline), our apple predicted on them.
+  // Every screen sees CLOUDS.HALF_W either side (a wide one more, to see
+  // MIN_HALF_H up and down), the bottom of the sky at the bottom of the
+  // screen (skyView).
+
+  // Into the clouds: from the multiplayer screen (from null), our apple
+  // dropping from its place there; or from a match, which fades away over
+  // them.
+  _enterSky(from, s) {
+    const o = this.online;
+    if (this.solo) {
+      this.fader.from(this.solo.scene, this.solo.camera);
+      this._endSolo();
+    } else if (from) this.fader.from(this.scene, this.camera);
+    // (From the multiplayer screen: where our apple's picture is on it, and the view then.)
+    const cam = this.camera;
+    const pic = !from && this._pictureAt();
+    const was = { l: cam.orthoLeft, r: cam.orthoRight, t: cam.orthoTop, b: cam.orthoBottom, x: cam.position.x, y: cam.position.y };
+    document.body.classList.remove("selecting", "titlescreen");
+    document.body.classList.add("royale");
+    this.logo.show(false);
+    this.logoOut = null;
+    this.descent = null;
+    this.input.sample(); // drop taps made on the menu
+    this._clearRound();
+    this.mode = "royale";
+    this.state = "clouds";
+    this.setBanner("");
+    // The title's sky, and its clouds (from the menu, as they are on the
+    // screen: _dropFrom).
+    this._updateOrtho();
+    this.column.setEnabled(false);
+    this.crown.setEnabled(true);
+    this.crown.position.y = cam.position.y + cam.orthoBottom - 1; // (the sky's clouds keep above it)
+    if (from) this.clouds.scatter();
+    this.clouds.show(true);
+    // Our room's clouds, and every apple on them.
+    const lobby = new CLOUDS.Lobby(s.seed);
+    o.mirror = this.round = lobby.round;
+    this.sky = { lobby, seed: s.seed, row: new CLOUDS.Row(this.scene, lobby), t: 0, drop: null };
+    o.snaps = [];
+    o.events = [];
+    o.lastEvent = 0;
+    o.pending = [];
+    o.renderK = s.k - INTERP_STEPS;
+    this.humanIdx = s.you;
+    for (let i = 0; i < CLOUDS.N; i++) {
+      const v = new AppleView(this, i, i === s.you);
+      v.attachModel(this.appleContainer);
+      v.mesh.setEnabled(false);
+      this.views.push(v);
+    }
+    this._onSkySnapshot(s);
+    const me = lobby.apples[s.you];
+    if (pic && me.alive) this.sky.drop = this._dropFrom(pic, was, me);
+    this._updateOrtho();
+    this._updateBar();
+  }
+
+  // Our apple's picture on the multiplayer screen (between the arrows):
+  // where on the screen its feet are (fx, fy: shares of the way across and
+  // down), and how tall it is (h, a share of the screen's height); and
+  // `at`, where that is in the clouds (where the server's to drop our apple
+  // in from: _goOnline).
+  _pictureAt() {
+    const img = document.getElementById("meApple");
+    const box = img && img.getBoundingClientRect();
+    const canvas = this.engine.getRenderingCanvas().getBoundingClientRect();
+    if (!box || !box.width || !canvas.width) return null;
+    const fx = (box.left + box.width / 2 - canvas.left) / canvas.width;
+    const fy = (box.top + 0.86 * box.height - canvas.top) / canvas.height; // (its apple stands low in it)
+    const { halfW, halfH } = skyView(canvas.width / canvas.height);
+    const round2 = (v) => Math.round(v * 100) / 100;
+    return { fx, fy, h: (0.7 * box.height) / canvas.height, at: [round2(halfW * (2 * fx - 1)), round2(2 * halfH * (1 - fy) + APPLE_FOOT)] };
+  }
+
+  // The drop from the multiplayer screen (as the clouds' view comes in):
+  // the view as it was there, moved to have our apple (me, just in) where
+  // its picture was, and how big it's to be drawn at first to be the
+  // picture's size; easing from there into the clouds' own (_skyOrtho).
+  // The sky's clouds are moved with it, so the screen doesn't change.
+  _dropFrom(pic, was, me) {
+    const cam = this.camera;
+    const [w, h] = [was.r - was.l, was.t - was.b];
+    const l = me.x - pic.fx * w;
+    const t = me.y - APPLE_FOOT - cam.position.y + pic.fy * h;
+    const dx = l - was.l - was.x;
+    const dy = cam.position.y + t - was.t - was.y;
+    for (const c of this.clouds.clouds) c.mesh.position.x += dx, c.mesh.position.y += dy;
+    return { ortho: { l, r: l + w, t, b: t - h }, k: (pic.h * h) / APPLE_BODY };
+  }
+
+  // The clouds' view (_updateOrtho): HALF_W either side, the bottom of the
+  // sky at the bottom of the screen. Coming from the multiplayer screen,
+  // its own view (moved: _dropFrom) eases into this.
+  _skyOrtho(aspect) {
+    const cam = this.camera;
+    const { halfW, halfH } = skyView(aspect);
+    let [l, r, t, b] = [-halfW, halfW, halfH, -halfH];
+    const d = this.sky && this.sky.drop;
+    if (d) {
+      const e = fallEase(Math.min(1, this.sky.t / SKY_DROP_TIME));
+      [l, r, t, b] = [d.ortho.l + (l - d.ortho.l) * e, d.ortho.r + (r - d.ortho.r) * e, d.ortho.t + (t - d.ortho.t) * e, d.ortho.b + (b - d.ortho.b) * e];
+    }
+    Object.assign(cam, { orthoLeft: l, orthoRight: r, orthoTop: t, orthoBottom: b });
+    cam.position.set(0, halfH, -18);
+  }
+
+  _disposeSky() {
+    if (!this.sky) return;
+    this.sky.row.dispose();
+    this.sky = null;
+  }
+
+  // A snapshot of the clouds: as a match's (_onRoyaleSnapshot), ours
+  // played on from the server's word of it with the clouds where they'll
+  // be at each step (the inputs not yet taken: the steps after this one).
+  _onSkySnapshot(s) {
+    const o = this.online;
+    const sky = this.sky;
+    if (!sky) return;
+    const lobby = sky.lobby;
+    o.snaps.push(s);
+    if (o.snaps.length > 40) o.snaps.shift();
+    if (s.n) for (const v of this.views) v.paint();
+    for (const e of s.ev || []) {
+      if (e[0] > o.lastEvent) o.events.push(e);
+      o.lastEvent = Math.max(o.lastEvent, e[0]);
+    }
+    o.pending = o.pending.filter((p) => p.s > s.ack);
+    const me = lobby.apples[s.you];
+    if (!s.me) return;
+    const [bx, by] = [me.x, me.y];
+    applyFullState(me, s.me, lobby.round);
+    o.pending.forEach((p, j) => this._skyStep(me, p.input, s.k + 1 + j));
+    const v = this.views[s.you];
+    // (In again from above, or new: there at once, nothing to ease from.)
+    if (Math.abs(bx - me.x) < 3 && Math.abs(by - me.y) < 3) {
+      v.errX += bx - me.x;
+      v.errY += by - me.y;
+    } else v.savePrev();
+  }
+
+  // Our apple, one step on (step k's) by the clouds' rules.
+  _skyStep(me, input, k) {
+    const lobby = this.sky.lobby;
+    lobby.carry(me, k);
+    lobby.place(k);
+    me.step(DT, input, lobby.round);
+    lobby.fall(me);
+  }
+
+  // A frame in the clouds.
+  _updateSky(dt) {
+    const o = this.online;
+    const sky = this.sky;
+    if (!sky || !o.snaps.length) return;
+    const lobby = sky.lobby;
+    sky.t += dt;
+    this.clouds.update(dt);
+    if (sky.drop && sky.t >= SKY_DROP_TIME) {
+      sky.drop = null;
+      this._renderVote();
+    }
+    if (sky.drop || sky.t < SKY_DROP_TIME + 0.1) this._updateOrtho();
+    const newest = o.snaps[o.snaps.length - 1];
+    const me = lobby.apples[this.humanIdx];
+    const mine = this.views[this.humanIdx];
+
+    // Our inputs: one per step, sent and predicted.
+    o.acc = Math.min(o.acc + dt, 0.25);
+    while (o.acc >= DT) {
+      o.acc -= DT;
+      const input = this.input.sample();
+      o.seq++;
+      o.net.input(o.seq, input);
+      if (!me.alive) continue;
+      o.pending.push({ s: o.seq, input });
+      if (o.pending.length > 120) o.pending.shift();
+      mine.savePrev();
+      const y = me.y;
+      this._skyStep(me, input, newest.k + o.pending.length);
+      if (me.y > y + 10) mine.savePrev(); // (in again from above: no streak down the sky)
+    }
+
+    // Everyone else, blended between the two snapshots round renderK.
+    const target = newest.k - INTERP_STEPS;
+    o.renderK += dt / DT;
+    if (Math.abs(target - o.renderK) > 30) o.renderK = target;
+    else o.renderK += (target - o.renderK) * 0.05;
+    let s0 = o.snaps[0];
+    let s1 = newest;
+    for (let i = o.snaps.length - 1; i > 0; i--) {
+      if (o.snaps[i - 1].k <= o.renderK) {
+        s0 = o.snaps[i - 1];
+        s1 = o.snaps[i];
+        break;
+      }
+    }
+    const f = s1.k > s0.k ? Math.max(0, Math.min(1, (o.renderK - s0.k) / (s1.k - s0.k))) : 1;
+    for (const a of lobby.apples) {
+      if (a.index === this.humanIdx) continue;
+      const q = s1.a[a.index];
+      const p = s0.a[a.index] || q;
+      a.alive = !!q;
+      if (!q) continue;
+      this.views[a.index].savePrev();
+      setFromSnapshot(a, q, p, Math.abs(q[1] - p[1]) > 10 ? 1 : f); // (in again from above: no streak)
+    }
+    while (o.events.length && o.events[0][1] <= o.renderK) this._onlineEvent(o.events.shift());
+    lobby.place(o.renderK); // (the clouds as the others are drawn)
+
+    // The clouds rise into the view as it comes in; our apple comes from
+    // the multiplayer screen to where it's falling, shrinking to its size.
+    const rise = Math.min(1, sky.t / SKY_RISE_TIME);
+    const low = sky.t < SKY_RISE_TIME + 0.1 ? -SKY_RISE * (1 - rise) ** 2 : 0;
+    sky.row.update(low);
+    const alpha = o.acc / DT;
+    for (const v of this.views) {
+      v.mesh.setEnabled(v.core.alive);
+      v.render(dt, v.index === this.humanIdx ? alpha : 1);
+      if (v.index !== this.humanIdx) v.mesh.position.y += low;
+    }
+    // Ours, the size of its picture at first, shrinking to its own (on its feet).
+    const d = sky.drop;
+    const k = d ? d.k + (1 - d.k) * fallEase(Math.min(1, sky.t / SKY_DROP_TIME)) : 1;
+    mine.mesh.scaling.setAll(k);
+    mine.mesh.position.y += APPLE_FOOT * (k - 1);
+
+    this._updateShake(dt);
+    this._updateLabels();
+    this._updateHUD();
+  }
+
+  // A fresh match: a mirror round (built as the server's began, from its
+  // core lobby, unseen), the view up in the tree where it's played.
   _newMirror(s) {
     const o = this.online;
     this._clearRound();
@@ -2022,12 +2315,11 @@ class Game {
     o.lastEvent = 0; // event ids start again with each match
     o.pending = [];
     o.renderK = s.k - INTERP_STEPS;
+    o.fallT = 0;
     this.round = o.mirror;
     this.humanIdx = s.you;
-    this.state = "lobby";
-    this._buildLobby();
-    this.camera.position.set(0, C.LOBBY_CAM_Y, -18);
-    this.prevCamY = C.LOBBY_CAM_Y;
+    this.camera.position.set(0, C.GAME_CAM_Y, -18);
+    this.prevCamY = C.GAME_CAM_Y;
     this.setBanner("");
   }
 
@@ -2075,17 +2367,16 @@ class Game {
     }
   }
 
-  // Our apple is predicted while we can move it: in the lobby and in play.
+  // Our apple is predicted while we can move it: in play.
   _predicting() {
     const o = this.online;
     const me = o.mirror && o.mirror.apples[this.humanIdx];
-    return !!me && me.alive && (o.mirror.phase === "lobby" || o.mirror.phase === "playing");
+    return !!me && me.alive && o.mirror.phase === "playing";
   }
 
   _onOnlinePhase(phase) {
     this.state = phase;
-    if (phase === "countdown") this._disposeLobby();
-    else if (phase === "playing") this.goTimer = GO_BANNER_TIME;
+    if (phase === "playing") this.goTimer = GO_BANNER_TIME;
     else if (phase === "over") {
       const w = this.online.mirror.winner;
       this.youWon = w === this.humanIdx;
@@ -2096,12 +2387,7 @@ class Game {
 
   _updateOnline(dt, fallY) {
     const o = this.online;
-    if (!o.mirror) {
-      if (fallY !== null) this.camera.position.y = fallY;
-      this._updateBgScroll();
-      this._updateHUD();
-      return;
-    }
+    if (!o.mirror) return;
     const m = o.mirror;
     const me = m.apples[this.humanIdx];
     const myView = this.views[this.humanIdx];
@@ -2148,26 +2434,14 @@ class Game {
       this.views[a.index].savePrev();
       setFromSnapshot(a, q, p, f);
     }
-    for (const a of m.apples) {
-      if (a.carrier) {
-        a.carrier.x = a.x;
-        a.carrier.y = a.y - C.SPAWN_REST_Y;
-      }
-    }
+    if (s1.ph === "transition") this._fallIn(dt);
 
     // Stomps and knockouts, as the apples drawn reach them.
     while (o.events.length && o.events[0][1] <= o.renderK) this._onlineEvent(o.events.shift());
 
-    // Camera: from the blended snapshots too.
+    // Camera: from the blended snapshots too (where play starts, as they fall in).
     const lerp = (x, y) => x + (y - x) * f;
-    const phase = s1.ph;
-    let camY = lerp(s0.sy, s1.sy) + CAMERA_HALF_HEIGHT;
-    const t = lerp(s0.tt, s1.tt);
-    if (phase === "lobby") camY = C.LOBBY_CAM_Y;
-    else if (phase === "transition") {
-      camY = C.LOBBY_CAM_Y + (C.GAME_CAM_Y - C.LOBBY_CAM_Y) * t * t * (3 - 2 * t);
-    }
-    this.camera.position.y = fallY ?? camY;
+    this.camera.position.y = s1.ph === "transition" ? C.GAME_CAM_Y : lerp(s0.sy, s1.sy) + CAMERA_HALF_HEIGHT;
     this.ceilingY = m.scrollY + VIEW_HEIGHT;
 
     const alpha = o.acc / DT;
@@ -2175,7 +2449,10 @@ class Game {
     this._syncBranches(1);
     this._updateCameraX(dt);
 
-    if (m.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(m.countdown))));
+    if (m.phase === "transition") {
+      const how = `${MODES[0].name}\n${HOW_TO()}`;
+      if (how !== this.howShown) this.setBanner(how, true);
+    } else if (m.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(m.countdown))));
     else if (this.goTimer > 0) {
       this.goTimer -= dt;
       this.setBanner(this.goTimer > 0 ? "GO!" : "");
@@ -2185,6 +2462,36 @@ class Game {
     this._updateBgScroll();
     this._updateLabels();
     this._updateHUD();
+  }
+
+  // A Branch Climber match beginning (the core's carry up, the server's
+  // transition): drawn as everyone falling from the sky to their places
+  // on the start branch, one after another left to right, landing with a
+  // squash. (Each apple's x is its place already: sims/royale.ts.)
+  _fallIn(dt) {
+    const o = this.online;
+    const m = o.mirror;
+    o.fallT += dt;
+    const top = C.GAME_CAM_Y + this.camera.orthoTop + 2;
+    const order = m.apples.filter((a) => a.alive).sort((a, b) => a.x - b.x);
+    order.forEach((a, k) => {
+      const t = Math.max(0, o.fallT - FALL_GAP * k);
+      const h = top - C.SPAWN_REST_Y;
+      const down = Math.sqrt((2 * h) / FALL_G); // seconds to fall
+      const v = this.views[a.index];
+      v.savePrev();
+      if (t < down) {
+        a.y = C.SPAWN_REST_Y + h - 0.5 * FALL_G * t * t;
+        a.vy = -FALL_G * t;
+        a.squish = -Math.min(0.3, 0.01 * FALL_G * t); // stretched as it falls
+        a.grounded = false;
+      } else {
+        a.y = C.SPAWN_REST_Y;
+        a.vy = 0;
+        a.squish = 0.4 * Math.exp(-(t - down) * 9); // the landing
+        a.grounded = true;
+      }
+    });
   }
 
   _onlineEvent(e) {
@@ -2203,11 +2510,10 @@ class Game {
     const o = this.online;
     const room = o.room;
     if (o.reconnecting) return "Online · reconnecting…";
-    if (!o.phase || (room && room.wait)) return room && room.wait ? "Online · waiting for the next round" : "Online · finding a lobby…";
-    if (o.phase === "lobby") {
-      const players = `${o.humans} player${o.humans > 1 ? "s" : ""}`;
-      if (!room || room.pub) return `Online · ${players} · starts in ${o.lobbyLeft}`;
-      return `Online · ${players} · ${room.host ? "start when you're ready" : "waiting for the host"}`;
+    if (!o.view) return "Online · finding a room…";
+    if (o.view === "clouds") {
+      const n = room ? room.p.filter((x) => !x.a).length : 1;
+      return `Online · ${n} player${n > 1 ? "s" : ""}`;
     }
     if (o.phase !== "playing") return "Online";
     return alive ? `Online · ${alive}` : "Online";
@@ -2376,20 +2682,11 @@ class Game {
     return you && !you.alive ? `You're out · ${left} left` : `${left} apples left`;
   }
 
-  // The lobby's buttons (top right): "Menu" (back to the title) and,
-  // online and alone in a public lobby, "Start now" (a private one's host
-  // starts it from its panel: _renderRoom).
+  // "Menu" (back to the title), top left: in a lobby, the clouds, a round
+  // over, a solo game.
   _updateBar() {
-    let html = "";
-    const o = this.online;
-    const menu = !!this.solo || (o ? this.state === "lobby" || !o.mirror : this.state === "lobby" || this.state === "over");
+    const menu = !!this.solo || this.state === "lobby" || this.state === "clouds" || (!this.online && this.state === "over");
     if (this.menuBtn.hidden === menu) this.menuBtn.hidden = !menu;
-    if (o && o.phase === "lobby" && o.room && o.room.pub && o.humans === 1) html += `<span data-act="go" class="on">Start now</span>`;
-    if (html !== this.barHtml) {
-      this.barHtml = html;
-      this.barEl.innerHTML = html;
-      this.barEl.style.display = html ? "block" : "none";
-    }
   }
 
   // Big words mid-screen (arena3d.js showBanner, as the 3D games'); `how`

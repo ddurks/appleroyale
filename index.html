@@ -73,17 +73,6 @@
         color: #d0d0d0;
         opacity: 0.55;
       }
-      /* Top right: your name (editable any time), then the lobby buttons. */
-      #topright {
-        position: absolute;
-        transition: top 0.3s;
-        top: 12px;
-        right: 12px;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 8px;
-      }
       /* Your name, on the multiplayer screen (shown under your apple to the
          others; hidden for single player: royale.js _openSelect). */
       #name {
@@ -108,34 +97,8 @@
       #name::placeholder {
         color: rgba(255, 255, 255, 0.6);
       }
-      /* The lobby's buttons ("Menu", "Start now"). Not part of #hud, which
-         ignores pointers so touches reach the game (the pad). */
-      #bar {
-        display: none;
-        max-width: calc(100vw - 24px);
-        text-align: right;
-        font-size: clamp(13px, 3.6vw, 18px);
-        line-height: 1.2;
-        pointer-events: auto;
-        user-select: none;
-        -webkit-user-select: none;
-      }
-      #bar span {
-        display: inline-block;
-        margin-left: 4px;
-        padding: 6px 8px;
-        border-radius: 4px;
-        color: rgba(255, 255, 255, 0.7);
-        background: rgba(0, 0, 0, 0.35);
-        cursor: pointer;
-      }
-      #bar span.on {
-        color: #fff;
-        background: rgba(0, 0, 0, 0.65);
-        font-weight: 700;
-      }
       /* A private lobby's panel (royale.js _renderRoom), top middle in its
-         lobby: its code, who's in it, its game (radio, for the host), Invite
+         clouds: its code, who's in it, its game (radio, for the host), Invite
          or Text, Copy link and the host's Start. */
       #room {
         position: absolute;
@@ -188,6 +151,111 @@
       }
       #room .radio button {
         font-size: clamp(13px, 3.6vw, 16px);
+      }
+      /* The host's choice of the seven games: two rows. */
+      #room .picks {
+        flex-wrap: wrap;
+      }
+      #room .picks button {
+        flex: 1 0 28%;
+        padding: 5px 2px 3px;
+      }
+      #room .game {
+        font-size: 1.2em;
+      }
+      /* A public room's vote, in its clouds (royale.js _renderVote), at the
+         top, clear of the apples on the clouds below: the seconds left over
+         three cards, each a game's picture and name, and a dot in each
+         voter's colour; yours outlined. Each card is its own element: a tap
+         on it never reaches the canvas (the pad), so it's never a jump.
+         Then the game chosen, the others faded. */
+      #vote {
+        position: absolute;
+        top: 64px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(540px, calc(100vw - 24px));
+        text-align: center;
+        color: #fff;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-select: none;
+        z-index: 5;
+        animation: gamesIn 0.4s ease-out both;
+      }
+      #vote[hidden] {
+        display: none;
+      }
+      #vote .head {
+        margin: 0 0 8px;
+        font-size: clamp(18px, 5vw, 26px);
+        text-shadow: 0 2px 0 #000, 0 0 6px rgba(0, 0, 0, 0.8);
+      }
+      #vote .cards {
+        display: flex;
+        gap: 8px;
+      }
+      #vote button {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        padding: 5px 5px 6px;
+        font: inherit;
+        font-size: clamp(14px, 3.9vw, 19px);
+        line-height: 1.1;
+        color: #fff;
+        background: #4e8a37;
+        border: 3px solid #16300f;
+        border-radius: 12px;
+        box-shadow: 0 4px 0 #16300f;
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+        pointer-events: auto;
+        transition: transform 0.25s, opacity 0.25s;
+      }
+      #vote button:active {
+        transform: translateY(3px);
+        box-shadow: 0 1px 0 #16300f;
+      }
+      #vote button img {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        border-radius: 7px;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
+      }
+      #vote button b {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 3px;
+        min-height: 12px;
+      }
+      #vote button b i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.8);
+      }
+      #vote button.mine {
+        outline: 3px solid #ffd23f;
+        outline-offset: 1px;
+      }
+      #vote button.won {
+        background: #d8262b;
+        border-color: #2a1208;
+        box-shadow: 0 4px 0 #2a1208, 0 0 18px #ffd23f;
+        transform: scale(1.08);
+        opacity: 1;
+      }
+      #vote button.out {
+        opacity: 0.35;
+        transform: scale(0.92);
+      }
+      #vote button:disabled {
+        cursor: default;
       }
       #room .acts {
         display: flex;
@@ -572,7 +640,6 @@
       }
       /* The 3D party games keep Royale's status line, names and banner. */
       body.solo:not(.solo-3d) #hud,
-      body.solo #topright,
       body.solo:not(.solo-3d) #names,
       body.solo:not(.solo-3d) #banner {
         display: none;
@@ -758,11 +825,13 @@
           display: flex;
         }
         body.royale #topleft,
-        body.royale #topright,
         body.solo-3d #topleft,
         body.solo-flight #topleft,
         body.solo-flight #soloHud {
           top: 68px;
+        }
+        body.royale #vote {
+          top: calc(68px + var(--menu-h) + 34px);
         }
       }
     </style>
@@ -773,9 +842,6 @@
     <div id="topleft">
       <button id="menuBtn" class="menu-button" data-act="menu" hidden>Menu</button>
       <div id="hud"></div>
-    </div>
-    <div id="topright">
-      <div id="bar"></div>
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
     <div id="games">
@@ -801,6 +867,7 @@
     </div>
     <div id="banner"></div>
     <div id="room" hidden></div>
+    <div id="vote" hidden></div>
     <div id="title">
       <p id="titlemsg"></p>
       <!-- Each with its apples (tools/thumbs.js); gone if the picture is. -->
@@ -905,6 +972,7 @@
     <script src="modes/sumo.js"></script>
     <script src="modes/timber.js"></script>
     <script src="modes/digest.js"></script>
+    <script src="modes/clouds.js"></script>
     <script src="online3d.js"></script>
     <script src="modes/snatch.js"></script>
     <script src="modes/vine.js"></script>

@@ -22,18 +22,22 @@
   // ─── The rules ───────────────────────────────────────────────────────
   // Core units, the bottom of the sky seen at y = 0. Every screen sees
   // HALF_W either side of the middle (as wide as an apple can go, and as a
-  // portrait phone sees Branch Climber), however much sky that is upwards.
+  // portrait phone sees Branch Climber), however much sky that is upwards;
+  // but at least MIN_HALF_H up and down from the middle of it, a wide screen
+  // seeing more either side (the clouds go on past where an apple can).
 
   const DT = C.DT;
   const N = C.NUM_APPLES;
   const HALF_W = 12;
-  const COUNT = 6; // clouds in the row
-  const SPAN = 32; // they go round in this, a cloud gone off one side coming back on the other
+  const MIN_HALF_H = 9;
+  const COUNT = 9; // clouds in the row
+  const SPAN = 44; // they go round in this, a cloud gone off one side (off any screen but the widest) coming back on the other
   const WIDE = [3.8, 5.4]; // a cloud's width (where it can be stood on)
   const HIGH = [1.6, 2.6]; // its top, over the bottom of the sky
   const SPEED = 0.45; // units a second, to the right, as the title's clouds go
   const DROP_Y = 56; // an apple comes in from up here: over the top of a phone's sky
   const FLOOR = -6; // and once it's this far under the bottom, it comes in again
+  const JOIN_LOW = 5; // an apple coming in at a height of its own comes in no lower than this
 
   // A cloud's middle at step k (any k, a fraction too: the drawing's).
   const wrap = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
@@ -62,9 +66,11 @@
       return this.round.apples;
     }
 
-    // Apple i in, dropping from the sky at x; or (leave) gone.
-    join(i, x) {
-      Object.assign(this.apples[i], new CORE.Apple(i, Math.max(-C.APPLE_X_LIMIT, Math.min(C.APPLE_X_LIMIT, x)), DROP_Y));
+    // Apple i in, dropping from the sky at x (from y, kept to the sky:
+    // the top of it, if not given); or (leave) gone.
+    join(i, x, y = DROP_Y) {
+      const keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      Object.assign(this.apples[i], new CORE.Apple(i, keep(x, -C.APPLE_X_LIMIT, C.APPLE_X_LIMIT), keep(y, JOIN_LOW, DROP_Y)));
     }
 
     leave(i) {
@@ -122,8 +128,70 @@
     }
   }
 
-  const Rules = { Lobby, DT, N, HALF_W, SPAN, SPEED, DROP_Y, FLOOR, cloudX, mulberry32: CORE.mulberry32, fingerprint };
+  const Rules = { Lobby, DT, N, HALF_W, MIN_HALF_H, SPAN, SPEED, DROP_Y, FLOOR, cloudX, mulberry32: CORE.mulberry32, fingerprint };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   if (typeof BABYLON === "undefined") return;
-  window.CLOUDS = Rules;
+
+  // ─── The drawing ─────────────────────────────────────────────────────
+  // The clouds the apples stand on (royale.js draws the rest, on the
+  // title's sky): each is two of the title's cloud pictures (common.js
+  // Clouds), one behind the apples and one in front, lower, so an apple
+  // standing on it sinks into it. new Row(scene, lobby); update(dy) each
+  // frame, the clouds where the lobby has them placed (dy lower); dispose().
+  // Needs common.js.
+
+  // Each layer's top this far over where the cloud's stood on, it this
+  // much wider than that, this far back (the apples are at 0), in this
+  // rendering group (the apples' is 2), tinted.
+  const LAYERS = [
+    { over: 0.8, wide: 1.3, z: 1.5, group: 1, tint: [0.84, 0.89, 0.98] },
+    { over: 0.3, wide: 1.08, z: -1.5, group: 3, tint: [1, 1, 1] },
+  ];
+
+  class Row {
+    constructor(scene, lobby) {
+      this.lobby = lobby;
+      this.tex = new BABYLON.Texture("./assets/clouds.png", scene);
+      this.tex.getAlphaFromRGB = true;
+      this.tex.wrapU = this.tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+      this.mats = LAYERS.map((layer, j) => {
+        const mat = new BABYLON.StandardMaterial(`skyCloud${j}`, scene);
+        mat.emissiveColor = new BABYLON.Color3(...layer.tint);
+        mat.disableLighting = true;
+        mat.opacityTexture = this.tex;
+        mat.backFaceCulling = false; // (a mirrored cloud is a flipped plane)
+        return mat;
+      });
+      // Each cloud's pictures by its `look`, the same for everyone.
+      this.pieces = lobby.clouds.map((c) =>
+        LAYERS.map((layer, j) => {
+          const [rx, ry, rw, rh] = CLOUD_RECTS[Math.floor(((c.look * 7.3 + j * 0.41) % 1) * CLOUD_RECTS.length)];
+          const mesh = BABYLON.MeshBuilder.CreatePlane(`skyCloud`, { size: 1, updatable: true }, scene);
+          const [u0, u1, v0, v1] = [rx / 1024, (rx + rw) / 1024, 1 - (ry + rh) / 240, 1 - ry / 240];
+          mesh.updateVerticesData(BABYLON.VertexBuffer.UVKind, [u0, v0, u1, v0, u1, v1, u0, v1]);
+          const w = c.w * layer.wide;
+          const h = (w * rh) / rw;
+          mesh.scaling.set((c.look * 10) % 2 < 1 === !j ? w : -w, h, 1);
+          mesh.material = this.mats[j];
+          mesh.renderingGroupId = layer.group;
+          mesh.isPickable = false;
+          return { mesh, h, layer };
+        }),
+      );
+    }
+
+    update(dy = 0) {
+      this.lobby.clouds.forEach((c, i) => {
+        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.over - h / 2 + dy, layer.z);
+      });
+    }
+
+    dispose() {
+      for (const row of this.pieces) for (const { mesh } of row) mesh.dispose();
+      for (const mat of this.mats) mat.dispose();
+      this.tex.dispose();
+    }
+  }
+
+  window.CLOUDS = { ...Rules, Row };
 })();

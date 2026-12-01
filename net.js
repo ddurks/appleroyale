@@ -1,11 +1,13 @@
 // Online play: a WebSocket to the Apple Royale world (drawvidverse
 // worldserver, games/appleroyale). Speaks its protocol:
-//   → auth, join, c (your apple's colour), then one of q (a public lobby of
-//     a game), mk (make a private room), jn (join one by its code, or rejoin
-//     yours with your token); pk (the host picks the room's game), go (start
-//     now), i (one step's input), n (rename)
+//   → auth, join, c (your apple's colour), then one of q (a public room),
+//     mk (make a private room, playing a game), jn (join one by its code, or
+//     rejoin yours with your token); v (your vote: one of the games a public
+//     room offers), pk (a private room's host picks its game), go (and
+//     starts it), i (one step's input), n (rename)
 //   ← welcome, hi (the server's rules fingerprints), rm (your room: its code,
-//     who's in it, its game), no (a room you can't join), s (snapshot, 30/s)
+//     who's in it, its vote or game), no (a room you can't join), s
+//     (snapshot, 30/s: of its clouds, or of the match you're in)
 // Snapshots come and inputs go as binary, in drawvidverse's shared format
 // (wire.js, copied from there by its tools/scripts/copy-wire.sh); the
 // welcome brings their schema. See the server's games/appleroyale/protocol.ts.
@@ -41,7 +43,7 @@
   class Net {
     // handlers: onHello(rules), onRoom(rm), onNoRoom(why), onSnapshot(s),
     // onReconnecting(), onClose(reason). entry: the first message after the
-    // colour: { t: "q", g } | { t: "mk", g } | { t: "jn", r }.
+    // colour: { t: "q" } | { t: "mk", g } | { t: "jn", r }.
     constructor(name, colour, handlers, entry) {
       this.h = handlers;
       this.name = name;
@@ -115,6 +117,10 @@
 
     startNow() {
       this._send({ t: "go" });
+    }
+
+    vote(option) {
+      this._send({ t: "v", o: option });
     }
 
     pick(game) {

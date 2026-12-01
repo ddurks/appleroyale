@@ -1664,7 +1664,7 @@
     begin(d) {
       d.own = {};
       d.flight = null; // yours in the air ahead of the server's: { vx, vy, t: seconds of it shown, rate, land, age, ready, ph }
-      d.end = null; // the round shown (-1: the lobby)
+      d.end = null; // the round shown
       d.open = false; // "your throw" is said
       d.hopFrom = 0;
       for (const a of d.mode.round.apples) a.alive = true; // (nobody goes out: Online3D asks it of yours)
@@ -1678,15 +1678,15 @@
       d.own.state = STATES[st[0]];
     },
 
-    // A step of yours on the sapling, as the rules' step and lobby take
-    // it: the pull, the clock, and off when it's let go or out of time.
+    // A step of yours on the sapling, as the rules' step takes it: the
+    // pull, the clock, and off when it's let go or out of time.
     predict(d, input) {
       const o = yours(d);
       if (!o || o.state === "fly") return;
       const s = d.snaps[d.snaps.length - 1];
       d.mode.round._seat(o, { x: input.x, y: input.z, button: input.button });
       if (o.state !== "seat" || !o.open) return;
-      if (s.ph !== "lobby") o.clock += DT;
+      o.clock += DT;
       if (!o.let && o.clock < TURN_T) return;
       o.state = "fly";
       if (d.flight) return; // (shown already)
@@ -1708,7 +1708,6 @@
     mirror(d, s0, s1, f) {
       const m = d.mode;
       const r = m.round;
-      const lobby = s1.ph === "lobby";
       const o = yours(d);
       r.t = lerp(s0.rc, s1.rc, f);
       r.over = s1.ph === "over";
@@ -1729,7 +1728,7 @@
         a.score = p[1];
         a.won = p[2];
         v.spot = r.order.indexOf(L);
-        v.named = lobby && L > 0 && !!d.names[d.seat(L)];
+        v.named = false;
         // Where the server has it, once thrown.
         const x = at ? lerp(at[0], to[0], f) : SEAT_X;
         const y = at ? lerp(at[1], to[1], f) : SEAT_Y;
@@ -1761,25 +1760,22 @@
           const by = (at[4] >> 1) - 1;
           Object.assign(a, { x, y, vx: lerp(at[2], to[2], f), vy: lerp(at[3], to[3], f), touched: !!(at[4] & 1), by: by < 0 ? -1 : d.local(by) });
           if (state === "fly" && was !== "fly") {
-            // Thrown: off the sapling (the game's own "launch"); in the
-            // lobby, another player's from where it sat on the fence.
+            // Thrown: off the sapling (the game's own "launch"), or from
+            // wherever it was drawn.
             if (was === "hop" || was === "seat") r.events.push({ type: "launch", i: L, pull: a.pulled ? Math.min(1, Math.hypot(a.ax, a.ay)) : MIN_PULL });
             else if (was === "wait") (v.lagX = v.node.position.x - x), (v.lagY = v.node.position.y - y);
           }
         } else if (L === up) Object.assign(a, { ht: lerp(ht, on[7], f), pulled: !!pulled, ax: pulled && on[4] ? lerp(ax, on[5], f) : ax, ay: pulled && on[4] ? lerp(ay, on[6], f) : ay });
-        // In the lobby every player's on the sapling at once: only yours
-        // is drawn there, the others on the fence till they're thrown.
-        else if (lobby && L > 0) state = "wait";
         a.state = state;
       });
       // A new round's words; "your throw".
-      const now = lobby ? -1 : end;
-      if (now !== d.end && now >= 0) r.events.push({ type: "end", n: now });
-      d.end = now;
-      const open = !lobby && !!o && o.open && o.state === "seat";
+      if (end !== d.end) r.events.push({ type: "end", n: end });
+      d.end = end;
+      const open = !!o && o.open && o.state === "seat";
       if (open && !d.open) r.events.push({ type: "open", i: 0 });
       d.open = open;
-      // The game's state: lobby → play → over. Its own clocks run on (the
+      // The game's state: lobby (online, the round held a moment, everyone
+      // dropping onto the fence) → play → over. Its own clocks run on (the
       // lobby's only times the drop-in).
       m.roundT -= d.dt;
       m.yourT += d.dt;

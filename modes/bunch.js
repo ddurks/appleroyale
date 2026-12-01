@@ -1567,12 +1567,11 @@
   // This game's part of online3d.js (its header says what each is for). The
   // server (drawvidverse's games/appleroyale/sims/bunch.ts) sends what's
   // seen of the pen and no more: each slot's apple (`ba`: where it is, the
-  // way it faces, what it's doing; whose, only in the lobby and while
-  // it's shown), the pen and how many players are left (`bp`), and to
-  // you alone which slot is yours and what else only you know (`bm`). The
-  // slots a round's played in are neither its lobby's nor this page's own
-  // round's (made from the seed sent, which is the lobby's alone): every
-  // apple here is set from what's sent.
+  // way it faces, what it's doing; whose, only while it's shown), the pen
+  // and how many players are left (`bp`), and to you alone which slot is
+  // yours and what else only you know (`bm`). The slots a round's played in
+  // aren't this page's own round's (made from the seed sent, which isn't
+  // the round's): every apple here is set from what's sent.
 
   const STATES = ["free", "dash", "hit", "miss", "down", "down"]; // what a slot's apple is doing, by index (5: sprawling)
   const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "cool", "want", "held", "downT"]; // m3: these of yours, then what it's doing
@@ -1580,7 +1579,6 @@
 
   const online = {
     begin(d) {
-      d.lobby = false; // the lobby's been shown (so its players puff away as the round starts)
       d.tipK = 0; // the server's step the bunch was tipped in by
       d.slot = -1; // yours, as last heard
       d.ahead = 0; // steps of yours played on past the newest snapshot
@@ -1588,9 +1586,9 @@
     },
 
     // Yours: the slot the server says, while it's in your hands (`alive`:
-    // Online3D's word for that). Another slot's than it was (the round's,
-    // after the lobby's): it's where the server has it at once, with
-    // nothing to ease from.
+    // Online3D's word for that). Another slot's than it was (the first
+    // heard): it's where the server has it at once, with nothing to ease
+    // from.
     me(d) {
       const s = d.snaps[d.snaps.length - 1];
       if (!s || !s.bm) return null;
@@ -1628,7 +1626,7 @@
     event(d, ev, e) {
       const r = d.mode.round;
       const [, k, type, s, j, by] = e;
-      if (k < d.tipK) return; // (the lobby's last, its slots not the round's)
+      if (k < d.tipK) return; // (before this match was shown)
       const me = d.me();
       if (type === "dash" && me && me.s === s) return; // yours: predicted
       if (type === "out") r.events.push({ type, s, k: d.local(j), by: me && me.s === by ? 0 : -1 });
@@ -1639,20 +1637,13 @@
       const m = d.mode;
       const r = m.round;
       const newest = d.snaps[d.snaps.length - 1];
-      const lobby = s0.ph === "lobby";
-      // The lobby's over: a puff where each player stood, and (once the
-      // pen below is the round's) the whole bunch tipped in.
-      const tip = !lobby && m.state === "lobby";
-      if (tip) {
-        if (d.lobby) for (const a of r.apples) if (a.here) m._puff(a.x, 0.5, a.z, 0.6, 1.6, 0.3);
-        d.tipK = s0.k;
-      }
-      d.lobby = lobby;
-      // (Nothing's blended from the lobby's slots to the round's, nor is
-      // yours in the one yours in the other.)
-      const to = (s1.ph === "lobby") === lobby ? s1 : s0;
+      // The match begun (online there's no lobby of the game's own): the
+      // whole bunch tipped in.
+      const tip = m.state === "lobby";
+      if (tip) d.tipK = s0.k;
+      const to = s1;
       const span = (to.k - s0.k) * DT; // seconds from the one to the other (how fast an apple's going isn't sent)
-      const mine = (newest.ph === "lobby") === lobby ? d.me() : null;
+      const mine = d.me();
       r.t = lerp(s0.rc, to.rc, f);
       r.over = s0.ph === "over";
       r.winner = r.over ? d.local(s0.w) : -1;
@@ -1665,10 +1656,10 @@
         const q = to.ba[s] || p;
         a.here = !!p;
         // Whose it is: yours you know; anyone else's only when it's said
-        // (while it's shown; in the lobby, everyone's).
+        // (while it's shown).
         const who = p ? p[3] >> 3 : 0;
         a.who = who ? d.local(who - 1) : a === mine ? 0 : -1;
-        a.shown = who && !lobby ? 1 : 0;
+        a.shown = who ? 1 : 0;
         if (a.who >= 0) r.players[a.who].slot = s;
         if (!p || a === mine) return; // (yours is predicted)
         a.x = lerp(p[0], q[0], f);
@@ -1700,7 +1691,7 @@
       // the event that says so never came: back from a lost connection.)
       m.lobbyT -= d.dt;
       if (tip) m._tip();
-      if (!lobby && !r.over && !s0.bm && !m.youOut) {
+      if (!r.over && !s0.bm && !m.youOut) {
         m.youOut = true;
         m.stick.enable(false);
       }

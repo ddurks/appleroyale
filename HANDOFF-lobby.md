@@ -47,14 +47,21 @@ drift and wrap like the menu's. Default mode renamed **Branch Climber** (done).
   timber/vine need a generic fall offset in online3d.js; royale draws transition as fall.
 
 ## Status
-Done & verified: rename (committed both repos); server engine/sims/protocol/tests, committed (server 230efb2)
-(whole suite green after flake fixes).
-modes/clouds.js committed with this file.
-Not started: page (royale.js online flow, cloud drawing, cards UI, drop from select, falls,
-online3d countdown handling, net.js `vote`), README, tools/online-check.js, screenshots.
+The client cloud view, cards, character-select drop, match entrances and
+protocol 7 are implemented. The server's later changes include the client's
+initial cloud spawn coordinates and the player's index in room membership.
+The README and browser runner now describe the shared lobby.
+
+The two-page public vote check passed on a fresh server using the working
+copies. The private check verified host-only picks and start, no vote, and
+a hold-and-release jump replicated to the second page. The full test run is
+still in progress. Its logs are in `/private/tmp/appleroyale-jest.log` and
+`/private/tmp/appleroyale-check-<game>.log`.
 
 ## Next step
-Page work: royale.js online flow (clouds view, cards, drop from select), falls, then online-check.
+Finish the local checks, commit the page and server lobby worktrees, and
+integrate them into the feature branches. Keep the two protocol 7 releases
+together when the owner authorizes deployment.
 
 ## Gotchas
 - Bash tool refuses complex commands (heredocs + cd chains): write python scripts to the

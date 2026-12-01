@@ -62,6 +62,13 @@
 //   place(d, a)            where the game draws each apple, a of the way
 //                          into the step (in place of setting each view's
 //                          px, pz, py)
+//   fall                   true for a game with no drop-in of its own: each
+//                          apple's py is drawn falling from the sky to its
+//                          place as the match begins (its countdown)
+//
+// A match has no lobby of the game's own online (the players wait in the
+// clouds, royale.js): it begins with its countdown, the apples falling in
+// (the game's lobby drop-in, its state still "lobby" till play), then play.
 //
 // Needs arena3d.js (showBanner) and the server's snapshot fields (its
 // games/appleroyale/protocol.ts, and sims/<game>.ts for each game's own).
@@ -73,6 +80,13 @@
   const INTERP = 4; // steps behind the newest snapshot (royale.js INTERP_STEPS)
   const GO_T = 0.6; // "go!" up this long as a round starts
   const CORRECTION_DECAY = 12; // 1/s (royale.js's)
+  // The fall as a match begins (_fall): from FALL_FROM over its place, each
+  // FALL_GAP after the one before (not round in order), out of sight
+  // (FALL_WAIT up) till then.
+  const FALL_FROM = 10;
+  const FALL_G = 40;
+  const FALL_GAP = 0.12;
+  const FALL_WAIT = 30;
   const lerp = (a, b, f) => a + (b - a) * f;
 
   class Online3D {
@@ -148,6 +162,7 @@
       this.prev = null;
       this.phase = null;
       this.phaseT = 0;
+      this.fallT = 0; // seconds since it began (everyone falling in)
       // (Names come only when they change: royale.js keeps the last.)
       this.names = this.o.names || [];
       this.colours = this.o.colours || [];
@@ -250,6 +265,7 @@
         this.phaseT = 0;
       }
       this.phaseT += dt;
+      this.fallT += dt;
       this.dt = dt;
       part.mirror(this, s0, s1, f);
 
@@ -273,18 +289,28 @@
           const p = L === 0 && this.prev && this.predicting() ? this.prev : ap;
           v.px = lerp(p.x, ap.x, a) + (L === 0 ? this.err.x : 0);
           v.pz = lerp(p.z, ap.z, a) + (L === 0 ? this.err.z : 0);
-          if ("py" in v) v.py = lerp(p.y, ap.y, a) + (L === 0 ? this.err.y : 0);
+          if ("py" in v) v.py = lerp(p.y, ap.y, a) + (L === 0 ? this.err.y : 0) + (part.fall ? this._fall(L) : 0);
         });
       }
       this._words(s1);
       this.game._onlineTick();
     }
 
-    // Ours can be moved (and so predicted) in the lobby and in play.
+    // Ours can be moved (and so predicted) in play (not while the match
+    // begins: its countdown, everyone falling in).
     predicting() {
       const s = this.snaps[this.snaps.length - 1];
       const me = this.me();
-      return !!this.part.predict && !!s && !!me && me.alive && (s.ph === "lobby" || s.ph === "playing");
+      return !!this.part.predict && !!s && !!me && me.alive && s.ph === "playing";
+    }
+
+    // How high over its place apple L is drawn as the match begins: each
+    // dropping from the sky in turn (as the games' own drop-ins), for a
+    // game that hasn't one of its own (its part's `fall`).
+    _fall(L) {
+      const t = this.fallT - FALL_GAP * ((L * 3) % this.N);
+      if (t < 0) return FALL_WAIT;
+      return Math.max(0, FALL_FROM - 0.5 * FALL_G * t * t);
     }
 
     // A server event, onto the game's: [id, step, type, apple, other].
@@ -302,14 +328,15 @@
 
     // ── Words ──────────────────────────────────────────────────────
 
-    // The big words: the game and what to do in the lobby, "go!" as the
-    // round starts (then the game's own, if it has any), who won at the end.
+    // The big words: the game and what to do as the match begins, "go!" as
+    // the round starts (then the game's own, if it has any), who won at the
+    // end.
     _words(s) {
       const m = this.mode;
       if (!m.active) return;
       let text = "";
       let how = false;
-      if (s.ph === "lobby") [text, how] = [`${this.entry.name}\n${this.entry.how}`, true];
+      if (s.ph === "countdown") [text, how] = [`${this.entry.name}\n${this.entry.how}`, true];
       else if (s.ph === "playing") text = this.phaseT < GO_T ? "go!" : this.part.words ? this.part.words(this) : "";
       else if (s.w >= 0) {
         const w = this.local(s.w);

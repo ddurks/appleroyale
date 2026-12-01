@@ -193,11 +193,9 @@ bots.
   apple is. The bunch is one apple drawn 46 times (thin instances).
   Online, a page is sent no more than that either: every apple in the pen
   by its slot (where, facing which way, doing what), and whose
-  only in the lobby, while it's shown, when it's knocked out or has won;
-  and, alone, which slot is its own player's (it predicts that apple), so
-  yours still answers your thumb at once. The round is dealt afresh as the
-  lobby ends, from a seed the server keeps, so neither the seed a page is
-  sent nor the lobby's slots say who's where.
+  while it's shown, when it's knocked out or has won. Each page also gets
+  its own player's slot so it can predict that apple. The server deals
+  the round from a seed it keeps private.
 - **Apple Bowls** (`sling.js`): a prototype, and the one game here that's
   scored, not last one standing. Boules, with yourself for the bowl. Seen
   side on: a bent sapling on the left, a short run of boards in the grass
@@ -224,9 +222,7 @@ bots.
   when your throw gets there; a throw let go a moment too late goes at the
   clock's end as it was pulled, so it's the same throw. Let go, your apple's
   off at once on the arc it was aimed on, a little slow, till the server's
-  (which leaves when it hears) has caught it up before it comes down. In the
-  lobby every player's on the sapling at once: each page draws its own
-  there, the others on the fence (named) till they're thrown.
+  (which leaves when it hears) has caught it up before it comes down.
 
 ## Apple Toss
 
@@ -426,22 +422,19 @@ against people (all seven: Branch Climber, stump sumo, timber!, leaf snatch,
 Vine Line, One of the Bunch and Apple Bowls; see "Putting a game
 online"):
 
-- **A game (or Random)**: a public lobby of it. Other players walk around
-  with you, and the round starts when it's full, 15 s after the first
-  player arrives, or when a lone player hits **Start now** (**G**).
-- **Private lobby**: your own, with a code. Its panel (top middle) has
-  **Invite** (the share sheet; **Text** where there's none) and **Copy
-  link**: the link is `?room=CODE`, which opens the title with the
-  invitation, then the multiplayer screen with **Join CODE**. The host
-  picks the game (or Random) and hits **Start**; whoever's left is host
-  if they go.
-- **Join with code**: a friend's private lobby.
+- **Play online** joins a public cloud lobby. Tap one of the three game
+  cards to vote. The winning game starts after the vote closes.
+- **Private lobby** opens the same clouds with a room code. The host picks
+  one game and presses **Start**. Use **Invite** (or **Text**) or **Copy link**
+  to bring friends in. The link opens multiplayer with **Join CODE**.
+- **Join with code** lets you enter a friend's private lobby directly.
 
-Empty seats get bots (Hard). After each round everyone in the lobby goes
-on to its next one (Random: another game each round; a game picked
-mid-round starts with the next). A lost connection is tried again and the
-lobby rejoined, your apple too if its round is still on (the server holds
-your place 30 s). **Menu** goes back to the title.
+Your apple drops from character select onto drifting clouds. Move left or
+right, hold jump to charge it, and release to jump, just as in Branch Climber.
+All players fall into the match when it starts. Bots fill empty match seats.
+After the match, players return to the same clouds for another public vote
+or for the private host to start again. The server holds your place for
+30 seconds if your connection drops. **Menu** goes back to the title.
 
 - Server: the `appleroyale` world in `../drawvidverse` (port 7781;
   `npm run dev:appleroyale` there). On localhost the page connects to
@@ -456,7 +449,7 @@ your place 30 s). **Menu** goes back to the title.
   its codec, copied from `../drawvidverse` by its
   `tools/scripts/copy-wire.sh ../appleroyale` (don't edit it here); the
   server sends the snapshot's schema in its welcome.
-- After changing `core.js` (or the bot), `modes/digest.js`, or the file
+- After changing `core.js` (or the bot), `modes/digest.js`, `modes/clouds.js`, or the file
   of any 3D game that's online (its drawing too: the server keeps a copy
   of the whole file), run
   `../drawvidverse/tools/scripts/sync-appleroyale.sh` so the server plays
@@ -568,9 +561,9 @@ before and after, and compare).
   whatever of the drawing is made from it.
 - In the frame, `if (this.online) this.online.update(dt);` in place of
   every stepping of the round (playing, and after it's over); in the
-  status line, `this.online.status()`. Its own big words aren't shown
-  online (`Online3D` has the lobby's, "go!" and the winner's; a game's
-  own in play are its `words`).
+  status line, `this.online.status()`. `Online3D` shows the countdown,
+  "go!", and the winner's words. Use `words` for the game's own in-play
+  messages.
 - The `online` part, passed to `PARTY3D.add`: `mirror` and `event`, and
   whichever of the rest the game needs (`online3d.js`'s header lists
   them). That's all the registering there is on the page: a game with an
@@ -621,8 +614,8 @@ before and after, and compare).
     there it's the pull and the turn's clock (`m3`), the rest mirrored.
   - An event with two apples and an amount: the server sends the amount
     after them (`[type, apple, other, amount]`), and `event` gets `v` too.
-  - `tools/online-check.js` takes a game's own lobby check, status line
-    and in-page watcher (`CHECKS`), for one that isn't walked about in.
+  - `tools/online-check.js` can use a game's own status line and in-page
+    watcher (`CHECKS`).
 
 ### 4. Check it
 
@@ -635,7 +628,7 @@ before and after, and compare).
   tools/online-check.js <id>`: two headless pages in a private room, a
   round played to its winner and on into the next, what each saw printed
   and checked. Again with 100 ms of lag each way (`… <id> 100`), in a
-  random room (`… <id> 0 random`), and the games already online once more
+  public vote (`… public`), and the games already online once more
   (`… stump`, `… timber`, `… snatch`). The server lets one address make
   six private rooms in ten minutes: start it again when the check says
   it was turned away. By hand: the page with

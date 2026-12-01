@@ -1,24 +1,21 @@
-// Plays a 3D game online for real, to check it end to end: two pages in
+// Plays a game online end to end: two pages in
 // headless Chrome (a throwaway profile, so nobody's saved scores or name are
 // touched) in one private room of a server you've started, through its
 // lobby, a round to its winner, and on into the next round; what each page
 // showed is printed and checked. No packages (Chrome's DevTools protocol
 // over node's own WebSocket, as tools/thumbs.js).
 //
-//   SERVER=ws://localhost:7782 node tools/online-check.js <game> [lag] [pick]
+//   SERVER=ws://localhost:7782 node tools/online-check.js <game|public> [lag]
 //
-//   game   its id (stump, timber, snatch …)
+//   game   its id (royale, stump, timber …), or "public" to check voting
 //   lag    ms of delay each way (the page's ?lag=), default 0
-//   pick   what the room plays: the game (default), or "random": rounds are
-//          started and left to play out till <game> comes up, so the other
-//          games are seen loading on the way
 //   SERVER the world server (README, "Putting a game online", says how to
 //          start one on a port of your own); default ws://localhost:7781
 //   SHOTS  a folder for pictures of the first page: the lobby, twice in the
 //          round, the end
 //
 // Checked for any game: both in the same lobby, each other's names, your
-// own apple moving at once and the other page seeing it, "go!", the same
+// hold and release to jump and the other page seeing it, "go!", the same
 // winner on both and its words, the next round, no errors in the console.
 // A game's own (its words, its counts; what moving is, in a game that isn't
 // walked about in) go in CHECKS below.
@@ -35,7 +32,7 @@ const ROOT = path.join(__dirname, "..");
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SERVER = process.env.SERVER || "ws://localhost:7781";
 const SHOTS = process.env.SHOTS;
-const [GAME, LAG = "0", PICK = GAME] = process.argv.slice(2);
+const [GAME, LAG = "0"] = process.argv.slice(2);
 const T0 = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padStart(5)}]`, ...a);
@@ -46,19 +43,15 @@ const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padS
 // (seen.banners, seen.status, seen.mine: the words, numbers as N;
 // seen.alive: how many were left, as it changed; seen.looks: every look,
 // and seen.looksB the second page's at the same moments). For a game whose
-// round isn't ten apples by seat, run in the page too: apple (r, L) → the
-// apple of the player the page numbers L; left (r) → how many are left;
+// round isn't ten apples by seat, run in the page too: left (r) → how
+// many are left;
 // look (s, r, d) → more of the game (s) to keep in each look, as its `own`.
-// And for a game that isn't last one standing, or isn't walked about in:
-// lobby(a, b, check, lag): its own check of the lobby (a, b: the two pages;
-// in place of steering A's apple right and B seeing it); status: what its
-// status line says through a round (in place of counting who's left);
+// status: what its status line says (in place of counting who is left).
 // watch: run in both pages as the round starts, to keep what it likes in
 // window.__watch (given to checks as seen.watched: A's, then B's).
 // screen: the window's size, if not 900 by 700.
 const CHECKS = {
   bunch: {
-    apple: `(r, L) => r.apples[r.players[L].slot]`,
     left: `(r) => r.left`,
     look: `(s, r, d) => ({
       t: r.t,
@@ -176,78 +169,11 @@ const CHECKS = {
       const z = Math.abs(ang - k.ang) < 0.04 ? 0 : Math.sign(ang - k.ang);
       return { x, z, tap: !x && !z && s.online.open && me.pulled && t % 6 === 0 && !(r.end === 3 && royale.playerName === "Bea") };
     }`,
-    // The lobby: your pull is drawn at once, and so is letting go; the
-    // other page sees the throw (not the pull: in the lobby every player's
-    // on the sapling, and each page draws only its own there).
-    async lobby(a, b, check, lag) {
-      const [ya, yb] = [await a.run("royale.online.latest.you"), await b.run("royale.online.latest.you")];
-      const mine = `royale.solo.round.apples[(${ya} - ${yb} + 10) % 10]`; // A's, as B numbers them
-      const timed = (code, done) =>
-        a.run(`new Promise((done) => {
-          const t0 = performance.now(), me = royale.solo.round.apples[0];
-          window.dispatchEvent(new KeyboardEvent("keydown", { code: "${code}" }));
-          const poll = () => (${done} ? done(performance.now() - t0) : performance.now() - t0 > 3000 ? done(-1) : requestAnimationFrame(poll));
-          requestAnimationFrame(poll);
-        })`);
-      const key = (code) => a.run(`window.dispatchEvent(new KeyboardEvent("keyup", { code: "${code}" }))`);
-      check((await b.run(`${mine}.state`)) === "wait" && (await b.run(`royale.solo.apples[(${ya} - ${yb} + 10) % 10].named`)), "the other player's on the fence, named, on your page");
-      const pulled = await timed("KeyW", "me.pulled");
-      await sleep(300);
-      await key("KeyW");
-      const pull = await a.run("[royale.solo.round.apples[0].ax, royale.solo.round.apples[0].ay]");
-      const gone = await timed("Space", `me.state === "fly"`);
-      await key("Space");
-      const seenBy = await b.run(`new Promise((done) => {
-        const t0 = performance.now();
-        const poll = () => (${mine}.state === "fly" ? done([${mine}.vx, ${mine}.vy]) : performance.now() - t0 > 3000 ? done(null) : requestAnimationFrame(poll));
-        requestAnimationFrame(poll);
-      })`);
-      const v = await a.run(`royale.solo.online.Rules.throwOf(${pull[0]}, ${pull[1]})`);
-      log(`A's pull: drawn ${pulled.toFixed(0)} ms after the key, off ${gone.toFixed(0)} ms after Space (${lag} ms of lag each way); thrown at ${v.vx.toFixed(1)} across, B sees ${seenBy ? seenBy[0].toFixed(1) : "nothing"}`);
-      check(pulled >= 0 && pulled < 70, "your own pull is drawn at once");
-      check(gone >= 0 && gone < 70, "and let go, your apple's off at once");
-      check(!!seenBy && Math.abs(seenBy[0] - v.vx) < 0.06, "and the other page sees that throw");
-      await a.until(`royale.solo.round.apples[0].state === "seat"`, "A's apple back on the sapling", 10);
-      // And by a finger: dragged back from where it lands, the pull as long
-      // as the drag (120 px a full one); lifted, it's off.
-      const finger = (type, x, y) => `royale.solo.canvas.dispatchEvent(new PointerEvent("${type}", { pointerId: 7, pointerType: "touch", button: 0, clientX: ${x}, clientY: ${y}, bubbles: true }))`;
-      const drag = (x, y) =>
-        a.run(`new Promise((done) => {
-          const t0 = performance.now(), me = royale.solo.round.apples[0], was = [me.ax, me.ay];
-          ${finger("pointermove", x, y)};
-          const poll = () => (me.pulled && (me.ax !== was[0] || me.ay !== was[1]) ? done([performance.now() - t0, me.ax, me.ay]) : performance.now() - t0 > 3000 ? done([-1]) : requestAnimationFrame(poll));
-          requestAnimationFrame(poll);
-        })`);
-      await a.run(finger("pointerdown", 450, 400));
-      const first = await drag(390, 460);
-      await sleep(200);
-      const second = await drag(360, 430);
-      const off = await a.run(`new Promise((done) => {
-        const t0 = performance.now(), me = royale.solo.round.apples[0];
-        ${finger("pointerup", 360, 430)};
-        const poll = () => (me.state === "fly" ? done([performance.now() - t0, me.vx, me.vy]) : performance.now() - t0 > 3000 ? done([-1]) : requestAnimationFrame(poll));
-        requestAnimationFrame(poll);
-      })`);
-      const want = await a.run("royale.solo.online.Rules.throwOf(0.75, 0.25)");
-      log(`A's finger: a pull of ${first.slice(1).map((n) => n.toFixed(2))} drawn ${first[0].toFixed(0)} ms after the drag, ${second.slice(1).map((n) => n.toFixed(2))} ${second[0].toFixed(0)} ms after the next; off ${off[0].toFixed(0)} ms after it lifts`);
-      check(first[0] >= 0 && first[0] < 70 && Math.hypot(first[1] - 0.5, first[2] - 0.5) < 0.01, "a finger's pull follows it at once");
-      check(second[0] >= 0 && second[0] < 70 && Math.hypot(second[1] - 0.75, second[2] - 0.25) < 0.01, "and as it moves");
-      check(off[0] >= 0 && off[0] < 70 && Math.abs(off[1] - want.vx) < 0.01, "and lifted, the apple's off as pulled");
-      await a.until(`royale.solo.round.apples[0].state === "seat"`, "A's apple back on the sapling", 10);
-    },
-    // Kept each frame, by the server's step the drawing's at (the same
-    // snapshot shown, the same on both pages): the round, whose throw, the
-    // flag, the order and everyone's points, by seat; who's shown holding
-    // the flag. Each throw of yours: the pull it left with, what the server
-    // then threw it at, how long till the server's apple had caught yours
-    // up and how far apart they were. Each other player's pull, as seen.
-    // And B loses its connection once, its second throw made: a bot has its
-    // seat till it's back (W.lost, W.back: the server's steps then).
     watch: `() => {
       const W = (window.__watch = { rows: {}, held: {}, throws: [], pulls: {} });
       let cur = null;
       const frame = () => {
-        const s = royale.solo, d = s && s.online, r = s && s.round;
+        const s = royale.solo, d = s && s.online, r = s ? s.round : royale.round;
         if (window.__stop || !d || !r) return;
         requestAnimationFrame(frame);
         const s0 = d.snaps.filter((x) => x.k <= d.renderK).pop(), s1 = d.snaps[d.snaps.length - 1];
@@ -430,20 +356,19 @@ async function tab(browser, name) {
 // What's on the screen and in the game's round, in one look.
 const OWN = CHECKS[GAME] || {};
 const LOOK = `(() => {
-  const o = royale.online, s = royale.solo, r = s && s.round, d = o && o.d3, L = o && o.latest;
-  const me = d && d.me();
+  const o = royale.online, s = royale.solo, r = s ? s.round : royale.round, d = o && o.d3, L = o && o.latest;
+  const me = d ? d.me() : r?.apples[L?.you];
   const text = (id) => document.getElementById(id).textContent;
   const plain = (a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v === null || typeof v !== "object"));
   return {
     view: o && o.view, ph: o && o.phase, seed: L && L.seed, w: L && L.w, you: L && L.you,
-    state: s && s.state, hud: text("hud"), mine: text("soloHud"),
+    trophy: !s && royale.state === "over" && royale.youWon,
+    state: s ? s.state : royale.state, hud: text("hud"), mine: text("soloHud"),
     banner: document.getElementById("banner").style.display === "none" ? "" : text("banner"),
     round: r ? { apples: r.apples.map(plain) } : null,
     me: me ? plain(me) : null,
     alive: r ? (${OWN.left || "(r) => r.apples.filter((a) => a.alive).length"})(r) : 0,
-    names: d ? Array.from({ length: d.N }, (_, i) => d.nameOf(i)) : null,
     own: r && d ? (${OWN.look || "() => null"})(s, r, d) : null,
-    stick: !!(s && s.stick && s.stick.on),
     err: (d && d.err && Math.hypot(d.err.x, d.err.z)) || 0,
   };
 })()`;
@@ -463,11 +388,12 @@ const play = (steer) => `(() => {
   window.__taps = 0;
   let t = 0;
   const tick = () => {
-    const r = royale.solo && royale.solo.round;
+    const r = royale.solo?.round || royale.round;
     if (window.__stop || !r) return [...held].forEach((c) => set(c, false));
     t++;
-    const go = steer(r, royale.online.d3.me(), t) || { x: Math.cos(t / 23), z: Math.sin(t / 31), tap: t % 45 === 0 };
-    set("KeyD", go.x > 0.3), set("KeyA", go.x < -0.3), set("KeyW", go.z > 0.3), set("KeyS", go.z < -0.3);
+    const go = steer(r, royale.online.d3?.me(), t) || { x: Math.cos(t / 23), z: Math.sin(t / 31), tap: t % 45 === 0 };
+    set("KeyD", go.x > 0.3), set("KeyA", go.x < -0.3);
+    if (royale.solo) set("KeyW", go.z > 0.3), set("KeyS", go.z < -0.3);
     if (go.tap) {
       key("keydown", "Space");
       window.__taps++;
@@ -481,7 +407,7 @@ const play = (steer) => `(() => {
 // ─── The check ────────────────────────────────────────────────────────
 
 (async () => {
-  if (!GAME) throw new Error("which game? node tools/online-check.js <game> [lag] [pick]");
+  if (!GAME) throw new Error("which game? node tools/online-check.js <game|public> [lag]");
   const server = await serve();
   const browser = await chrome();
   const failed = [];
@@ -496,15 +422,12 @@ const play = (steer) => `(() => {
     const look = (t) => t.run(LOOK);
     const start = () => a.run(`document.querySelector('#room [data-room="go"]').click()`);
 
-    // A makes a private room; B comes in by its invitation.
+    const pub = GAME === "public";
+    const entry = pub ? "online" : "private";
     await a.open(page);
     await a.until("window.royale && royale.state === 'title'", "the title");
-    await a.run(`(royale.playerName = "Ada", royale.pick = ${JSON.stringify(PICK)}, royale._openSelect("multi", true))`);
-    await sleep(500);
-    const offered = await a.run(`[...document.querySelectorAll('#gamelist [data-game]')].map((el) => el.dataset.game + (el.disabled ? " (vs bots only)" : ""))`);
-    log("the online menu:", offered.join(", "));
-    check(offered.includes(GAME), `${GAME} is offered online`);
-    await a.run(`document.querySelector('#games [data-game="private"]').click()`);
+    await a.run(`(royale.playerName = "Ada", royale._openSelect("multi", true))`);
+    await a.run(`document.querySelector('#games [data-game="${entry}"]').click()`);
     // (Turned away, the page is back on its title saying why: no server
     // there, other rules than the page's, or its limit of six private rooms
     // from one address in ten minutes: start the dev server again.)
@@ -517,126 +440,103 @@ const play = (steer) => `(() => {
       "A's room",
       30,
     );
-    const link = await a.run("royale._inviteUrl(royale.online.room.r)");
+    const link = pub ? page : await a.run("royale._inviteUrl(royale.online.room.r)");
     log("the room:", link);
     await b.open(link);
     await b.until("window.royale && royale.state === 'title'", "the title");
-    await b.run(`(royale.playerName = "Bea", royale._openSelect("multi"))`);
-    await sleep(500);
-    await b.run(`document.querySelector('#games [data-game="join"]').click()`);
-    await b.until("royale.online && royale.online.room && royale.online.view", "B in the room");
+    await b.run(`(royale.playerName = "Bea", royale._openSelect("multi", true))`);
+    await b.run(`document.querySelector('#games [data-game="${pub ? "online" : "join"}"]').click()`);
+    const inClouds = `royale.online?.view === "clouds" && royale.online.phase === "clouds"`;
+    for (const t of [a, b]) await t.until(inClouds, `${t.name} in the clouds`);
     await a.until("royale.online.room.p.length === 2", "A hearing of B");
-    await a.until(`!!document.querySelector('#room [data-pick]')`, "the room's panel", 20); // (once Royale's lobby has fallen in)
-    const picks = await a.run(`[...document.querySelectorAll('#room [data-pick]')].map((el) => el.dataset.pick)`);
-    check(picks.includes(GAME) && picks.every((id) => id === "random" || offered.includes(id)), `the host's picks: ${picks.join(", ")}`);
-
-    // Its lobby (in a random room, whichever games come first are started
-    // and left to play out, nobody steering).
-    const went = [];
-    for (;;) {
-      await a.until(`royale.online.phase === "lobby" && royale.online.view === (royale.online.latest.g || "royale") && !royale.online.switching`, "a lobby", 90);
-      const g = await a.run("royale.online.view");
-      await b.until(`royale.online.view === ${JSON.stringify(g)} && royale.online.phase === "lobby"`, `B in ${g}'s lobby`, 90);
-      went.push(g);
-      if (g === GAME) break;
-      if (went.length > 12) throw new Error(`${GAME} never came up: ${went.join(", ")}`);
-      await sleep(2500);
-      await start();
-      await a.until(`royale.online.phase !== "lobby"`, `${g} starting`);
-      await a.until(`royale.online.phase === "lobby" && (royale.online.latest.g || "royale") !== ${JSON.stringify(g)}`, `${g} playing out`, 300);
-    }
-    if (went.length > 1) log("the room went through:", went.join(" → "));
-
-    await sleep(2500); // (everyone dropped in)
-    await a.shot("lobby");
+    const namesReady = (name) => `royale.online.names?.includes("${name}")`;
+    await a.until(namesReady("Bea"), "A seeing B’s name");
+    await b.until(namesReady("Ada"), "B seeing A’s name");
     let la = await look(a);
     let lb = await look(b);
-    log("A's lobby:", la.hud, "|", la.banner.replace(/\n/g, " / "), "|", la.names.join(", "));
-    check(la.view === GAME && lb.view === GAME && la.seed === lb.seed, `both in the same lobby of ${GAME}`);
-    check(la.names.includes("Bea") && lb.names.includes("Ada"), "each sees the other's name on an apple");
-    check(/waiting for the host|start when you're ready/i.test(la.hud) && /waiting for the host|start when you're ready/i.test(lb.hud), "the status line says who starts");
-    check(la.stick && lb.stick, "both can move in the lobby");
-
-    const game = CHECKS[GAME] || {};
-    if (game.lobby) await game.lobby(a, b, check, +LAG);
-    else {
-      // A's apple, steered right (whichever way that is, the way the game's
-      // camera looks): at once on A's screen, the same on B's.
-      const mine = `(${OWN.apple || "(r, L) => r.apples[L]"})(royale.solo.round, (${la.you} - ${lb.you} + 10) % 10)`; // A's, as B numbers them
-      const where = async () => [(await look(a)).me, await b.run(`(({ x, z }) => ({ x, z }))(${mine})`)];
-      const [a0, b0] = await where();
-      const ms = await a.run(`new Promise((done) => {
-        const t0 = performance.now(), me = royale.online.d3.me(), x0 = me.x, z0 = me.z;
-        window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyD" }));
-        const poll = () => (me.x !== x0 || me.z !== z0 ? done(performance.now() - t0) : performance.now() - t0 > 3000 ? done(-1) : requestAnimationFrame(poll));
-        requestAnimationFrame(poll);
-      })`);
-      await sleep(700);
-      await a.run(`window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyD" }))`);
-      await sleep(900);
-      const [a1, b1] = await where();
-      const place = (p) => `(${p.x.toFixed(2)}, ${p.z.toFixed(2)})`;
-      log(`A's apple: moving ${ms.toFixed(0)} ms after the key (${LAG} ms of lag each way); ${place(a0)} → ${place(a1)} on A's screen, ${place(b0)} → ${place(b1)} on B's`);
-      check(ms >= 0 && ms < 70, "your own apple moves at once (predicted)");
-      check(Math.hypot(a1.x - a0.x, a1.z - a0.z) > 0.5 && Math.hypot(b1.x - b0.x - (a1.x - a0.x), b1.z - b0.z - (a1.z - a0.z)) < 0.6, "and the other page sees the same move");
+    check(la.seed === lb.seed && la.you !== lb.you, "both seated in the same clouds");
+    let match = GAME;
+    if (pub) {
+      for (const t of [a, b]) await t.until(`document.querySelectorAll("#vote [data-vote]").length === 3`, "three vote cards");
+      const options = await a.run("royale.online.room.vo");
+      check(new Set(options).size === 3, "three distinct games to vote on");
+      match = options[1];
+      await a.shot("vote");
+      for (const t of [a, b]) await t.run(`document.querySelector('#vote [data-vote="1"]').click()`);
+      await a.until("royale.online.room.won === 1", "the vote winner");
+    } else {
+      const picks = await a.run(`[...document.querySelectorAll('#room [data-pick]')].map((el) => el.dataset.pick)`);
+      check(picks.length === 7 && picks.includes(GAME), `the host's picks: ${picks.join(", ")}`);
+      check(await b.run(`!document.querySelector('#room [data-room="go"], #room [data-pick]')`), "only the host can pick or start");
+      check(await a.run(`document.querySelector('#vote').hidden`), "private rooms have no vote");
+      await a.run(`document.querySelector('#room [data-pick="${GAME}"]').click()`);
+      await b.until(`royale.online.room.pick === "${GAME}"`, "B seeing the host's pick");
+      const me = `royale.round.apples[royale.online.latest.you]`;
+      await a.until(`${me}.grounded`, "A landing on a cloud");
+      await a.shot("lobby");
+      const key = (type) => a.run(`window.dispatchEvent(new KeyboardEvent("${type}", { code: "Space" }))`);
+      await key("keydown");
+      await a.until(`${me}.charge > 0.2 && ${me}.grounded`, "hold Space to charge");
+      await key("keyup");
+      await a.until(`${me}.vy > 0 && !${me}.grounded`, "release Space to jump");
+      await b.until(`royale.round.apples[${la.you}].vy > 0`, "B seeing A's jump");
+      await start();
     }
 
-    // The round: the host starts it, both play, to a winner.
-    await start();
-    await a.until(`royale.online.phase === "playing"`, "the round starting");
-    for (const t of [a, b]) await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer)}`);
-    const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
-    const words = (s) => s.replace(/\d+/g, "N");
-    let correction = 0;
-    for (let i = 0; ; i++) {
+    for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && ["countdown", "transition"].includes(royale.online.phase)`, "the selected match counting down");
+    await a.shot("countdown");
+    if (pub) {
+      for (const t of [a, b]) await t.until(`royale.online.phase === "playing"`, "playing the winning game");
+      check(true, `both entered the voted game (${match})`);
+    } else {
+      const game = CHECKS[match] || {};
+      for (const t of [a, b]) await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer)}`);
+      const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
+      const words = (s) => s.replace(/\d+/g, "N");
+      let correction = 0;
+      for (let i = 0; ; i++) {
+        [la, lb] = [await look(a), await look(b)];
+        seen.looks.push(la);
+        seen.looksB.push(lb);
+        if (la.banner) seen.banners.add(words(la.banner));
+        if (lb.banner) seen.bannersB.add(words(lb.banner));
+        seen.status.add(words(la.hud));
+        seen.statusB.add(words(lb.hud));
+        if (la.mine) seen.mine.add(words(la.mine));
+        if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
+        correction = Math.max(correction, la.err);
+        if (i === 60 || i === 125) await a.shot(`round${i}`);
+        if (la.ph === "over" && lb.ph === "over") break;
+        if (i > 3000) throw new Error("the round never ended");
+        await sleep(100);
+      }
+      await sleep(700);
       [la, lb] = [await look(a), await look(b)];
       seen.looks.push(la);
       seen.looksB.push(lb);
-      if (la.banner) seen.banners.add(words(la.banner));
-      if (lb.banner) seen.bannersB.add(words(lb.banner));
-      seen.status.add(words(la.hud));
-      seen.statusB.add(words(lb.hud));
-      if (la.mine) seen.mine.add(words(la.mine));
       if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
-      correction = Math.max(correction, la.err);
-      if (i === 60 || i === 125) await a.shot(`round${i}`);
-      if (la.ph === "over" && lb.ph === "over") break;
-      if (i > 3000) throw new Error("the round never ended");
-      await sleep(100);
-    }
-    await sleep(700);
-    [la, lb] = [await look(a), await look(b)];
-    seen.looks.push(la);
-    seen.looksB.push(lb);
-    if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
-    await a.shot("over");
-    log("A's words:", [...seen.banners].map((s) => s.replace(/\n/g, " / ")).join(" | "));
-    log("B's words:", [...seen.bannersB].map((s) => s.replace(/\n/g, " / ")).join(" | "));
-    log("A's status line:", [...seen.status].join(" | "));
-    if (seen.mine.size) log("A's top right:", [...seen.mine].join(" | "));
-    log(`apples left, as A saw: ${seen.alive.join(" → ")}; A tapped ${await a.run("window.__taps")} times; its largest correction ${correction.toFixed(2)}`);
-    check(seen.banners.has("go!") && seen.bannersB.has("go!"), `"go!" on both`);
-    check(la.w === lb.w && la.w >= 0, `the same winner on both (seat ${la.w})`);
-    const won = (l) => (l.w === l.you ? /you win/i : /wins\s+—\s+next round soon/i).test(l.banner);
-    check(won(la) && won(lb), `the winner's words: "${la.banner}", "${lb.banner}"`);
-    if (game.status) check([...seen.status].some((h) => game.status.test(h)), `the status line: ${game.status}`);
-    else check([...seen.status].some((h) => /left/i.test(h)), "the status line counts who's left");
-    if (game.watch) Object.assign(seen, { watched: [await a.run("window.__watch"), await b.run("window.__watch")], you: { A: la.you, B: lb.you } });
-    if (game.checks) game.checks(seen, check);
+      await a.shot("over");
+      log("A's words:", [...seen.banners].map((s) => s.replace(/\n/g, " / ")).join(" | "));
+      log("B's words:", [...seen.bannersB].map((s) => s.replace(/\n/g, " / ")).join(" | "));
+      log("A's status line:", [...seen.status].join(" | "));
+      if (seen.mine.size) log("A's top right:", [...seen.mine].join(" | "));
+      log(`apples left, as A saw: ${seen.alive.join(" → ")}; A tapped ${await a.run("window.__taps")} times; its largest correction ${correction.toFixed(2)}`);
+      check([seen.banners, seen.bannersB].every((banners) => [...banners].some((text) => /^go!$/i.test(text))), `"go!" on both`);
+      check(la.w === lb.w && la.w >= 0, `the same winner on both (seat ${la.w})`);
+      const won = (l) => l.trophy || (l.w === l.you ? /you win/i : /wins\s+—\s+next round soon/i).test(l.banner);
+      check(won(la) && won(lb), `the winner's words: "${la.banner}", "${lb.banner}"`);
+      if (game.status) check([...seen.status].some((h) => game.status.test(h)), `the status line: ${game.status}`);
+      else check([...seen.status].some((h) => /left/i.test(h)), "the status line counts who's left");
+      if (game.watch) Object.assign(seen, { watched: [await a.run("window.__watch"), await b.run("window.__watch")], you: { A: la.you, B: lb.you } });
+      if (game.checks) game.checks(seen, check);
 
-    // On into the next round.
-    await a.run("window.__stop = true");
-    await b.run("window.__stop = true");
-    for (const t of [a, b]) await t.until(`royale.online.phase === "lobby" && royale.online.latest.seed !== ${la.seed}`, "the next lobby", 30);
-    if (PICK === GAME) {
-      await sleep(2500);
-      [la, lb] = [await look(a), await look(b)];
-      check(la.view === GAME && lb.view === GAME && la.alive === 10 && lb.alive === 10, "the next round's lobby, everyone back");
+      // On into the same clouds, then another match.
+      for (const t of [a, b]) await t.run("window.__stop = true");
+      for (const t of [a, b]) await t.until(inClouds, "back in the clouds", 30);
+      check((await look(a)).seed === (await look(b)).seed, "both returned to the same lobby");
       await start();
-      await b.until(`royale.online.phase === "playing"`, "the next round starting");
-      await sleep(1500);
-      check((await look(b)).ph === "playing", "and the next round plays");
-    } else check(true, "on into the next lobby");
+      await b.until(`royale.online.view === "${GAME}" && royale.online.phase === "playing"`, "the next match playing");
+    }
     for (const t of [a, b]) check(!t.errors.length, `${t.name}: no errors in the console${t.errors.length ? `: ${t.errors.join(" ; ")}` : ""}`);
   } catch (e) {
     failed.push(e.message);
@@ -645,7 +545,7 @@ const play = (steer) => `(() => {
     browser.close();
     server.close();
   }
-  log(failed.length ? `${failed.length} FAILED` : "all ok", `(${GAME}, ${LAG} ms of lag, a ${PICK} room, ${SERVER})`);
+  log(failed.length ? `${failed.length} FAILED` : "all ok", `(${GAME}, ${LAG} ms of lag, ${GAME === "public" ? "public" : "private"} room, ${SERVER})`);
   process.exit(failed.length ? 1 : 0);
 })().catch((e) => {
   console.error(e.message);

@@ -1526,6 +1526,7 @@
   }
 
   const online = {
+    fall: true, // (no drop-in of its own: online3d.js draws the apples falling in)
     mine: ["hop", "land"],
 
     begin(d, s) {
@@ -1574,11 +1575,8 @@
     predict(d, input, again) {
       const sc = d.scratch;
       sc.events.length = 0;
-      if (d.snaps[d.snaps.length - 1].ph === "lobby") sc._walk([input]);
-      else {
-        sc.clock = d.clock += STEP;
-        sc._move(0, { x: input.x, z: input.z, hop: input.button });
-      }
+      sc.clock = d.clock += STEP;
+      sc._move(0, { x: input.x, z: input.z, hop: input.button });
       if (!again) for (const e of sc.events) d.mode._event(e); // (its hops and landings: i is 0, yours)
     },
 

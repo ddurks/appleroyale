@@ -1644,6 +1644,7 @@
   const ME = ["x", "z", "y", "vx", "vz", "vy", "kx", "kz", "fx", "fz", "stun", "want", "held", "grounded"];
 
   const online = {
+    fall: true, // (no drop-in of its own: online3d.js draws the apples falling in)
     mine: ["jump", "land"],
     amounts: ["land"],
 
@@ -1680,7 +1681,7 @@
       const m = d.mode;
       const r = m.round;
       r.t = lerp(s0.rc, s1.rc, f);
-      r.phase = s1.ph === "lobby" ? "count" : s1.ph === "playing" ? "play" : "over";
+      r.phase = s1.ph === "countdown" ? "count" : s1.ph === "playing" ? "play" : "over";
       r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
       const predicting = d.predicting();
       r.apples.forEach((a, L) => {

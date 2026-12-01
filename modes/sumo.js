@@ -1554,18 +1554,6 @@
       const me = r.apples[0];
       const from = r.events.length;
       r._move(me, input);
-      if (d.phase === "lobby" || !d.phase) {
-        // The lobby's stump holds whoever's on it (Round.lobby).
-        const edge = RINGS[0].r - R;
-        const dist = Math.hypot(me.x, me.z);
-        if (dist > edge) {
-          const ux = me.x / dist, uz = me.z / dist;
-          const out = me.vx * ux + me.vz * uz;
-          me.x = ux * edge;
-          me.z = uz * edge;
-          if (out > 0) (me.vx -= out * ux), (me.vz -= out * uz);
-        }
-      }
       if (again) r.events.length = from;
     },
 
@@ -1598,9 +1586,9 @@
         a.alive = a.state !== "fall" && a.state !== "out";
       });
       r.left = r.apples.filter((a) => a.alive).length;
-      // The game's state: lobby → play → over (its win event says over;
-      // this, if that was missed). Its lobby clock only times the drop-in
-      // (on into the round, if that starts before everyone's down).
+      // The game's state: lobby (online, the round's 3-2-1, everyone
+      // dropping in) → play → over (its win event says over; this, if that
+      // was missed). Its lobby clock only times the drop-in.
       m.lobbyT -= d.dt;
       if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
       else if (s1.ph === "over" && m.state !== "over") {
