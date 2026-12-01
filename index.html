@@ -489,6 +489,14 @@
       #title .play button span {
         flex: 1;
       }
+      /* Single player's apple at the right, across from multiplayer's. */
+      #title .solo button {
+        flex-direction: row-reverse;
+        padding: 0 0 0 10px;
+      }
+      #title .solo button img {
+        margin: 0 10px 3px 0;
+      }
       /* A game: its picture (tools/thumbs.js) on the left, its name and line
          on the right. */
       #games .which button {
