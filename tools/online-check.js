@@ -43,8 +43,78 @@ const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padS
 // your apple, a count), to give { x, z, tap } in place of wandering about.
 // checks(seen, check): of what the first page showed through the round
 // (seen.banners, seen.status, seen.mine: the words, numbers as N;
-// seen.alive: how many were left, as it changed; seen.looks: every look).
+// seen.alive: how many were left, as it changed; seen.looks: every look,
+// and seen.looksB the second page's at the same moments). For a game whose
+// round isn't ten apples by seat, run in the page too: apple (r, L) → the
+// apple of the player the page numbers L; left (r) → how many are left;
+// look (s, r, d) → more of the game (s) to keep in each look, as its `own`.
 const CHECKS = {
+  bunch: {
+    apple: `(r, L) => r.apples[r.players[L].slot]`,
+    left: `(r) => r.left`,
+    look: `(s, r, d) => ({
+      t: r.t,
+      hx: r.hx,
+      yaw: s.yaw,
+      slot: d.me() ? d.me().s : -1,
+      stars: Array.from(s.stars, (star) => star.node.isEnabled()),
+      tags: Array.from(s.tags.els, (el) => (el.style.display === "none" ? "" : el.textContent)),
+      out: Array.from({ length: 10 }, (_, k) => !!s.outTags[k]),
+    })`,
+    // Pushed right as the round starts (which one is you?); then at the
+    // nearest apple, whoever's it is, and a lunge once it's near. (The keys
+    // are the screen's: the camera may be turned.)
+    steer: `(r, me, t) => {
+      if (!me) return null;
+      if (r.t < 1.5) return { x: 1, z: 0 };
+      const near = r.apples.filter((a) => a !== me && a.here).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+      if (!near) return null;
+      const x = near.x - me.x, z = near.z - me.z, c = Math.cos(royale.solo.yaw), s = Math.sin(royale.solo.yaw);
+      return { x: x * c - z * s, z: x * s + z * c, tap: Math.hypot(x, z) < 3 && t % 6 === 0 };
+    }`,
+    // Nobody's told whose an apple is, but its own page; and, when the
+    // rules show it, everyone.
+    checks(seen, check) {
+      const playing = (l) => l.ph === "playing" && l.state === "play";
+      const pairs = seen.looks.map((a, n) => [a, seen.looksB[n]]).filter((p) => p.every(playing));
+      const seats = (l, on) => on.flatMap((yes, k) => (yes ? [(k + l.you) % 10] : [])).sort(); // the players page l numbers k, by seat
+      const here = pairs.map(([a]) => a.round.apples.filter((x) => x.here).length);
+      check(seen.banners.has("which one is you?"), `"which one is you?" as the bunch tumbles in`);
+      check(Math.max(...here) === 46 && Math.min(...here) < 30, `46 apples in the pen, and the pickers take the windfalls away (down to ${Math.min(...here)})`);
+      check(Math.min(...pairs.map(([a]) => a.own.hx)) < 8, "the logs roll in");
+      check([...seen.mine].some((m) => /lunge (ready|in N)/.test(m)), "whether you can lunge, at the top right");
+      for (const [name, i, j] of [["A", 0, 1], ["B", 1, 0]]) {
+        const mine = pairs.filter((p) => p[i].own.slot >= 0);
+        const slot = mine.length ? mine[0][i].own.slot : -1;
+        // Which apple is yours: the one your stick moves, on the other page too.
+        const push = mine.filter((p) => p[i].own.t > 0 && p[i].own.t < 1.5);
+        const went = (k) => {
+          const [a, b] = [push[0][k], push[push.length - 1][k]].map((l) => l.round.apples[slot]);
+          return (b.x - a.x) * Math.cos(push[0][k].own.yaw) - (b.z - a.z) * Math.sin(push[0][k].own.yaw);
+        };
+        const [own, others] = push.length > 1 ? [went(i), went(j)] : [0, 0];
+        log(`${name}'s apple is slot ${slot}: pushed right as the round began, it went ${own.toFixed(2)} that way on ${name}'s page, ${others.toFixed(2)} on the other`);
+        check(own > 1 && others > 1, `${name}'s own apple is the one its stick moves, on both pages`);
+        // On the other page it's nobody's (no name, no colour), but while its own page has it shown (a look either side).
+        const k = (p) => (p[i].you - p[j].you + 10) % 10; // this page's player, as the other page numbers them
+        const told = mine.filter((p) => p[j].round.apples[slot].who >= 0 || p[j].own.stars[k(p)] || p[j].own.tags[k(p)]);
+        const looks = i ? seen.looksB : seen.looks;
+        const shown = (l) => !!l && l.round.apples.some((a) => a.who === 0 && a.shown > 0);
+        const ok = told.every((p) => [-2, -1, 0, 1, 2].some((n) => shown(looks[looks.indexOf(p[i]) + n])));
+        log(`${name}'s apple on the other page: nobody's in ${mine.length - told.length} looks, ${name}'s in ${told.length}`);
+        check(mine.length - told.length > 10 && ok, `the other page isn't told which is ${name}'s till the rules show it`);
+      }
+      const reveal = pairs.find(([a, b]) => seats(a, a.own.stars).some((s) => seats(b, b.own.stars).includes(s)));
+      check(!!reveal, `a player shown on both pages at once${reveal ? ` (seat ${seats(reveal[0], reveal[0].own.stars)}: "${reveal[0].own.tags.filter(Boolean)}" on A's, "${reveal[1].own.tags.filter(Boolean)}" on B's)` : ""}`);
+      const [la, lb] = [seen.looks, seen.looksB].map((looks) => looks[looks.length - 1]);
+      const [oa, ob] = [seats(la, la.own.out), seats(lb, lb.own.out)];
+      check(oa.length === 9 && !oa.includes(la.w) && oa.join() === ob.join(), `every knock-out on both pages (seats ${oa} on A's, ${ob} on B's; ${la.w} won)`);
+      for (const looks of [seen.looks, seen.looksB]) {
+        const left = looks.filter((l) => l.ph !== "lobby").map((l) => l.alive);
+        check(left[0] === 10 && left[left.length - 1] === 1 && left.every((n, at) => !at || n <= left[at - 1]), `the players left counted down, 10 to 1, on ${looks === seen.looks ? "A's" : "B's"}`);
+      }
+    },
+  },
   snatch: {
     // After the nearest apple with a leaf, a dash once it's near.
     steer: `(r, me, t) => {
@@ -170,8 +240,10 @@ async function tab(browser, name) {
 // ─── In the page ──────────────────────────────────────────────────────
 
 // What's on the screen and in the game's round, in one look.
+const OWN = CHECKS[GAME] || {};
 const LOOK = `(() => {
   const o = royale.online, s = royale.solo, r = s && s.round, d = o && o.d3, L = o && o.latest;
+  const me = d && d.me();
   const text = (id) => document.getElementById(id).textContent;
   const plain = (a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v === null || typeof v !== "object"));
   return {
@@ -179,8 +251,10 @@ const LOOK = `(() => {
     state: s && s.state, hud: text("hud"), mine: text("soloHud"),
     banner: document.getElementById("banner").style.display === "none" ? "" : text("banner"),
     round: r ? { apples: r.apples.map(plain) } : null,
-    alive: r ? r.apples.filter((a) => a.alive).length : 0,
-    names: d && s.apples ? s.apples.map((v, i) => d.nameOf(i)) : null,
+    me: me ? plain(me) : null,
+    alive: r ? (${OWN.left || "(r) => r.apples.filter((a) => a.alive).length"})(r) : 0,
+    names: d ? Array.from({ length: d.N }, (_, i) => d.nameOf(i)) : null,
+    own: r && d ? (${OWN.look || "() => null"})(s, r, d) : null,
     stick: !!(s && s.stick && s.stick.on),
     err: d && d.err ? Math.hypot(d.err.x, d.err.z) : 0,
   };
@@ -204,7 +278,7 @@ const play = (steer) => `(() => {
     const r = royale.solo && royale.solo.round;
     if (window.__stop || !r) return [...held].forEach((c) => set(c, false));
     t++;
-    const go = steer(r, r.apples[0], t) || { x: Math.cos(t / 23), z: Math.sin(t / 31), tap: t % 45 === 0 };
+    const go = steer(r, royale.online.d3.me(), t) || { x: Math.cos(t / 23), z: Math.sin(t / 31), tap: t % 45 === 0 };
     set("KeyD", go.x > 0.3), set("KeyA", go.x < -0.3), set("KeyW", go.z > 0.3), set("KeyS", go.z < -0.3);
     if (go.tap) {
       key("keydown", "Space");
@@ -295,23 +369,25 @@ const play = (steer) => `(() => {
     check(/waiting for the host|start when you're ready/i.test(la.hud) && /waiting for the host|start when you're ready/i.test(lb.hud), "the status line says who starts");
     check(la.stick && lb.stick, "both can move in the lobby");
 
-    // A's apple, steered right: at once on A's screen, the same on B's.
-    const mine = `royale.solo.round.apples[(${la.you} - ${lb.you} + 10) % 10]`; // A's, as B numbers them
-    const [x0, bx0] = [la.round.apples[0].x, await b.run(`${mine}.x`)];
+    // A's apple, steered right (whichever way that is, the way the game's
+    // camera looks): at once on A's screen, the same on B's.
+    const mine = `(${OWN.apple || "(r, L) => r.apples[L]"})(royale.solo.round, (${la.you} - ${lb.you} + 10) % 10)`; // A's, as B numbers them
+    const where = async () => [(await look(a)).me, await b.run(`(({ x, z }) => ({ x, z }))(${mine})`)];
+    const [a0, b0] = await where();
     const ms = await a.run(`new Promise((done) => {
-      const t0 = performance.now(), me = royale.solo.round.apples[0], x0 = me.x;
+      const t0 = performance.now(), me = royale.online.d3.me(), x0 = me.x, z0 = me.z;
       window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyD" }));
-      const poll = () => (me.x !== x0 ? done(performance.now() - t0) : performance.now() - t0 > 3000 ? done(-1) : requestAnimationFrame(poll));
+      const poll = () => (me.x !== x0 || me.z !== z0 ? done(performance.now() - t0) : performance.now() - t0 > 3000 ? done(-1) : requestAnimationFrame(poll));
       requestAnimationFrame(poll);
     })`);
     await sleep(700);
     await a.run(`window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyD" }))`);
     await sleep(900);
-    la = await look(a);
-    const [x1, bx1] = [la.round.apples[0].x, await b.run(`${mine}.x`)];
-    log(`A's apple: moving ${ms.toFixed(0)} ms after the key (${LAG} ms of lag each way); ${x0.toFixed(2)} → ${x1.toFixed(2)} on A's screen, ${bx0.toFixed(2)} → ${bx1.toFixed(2)} on B's`);
+    const [a1, b1] = await where();
+    const place = (p) => `(${p.x.toFixed(2)}, ${p.z.toFixed(2)})`;
+    log(`A's apple: moving ${ms.toFixed(0)} ms after the key (${LAG} ms of lag each way); ${place(a0)} → ${place(a1)} on A's screen, ${place(b0)} → ${place(b1)} on B's`);
     check(ms >= 0 && ms < 70, "your own apple moves at once (predicted)");
-    check(Math.abs(x1 - x0) > 0.5 && Math.abs(bx1 - bx0 - (x1 - x0)) < 0.6, "and the other page sees the same move");
+    check(Math.hypot(a1.x - a0.x, a1.z - a0.z) > 0.5 && Math.hypot(b1.x - b0.x - (a1.x - a0.x), b1.z - b0.z - (a1.z - a0.z)) < 0.6, "and the other page sees the same move");
 
     // The round: the host starts it, both play, to a winner.
     await start();
@@ -319,12 +395,13 @@ const play = (steer) => `(() => {
     const game = CHECKS[GAME] || {};
     await a.run(play(game.steer));
     await b.run(play(game.steer));
-    const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), mine: new Set(), alive: [], looks: [] };
+    const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
     const words = (s) => s.replace(/\d+/g, "N");
     let correction = 0;
     for (let i = 0; ; i++) {
       [la, lb] = [await look(a), await look(b)];
       seen.looks.push(la);
+      seen.looksB.push(lb);
       if (la.banner) seen.banners.add(words(la.banner));
       if (lb.banner) seen.bannersB.add(words(lb.banner));
       seen.status.add(words(la.hud));
@@ -339,6 +416,7 @@ const play = (steer) => `(() => {
     await sleep(700);
     [la, lb] = [await look(a), await look(b)];
     seen.looks.push(la);
+    seen.looksB.push(lb);
     if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
     await a.shot("over");
     log("A's words:", [...seen.banners].map((s) => s.replace(/\n/g, " / ")).join(" | "));

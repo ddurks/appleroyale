@@ -25,10 +25,12 @@
 //                          from the snapshots either side of now, f of the
 //                          way from s0 to s1. Yours is left alone while
 //                          d.predicting() (it's predicted).
-//   event(d, e)            something the server says happened, to show:
+//   event(d, e, row)       something the server says happened, to show:
 //                          { type, i, j } (apples, as the game numbers
 //                          them; -1 for none), or { type, i, v } for the
-//                          types in `amounts`.
+//                          types in `amounts`. row: as the server sent it
+//                          ([id, step, type, ...]), for a game whose
+//                          events aren't of seats.
 //
 // and, for a game that has them:
 //
@@ -291,7 +293,7 @@
       const ev = { type, i };
       if (part.amounts && part.amounts.includes(type)) ev.v = e[4];
       else if (e[4] !== undefined) ev.j = this.local(e[4]);
-      part.event(this, ev);
+      part.event(this, ev, e);
     }
 
     // ── Words ──────────────────────────────────────────────────────

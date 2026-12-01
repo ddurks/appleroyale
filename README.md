@@ -185,6 +185,13 @@ bots.
   bots are handed only what a player sees (`Round.view`: each apple's
   place, moving and facing, and what `Watch` makes of it), never whose an
   apple is. The bunch is one apple drawn 46 times (thin instances).
+  Online, a page is sent no more than that either: every apple in the pen
+  by its slot (where, facing which way, doing what), and whose
+  only in the lobby, while it's shown, when it's knocked out or has won;
+  and, alone, which slot is its own player's (it predicts that apple), so
+  yours still answers your thumb at once. The round is dealt afresh as the
+  lobby ends, from a seed the server keeps, so neither the seed a page is
+  sent nor the lobby's slots say who's where.
 - **Apple Bowls** (`sling.js`): a prototype, and the one game here that's
   scored, not last one standing. Boules, with yourself for the bowl. Seen
   side on: a bent sapling on the left, a short run of boards in the grass
@@ -399,8 +406,9 @@ pixels.
 ## Online
 
 **Online** on the multiplayer screen plays the games the server runs
-against people (Branch Brawl, stump sumo, timber! and leaf snatch so far;
-the rest say "vs bots only" there: see "Putting a game online"):
+against people (Branch Brawl, stump sumo, timber!, leaf snatch and One of
+the Bunch so far; the rest say "vs bots only" there: see "Putting a game
+online"):
 
 - **A game (or Random)**: a public lobby of it. Other players walk around
   with you, and the round starts when it's full, 15 s after the first
@@ -452,7 +460,11 @@ server) is the one to copy for a game with a lobby of its own
 (`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo, One of the
 Bunch, Apple Bowls); timber! (`modes/timber.js`, `sims/timber.ts`) for one
 whose round counts itself in (`Round(seed, n, count)` and a `Bot` class:
-Vine Line).
+Vine Line). One of the Bunch (`modes/bunch.js`, `sims/bunch.ts`) is the
+one whose round isn't ten apples by seat (46 in a pen, and nobody told
+whose is whose): its Sim is its own, its `online` part has `me`, `place`,
+`paint` and `status`, and its events are of slots (`event`'s third
+argument).
 
 The games have one order, everywhere they're listed or their fingerprints
 compared: **`royale, stump, timber, snatch, vine, bunch, sling`**. A new
@@ -498,10 +510,10 @@ before and after, and compare).
     only, to predict from: no `Infinity`) and `ev` (events, `[type,
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
-    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch). A
-    snapshot can have 53 fields in all (26 are taken), so keep a game to
-    four or so: a list of rows, not a field for each thing. The server
-    won't start with a name used twice.
+    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch), `ba bp
+    bm` (bunch). A snapshot can have 53 fields in all (29 are taken), so
+    keep a game to four or so: a list of rows, not a field for each thing.
+    The server won't start with a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
     Snatch's is 270 bytes (stump's too). Send what the drawing reads,
     rounded; what the page can work out from the rest (who's out, who
@@ -551,7 +563,9 @@ before and after, and compare).
   (`paint`, `place`, `me`, `status`): `round.apples[i]` with `x`, `z`
   (`y`) and `alive`, apple 0 yours; `apples[i]` (the views) with `px`,
   `pz` (`py`), `colour`, `red` and `body`; `tags` (a `NameTags`),
-  `stick`, `active`.
+  `stick`, `active`. (Whatever `me` gives still needs `x`, `z` and a true
+  `alive` to be predicted; null when yours is out. `stick.read()` is sent
+  as it's read: a game whose camera turns turns it there.)
 - Things learnt putting snatch on:
   - What's drawn is 67 ms behind the newest snapshot, and an event is
     shown when the drawing reaches its step. Take what changes at a
