@@ -1,6 +1,6 @@
 // Vine Line: an orchard clearing seen from high above, and every apple on the
 // move, never stopping (you steer it), a vine growing out behind it. Touch a
-// vine, your own too, or the logs round the clearing's edge, and you're out.
+// vine, your own too, or the grass round the clearing's edge, and you're out.
 // Each vine has short gaps now and then to slip through, and a tap hops you
 // over one (then a wait before the next). Faster as the round goes on; the
 // last apple left wins.
@@ -20,8 +20,9 @@
   const STEP = 1 / 60;
   const N = 10; // apples: you and nine bots
   const BODY_R = 0.85; // an apple's body (common.js APPLE_R)
-  // The clearing: an oval, longer along z (up a portrait phone), ringed by
-  // a border of logs. An apple's middle may come within EDGE of it.
+  // The clearing: an oval of bare earth, longer along z (up a portrait
+  // phone), the grass round it its edge. An apple's middle may come within
+  // EDGE of it.
   const AX = 21;
   const AZ = 34;
   const EDGE = 0.75;
@@ -565,11 +566,10 @@
   const PITCH = 1.22;
   const VIEW_TOP = 0.74;
   const VIEW_BOTTOM = -0.96;
-  const SEEN = 0.9; // kept in view past the edge (its logs)
+  const SEEN = 0.9; // kept in view past the edge (the grass at it)
 
   const TREE_SCALE = [0.85, 1.05]; // Apple Toss's tree, 23 to 28 tall: 14 to 17 apples
   const TREES = 20;
-  const LOG_R = 0.42; // the logs round the edge
 
   // A vine: a half-round of PROFILE points across, along each piece. Each
   // apple's is one mesh holding up to VINE_CAP pieces, written into as they
@@ -865,13 +865,12 @@
       ground.material = Grass.soil(scene);
       ground.isPickable = false;
       this.grass = this._sowGrass();
+      this.grass.bare({ x: 0, z: 0, rx: AX, rz: AZ, oval: true }, ground.material);
 
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
-      this.bark = new BABYLON.Texture("./assets/bark.png", scene);
-      this.vineBark = this.bark.clone();
+      this.vineBark = new BABYLON.Texture("./assets/bark.png", scene);
       this.vineBark.level = 2.2; // (bark.png is dark: lightened, so the vines' colours show)
       this._addTrees(tree);
-      this._addEdge();
       this.vines = Array.from({ length: N }, (_, i) => new VineView(scene, i, this.vineBark, leaf));
       this._addApples(apple);
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
@@ -886,27 +885,11 @@
       window.vine = this; // handy for debugging in the console
     }
 
-    // The grass: kept short in the clearing, so the vines show over it;
-    // longer out under the trees.
+    // The grass: none in the clearing (bare earth, so the vines show);
+    // long round it and out under the trees.
     _sowGrass() {
       const inOval = (x, z, m) => (x / (AX + m)) ** 2 + (z / (AZ + m)) ** 2 < 1;
-      const grass = Grass.field(this.scene, { r1: AZ + 1, per: 3, tall: [0.12, 0.24], wide: [0.12, 0.18], skip: (x, z) => !inOval(x, z, 0) });
-      const ring = (r1, per, tall, wide, levels) => {
-        const n = Math.round(per * (Math.PI * r1 * r1 - Math.PI * AX * AZ));
-        const m = new Float32Array(16 * n);
-        let k = 0;
-        for (let tries = 0; k < n && tries < 4 * n; tries++) {
-          const r = r1 * Math.sqrt(Math.random());
-          const a = Math.random() * 2 * Math.PI;
-          const x = r * Math.cos(a);
-          const z = r * Math.sin(a);
-          if (inOval(x, z, 0.3)) continue;
-          Grass.blade(m, k++, x, 0, z, wide[0] + (wide[1] - wide[0]) * Math.random(), tall[0] + (tall[1] - tall[0]) * Math.random());
-        }
-        grass.addLayer(m.slice(0, 16 * k), levels);
-      };
-      ring(AZ + 14, 1.6, [0.45, 0.9], [0.16, 0.24], 2);
-      return grass;
+      return Grass.field(this.scene, { r0: AX - 1, r1: AZ + 14, per: 1.6, tall: [0.45, 0.9], wide: [0.16, 0.24], levels: 2, skip: (x, z) => inOval(x, z, -0.5) });
     }
 
     // Apple Toss's tree round the clearing, far enough out that its crown
@@ -926,27 +909,6 @@
           inst.parent = node;
           inst.isPickable = false;
         }
-      }
-    }
-
-    // The clearing's edge: a ring of logs, end to end round the oval.
-    _addEdge() {
-      const n = 22;
-      const path = (a) => new V3((AX + LOG_R * 0.6) * Math.cos(a), LOG_R * 0.75, (AZ + LOG_R * 0.6) * Math.sin(a));
-      const mat = new BABYLON.StandardMaterial("vineLogs", this.scene);
-      const tex = this.bark.clone();
-      tex.uScale = 1;
-      tex.vScale = 3;
-      mat.diffuseTexture = tex;
-      mat.specularColor = BABYLON.Color3.Black();
-      for (let k = 0; k < n; k++) {
-        const a0 = (2 * Math.PI * k) / n + 0.012;
-        const a1 = (2 * Math.PI * (k + 1)) / n - 0.012;
-        const pts = Array.from({ length: 7 }, (_, j) => path(lerp(a0, a1, j / 6)));
-        const log = BABYLON.MeshBuilder.CreateTube(`vineLog${k}`, { path: pts, radius: LOG_R * (0.9 + 0.2 * ((k * 0.618) % 1)), tessellation: 10, cap: BABYLON.Mesh.CAP_ALL }, this.scene);
-        log.material = mat;
-        log.isPickable = false;
-        log.freezeWorldMatrix();
       }
     }
 
@@ -1347,7 +1309,7 @@
     }
 
     // How far back the camera must be, and how far its middle's moved
-    // along the way it looks, to see the whole oval (and its logs) below the
+    // along the way it looks, to see the whole oval (and its edge) below the
     // HUD; and which way it looks.
     _frame(aspect) {
       const yaw = aspect > 1.15 ? Math.PI / 2 : 0;

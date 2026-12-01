@@ -26,6 +26,9 @@
 //   flatMaterial does), or better Grass.soil(scene), which is unlit and
 //   mottled in the same patches as the blades. Either matches the blades'
 //   roots, so the ground between reads as the shade down in the lawn.
+// - A patch of bare earth (a game's floor, the grass round it its edge):
+//   bare({ x, z, rx, rz, oval }, soil), with the ground's Grass.soil: no
+//   blades in it, short ones at its ragged edge, earth showing there.
 // - Each frame: update(dt, wind) (wind about 0.3 to 2; its sign is which
 //   way along x it blows), and, for apples standing in it,
 //   press([{ x, y, z, r }, …]) with r about an apple's width (1 to 1.2).
@@ -47,6 +50,18 @@ float grassPatch(vec2 at) {
   return 0.5 + 0.25 * sin(0.41 * at.x + 1.3 * sin(0.23 * at.y)) + 0.25 * sin(0.33 * at.y + 1.1 * sin(0.27 * at.x));
 }`;
 
+// How far a spot on the ground is outside the patch of bare earth (below 0,
+// in it): an oval or a rectangle, bare.xy its middle and bare.zw its
+// half-sizes, none if those are 0.
+const GRASS_BARE_GLSL = `
+float grassBare(vec2 at, vec4 bare, float oval) {
+  if (bare.z <= 0.0) return 1000.0;
+  vec2 d = abs(at - bare.xy);
+  float box = max(d.x - bare.z, d.y - bare.w);
+  float ring = (length(d / bare.zw) - 1.0) * min(bare.z, bare.w);
+  return mix(box, ring, oval);
+}`;
+
 BABYLON.Effect.ShadersStore.grassVertexShader = `
 precision highp float;
 attribute vec3 position; // across (x), up (y) and curled forward (z), a unit wide and tall
@@ -61,6 +76,8 @@ uniform vec3 eye; // the camera (for a flat one, far back along where it looks)
 uniform vec4 press[PRESS_MOST]; // the apples' feet (xyz) and how far round them blades give way (w, 0 for none)
 uniform float pressGive[PRESS_MOST]; // how far they've given way there: 1 trodden, 0 upright, below 0 springing back past
 uniform vec2 pressAxes; // (1, 1) round them on the ground, or (1, 0) by x alone (side on, Royale's lobby)
+uniform vec4 bare; // a patch of bare earth (grassBare)
+uniform float bareOval;
 varying float vUp;
 varying float vTint;
 varying float vGust;
@@ -68,6 +85,7 @@ varying float vMottle;
 varying float vAcross;
 varying vec2 vPicture;
 GRASS_PATCH
+GRASS_BARE
 void main() {
 #include<instancesVertex>
   vec3 root = finalWorld[3].xyz;
@@ -83,6 +101,8 @@ void main() {
   float mottle = grassPatch(root.xz);
   float up = uv.y; // 0 at the root, 1 at the tip
   float h = tall * tuft.z * (0.85 + 0.3 * mottle); // taller in some patches: the lawn rolls
+  // Nothing grows on the bare earth, and the blades at its edge are short, each as it likes: a ragged fringe.
+  h *= smoothstep(0.0, 0.7, grassBare(root.xz, bare, bareOval) + 0.4 * rnd - 0.1);
   // Seen from above, blades lie back further and broaden, so they show.
   float above = smoothstep(0.35, 0.9, normalize(eye - root).y);
   float curl = position.z + above * 0.5 * up * up;
@@ -125,7 +145,8 @@ void main() {
   gl_Position = viewProjection * vec4(p, 1.0);
 }`
   .replace(/PRESS_MOST/g, String(GRASS_PRESS_MOST))
-  .replace("GRASS_PATCH", GRASS_PATCH_GLSL);
+  .replace("GRASS_PATCH", GRASS_PATCH_GLSL)
+  .replace("GRASS_BARE", GRASS_BARE_GLSL);
 
 BABYLON.Effect.ShadersStore.grassFragmentShader = `
 precision highp float;
@@ -150,7 +171,7 @@ void main() {
 }`;
 
 // The ground under the grass (Grass.soil): unlit, mottled in the blades'
-// patches, with the brushwork.
+// patches, with the brushwork; brown earth where it's bare (its edge wavy).
 BABYLON.Effect.ShadersStore.grassSoilVertexShader = `
 precision highp float;
 attribute vec3 position;
@@ -166,13 +187,21 @@ BABYLON.Effect.ShadersStore.grassSoilFragmentShader = `
 precision highp float;
 uniform sampler2D picture;
 uniform vec3 soil;
+uniform vec4 bare;
+uniform float bareOval;
 varying vec3 vAt;
 GRASS_PATCH
+GRASS_BARE
 void main() {
   vec3 c = soil * (0.85 + 0.3 * grassPatch(vAt.xz));
+  vec3 earth = vec3(0.47, 0.33, 0.2) * (0.9 + 0.2 * grassPatch(0.8 * vAt.zx + 5.0));
+  float past = grassBare(vAt.xz, bare, bareOval) + 0.16 * sin(1.9 * vAt.x + 1.3 * sin(1.1 * vAt.z)) + 0.1 * sin(2.9 * vAt.z + 1.7 * sin(2.3 * vAt.x));
+  c = mix(earth, c, smoothstep(-0.2, 0.3, past));
   c *= 1.2 * texture2D(picture, 0.12 * vAt.xz).rgb;
   gl_FragColor = vec4(c, 1.0);
-}`.replace("GRASS_PATCH", GRASS_PATCH_GLSL);
+}`
+  .replace("GRASS_PATCH", GRASS_PATCH_GLSL)
+  .replace("GRASS_BARE", GRASS_BARE_GLSL);
 
 class Grass {
   // `matrices`: 16 numbers a blade (a Float32Array filled by Grass.blade).
@@ -185,7 +214,7 @@ class Grass {
     this.meshes = [this.mesh];
     this.mat = new BABYLON.ShaderMaterial("grassMat", scene, "grass", {
       attributes: ["position", "uv", "tuft"],
-      uniforms: ["world", "viewProjection", "time", "wind", "gustAt", "eye", "press", "pressGive", "pressAxes", "soil"],
+      uniforms: ["world", "viewProjection", "time", "wind", "gustAt", "eye", "press", "pressGive", "pressAxes", "soil", "bare", "bareOval"],
       samplers: ["picture"],
     });
     this.picture = new BABYLON.Texture("./assets/leaf.png", scene);
@@ -205,6 +234,18 @@ class Grass {
     this.mat.setArray4("press", this.pressed);
     this.mat.setFloats("pressGive", this.give);
     this.mat.setVector2("pressAxes", new BABYLON.Vector2(1, 1));
+    this.bare(null);
+  }
+
+  // A patch of bare earth, where nothing grows: its middle (x, z) and
+  // half-sizes (rx, rz), an `oval` or else a rectangle; null for none.
+  // `soil`: the ground's material (Grass.soil), to show earth there.
+  bare(patch, soil) {
+    const v = patch ? new BABYLON.Vector4(patch.x, patch.z, patch.rx, patch.rz) : BABYLON.Vector4.Zero();
+    for (const mat of soil ? [this.mat, soil] : [this.mat]) {
+      mat.setVector4("bare", v);
+      mat.setFloat("bareOval", patch && patch.oval ? 1 : 0);
+    }
   }
 
   // The apples standing in the grass, each frame: spots[i] = { x, y, z, r }
@@ -352,12 +393,14 @@ class Grass {
   static soil(scene, name = "soil") {
     const mat = new BABYLON.ShaderMaterial(name, scene, "grassSoil", {
       attributes: ["position"],
-      uniforms: ["world", "viewProjection", "soil"],
+      uniforms: ["world", "viewProjection", "soil", "bare", "bareOval"],
       samplers: ["picture"],
     });
     const picture = new BABYLON.Texture("./assets/leaf.png", scene);
     mat.setTexture("picture", picture);
     mat.setColor3("soil", BABYLON.Color3.FromArray(GRASS_SOIL_SEEN));
+    mat.setVector4("bare", BABYLON.Vector4.Zero());
+    mat.setFloat("bareOval", 0);
     mat.onDisposeObservable.add(() => picture.dispose());
     return mat;
   }

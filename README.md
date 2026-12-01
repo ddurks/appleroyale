@@ -161,11 +161,12 @@ bots.
 - **leaf snatch** (`snatch.js`): half the apples have a big leaf on the
   stem; tap to dash, and a dash into one with a leaf takes it. Every 12 s
   the wind blows out every apple without one, and fewer leaves are given
-  out again (10, 5, 3, 2, 1).
+  out again (10, 5, 3, 2, 1). The clearing is a round patch of bare earth
+  (`grass.js`'s `bare`), the grass round it its edge.
 - **Vine Line** (`vine.js`): Curve Fever in an oval clearing seen from
   high above. You never stop; drag to steer (the way you drag is the way
   you head, turning as fast as an apple can), and a vine grows out behind
-  you. Touch any vine (yours too) or the logs round the edge and you're
+  you. Touch any vine (yours too) or the grass round the bare earth and you're
   out. Each vine has a short gap now and then to slip through; tap to hop
   one (then a 4 s wait, the ring at your feet filling). Faster as it goes
   on, and the vines longer: each withers away behind its tip, the length

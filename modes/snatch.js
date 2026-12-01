@@ -519,11 +519,6 @@
   const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping into the clearing, in the lobby
   const BLOW_T = 0.5; // an apple caught leafless, blown up and away before it bursts
-  // The clearing's edge: logs lying end to end round it, their inner
-  // sides where an apple stops.
-  const LOGS = 10;
-  const LOG_R = 0.45;
-  const LOG_AT = (CLEAR_R + LOG_R) / Math.cos(Math.PI / LOGS); // their ends' corners, from the middle
   // A leaf on a stem: leaf.glb (3.7 long as modelled, its stalk's end 1.53
   // under its origin) at about an apple long, leaning back.
   const HELD = 0.7;
@@ -597,8 +592,9 @@
       window.snatch = this; // handy for debugging in the console
     }
 
-    // The clearing: short grass inside a ring of logs, longer out under
-    // the trees (grass.js tufts, as it says for a steep camera); Apple
+    // The clearing: a round patch of bare earth, the grass at its edge
+    // where an apple stops, long out under the trees (grass.js tufts, as it
+    // says for a steep camera, and its bare patch); Apple
     // Toss's tree, as tall as it is there against an apple, round about
     // but for the near side (nothing tall between you and the camera; a
     // few stumps there). The trees are one tree drawn many times
@@ -609,7 +605,8 @@
       ground.rotation.x = Math.PI / 2;
       ground.material = Grass.soil(scene);
       ground.isPickable = false;
-      this.grass = Grass.field(scene, { r1: CLEAR_R + 0.3, tall: [0.25, 0.45] });
+      this.grass = Grass.field(scene, { r0: CLEAR_R - 0.5, r1: 28, per: 2.5, tall: [0.5, 0.9], wide: [0.16, 0.24], levels: 2 });
+      this.grass.bare({ x: 0, z: 0, rx: CLEAR_R, rz: CLEAR_R, oval: true }, ground.material);
       const ring = (r0, r1, per, tall, wide, levels) => {
         const n = Math.round(per * Math.PI * (r1 * r1 - r0 * r0));
         const m = new Float32Array(16 * n);
@@ -620,33 +617,9 @@
         }
         this.grass.addLayer(m, levels);
       };
-      ring(CLEAR_R + 0.3, 28, 2.5, [0.5, 0.9], [0.16, 0.24], 2);
       ring(28, 90, 0.3, [0.5, 0.9], [0.2, 0.3], 1);
 
-      // The logs round the edge (bark.png, as timber!'s), a little over
-      // long so their ends cross.
-      const len = 2 * LOG_AT * Math.sin(Math.PI / LOGS) + 0.7;
-      const log = BABYLON.MeshBuilder.CreateCylinder("log", { diameter: 2 * LOG_R, height: len, tessellation: 14 }, scene);
-      const bark = new BABYLON.StandardMaterial("logBark", scene);
-      const tex = new BABYLON.Texture("./assets/bark.png", scene);
-      tex.uScale = 3;
-      tex.vScale = 6;
-      bark.diffuseTexture = tex;
-      bark.specularColor = BABYLON.Color3.Black();
-      log.material = bark;
-      log.isVisible = false;
-      log.isPickable = false;
-      for (let k = 0; k < LOGS; k++) {
-        const a = ((k + 0.5) * TAU) / LOGS;
-        const inst = log.createInstance(`log${k}`);
-        const r = CLEAR_R + LOG_R;
-        inst.position.set(r * Math.cos(a), LOG_R * 0.8, r * Math.sin(a));
-        inst.rotation.set(Math.PI / 2, -a, 0.1 * Math.sin(k * 5)); // along the edge, each turned on its axis its own way
-        inst.isPickable = false;
-        inst.freezeWorldMatrix();
-      }
-
-      // The trees: a ring just out from the logs, another behind, and
+      // The trees: a ring just out from the clearing, another behind, and
       // more far off, none on the near side.
       const places = [];
       const round = (n, r, spread, open) => {
