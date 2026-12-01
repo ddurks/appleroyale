@@ -100,7 +100,7 @@
         this.h.onRoom(m);
       } else if (m.t === "no") this.h.onNoRoom(m.why, !!this.rejoin);
       else if (m.t === "s") this.h.onSnapshot(m);
-      else if (m.t === "error") this.close(m.message || m.code || "server error");
+      else if (m.t === "err" || m.t === "error") this.close(m.msg || m.message || m.code || "server error"); // (the server's refusals: "This world is full")
     }
 
     // input: { move, button } (Royale), or the 3D games' stick: { move (its
