@@ -141,7 +141,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 
 ## Party 3d
 
-Five 3D games for ten apples (you and
+Six 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
@@ -180,6 +180,18 @@ bots.
   it's allowed growing through the round (an apple out, its vine withers
   away fast). Each vine is one mesh per apple, written into as it grows,
   never made again.
+- **One of the Bunch** (`bunch.js`): a bluffing game. The ten players are
+  tipped into a log pen with 36 windfalls that amble about on their own,
+  and every apple looks the same: no colours, no names, no marker on
+  yours, and a camera that never follows you. Move to find out which one
+  you are; walk as the windfalls do (short walks, stops, turns) or you're
+  spotted. Tap to lunge: into a player's apple, it's out (and you've a
+  thick skin: the next lunge bounces off you); into a windfall, you
+  sprawl and are shown, name and colour, for 3 s. The pickers take the
+  windfalls away one by one and the logs roll in as the pen empties. The
+  bots are handed only what a player sees (`Round.view`: each apple's
+  place, moving and facing, and what `Watch` makes of it), never whose an
+  apple is. The bunch is one apple drawn 46 times (thin instances).
 
 ## Apple Toss
 
