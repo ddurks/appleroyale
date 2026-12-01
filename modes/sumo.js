@@ -1599,9 +1599,10 @@
       });
       r.left = r.apples.filter((a) => a.alive).length;
       // The game's state: lobby → play → over (its win event says over;
-      // this, if that was missed). Its lobby clock only times the drop-in.
-      if (s1.ph === "lobby") m.lobbyT -= d.dt;
-      else if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
+      // this, if that was missed). Its lobby clock only times the drop-in
+      // (on into the round, if that starts before everyone's down).
+      m.lobbyT -= d.dt;
+      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
       else if (s1.ph === "over" && m.state !== "over") {
         m.state = "over";
         m.overT = 0;

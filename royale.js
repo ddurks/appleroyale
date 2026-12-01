@@ -115,6 +115,7 @@ const games = () => [...MODES, ...PARTY3D.list];
 // games.ts) list them when they compare rules; and of those, the ones played
 // online: Royale, and each 3D game with an `online` part (online3d.js).
 const GAME_ORDER = ["royale", "stump", "timber", "snatch", "vine", "bunch", "sling"];
+const RULES_DIGESTS = {}; // each online game's rules fingerprint, once worked out (_goOnline)
 const ONLINE_GAMES = GAME_ORDER.filter((id) => id === "royale" || PARTY3D.list.some((m) => m.id === id && m.online));
 // The single-player games, on the single player screen (their classes:
 // _buildSolo).
@@ -1781,7 +1782,8 @@ class Game {
     const name = this.playerName || "Apple";
     // Each online game's rules fingerprint, in GAME_ORDER, then the protocol's
     // version: the server's `hi` must say the same.
-    const digest = (id) => (id === "royale" ? APPLE_CORE.rulesDigest() : modeDigest(id, this._party3d(id).Rules));
+    // (Worked out once: each plays a headless round.)
+    const digest = (id) => (RULES_DIGESTS[id] ??= id === "royale" ? APPLE_CORE.rulesDigest() : modeDigest(id, this._party3d(id).Rules));
     const o = (this.online = {
       net: null,
       view: null, // what's shown: "royale", a 3D game's id, or "wait" (the lobby ground: a round's on without us)
