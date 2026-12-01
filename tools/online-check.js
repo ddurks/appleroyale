@@ -55,6 +55,7 @@ const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padS
 // status line says through a round (in place of counting who's left);
 // watch: run in both pages as the round starts, to keep what it likes in
 // window.__watch (given to checks as seen.watched: A's, then B's).
+// screen: the window's size, if not 900 by 700.
 const CHECKS = {
   bunch: {
     apple: `(r, L) => r.apples[r.players[L].slot]`,
@@ -138,6 +139,24 @@ const CHECKS = {
       check([...seen.mine].some((m) => /wind in N/.test(m)), `"wind in N" at the top right`);
       check(seen.alive.join(",") === "10,5,3,2,1", "10 → 5 → 3 → 2 → 1 apples");
       check([5, 3, 2, 1].every((n) => leaves.has(n)), "leaves given out wave by wave");
+    },
+  },
+  vine: {
+    screen: [600, 900], // (upright, as a phone: on a wide screen its camera's turned, and right isn't x)
+    // Round and round the middle, in from the edge; a hop now and then.
+    steer: `(r, me, t) => {
+      const [x, z] = [me.x / 21, me.z / 34];
+      const out = Math.hypot(x, z) - 0.45;
+      const [gx, gz] = [21 * (-z - 2 * out * x), 34 * (x - 2 * out * z)];
+      return { x: gx / Math.hypot(gx, gz), z: gz / Math.hypot(gx, gz), tap: t % 60 === 10 };
+    }`,
+    // Each vine: the pieces laid, and how many of them are drawn (not withered away).
+    look: `(s, r) => s.vines.map((v, i) => ({ laid: r.apples[i].segs.length, drawn: v.n - v.from }))`,
+    checks(seen, check) {
+      const vines = seen.looks[seen.looks.length - 1].own;
+      check(seen.alive[0] === 10 && seen.alive[seen.alive.length - 1] === 1 && seen.alive.every((n, k) => !k || n < seen.alive[k - 1]), `apples out one by one: ${seen.alive.join(" → ")}`);
+      check(seen.looks.some((l) => l.round.apples[0].y > 0), "your apple hops");
+      check(vines.every((v) => v.drawn <= v.laid) && vines.some((v) => v.drawn > 20), `the vines at the end: ${vines.map((v) => `${v.drawn} of ${v.laid}`).join(", ")} pieces drawn`);
     },
   },
   // Apple Bowls: turns and points, nobody out, and nothing to walk about
@@ -373,7 +392,8 @@ async function tab(browser, name) {
     else if (method === "Log.entryAdded" && p.entry.level === "error" && !/navigator\.vibrate/.test(p.entry.text)) errors.push(`${p.entry.text} ${p.entry.url || ""}`);
   });
   for (const domain of ["Runtime", "Log", "Page"]) await send(`${domain}.enable`);
-  await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 700, deviceScaleFactor: 1, mobile: false });
+  const [width, height] = (CHECKS[GAME] || {}).screen || [900, 700];
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   const run = async (expression) => {
     const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (exceptionDetails) throw new Error(`${name}: ${expression.slice(0, 160)}: ${exceptionDetails.exception?.description || exceptionDetails.text}`);
