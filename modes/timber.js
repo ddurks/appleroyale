@@ -1256,7 +1256,8 @@
         this.camera.rotation.y += this.shake * Math.sin(67 * this.time);
         this.shake *= Math.exp(-10 * dt);
       }
-      if (this.state === "descend") this.camera.rotation.x -= INTRO_PITCH * (1 - fallEase(this.t / DESCEND));
+      const descendTime = this.online ? this.online.fallT : this.state === "descend" ? this.t : DESCEND;
+      if (descendTime < DESCEND) this.camera.rotation.x -= INTRO_PITCH * (1 - fallEase(descendTime / DESCEND));
       this._names();
     }
 

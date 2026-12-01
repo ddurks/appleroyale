@@ -147,19 +147,18 @@ with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
 Royale (`NameTags`), the bots in Royale's colours (`otherColour` in
 `common.js`), and Royale's words at the end (`wonWords`: tap, or **R**, to
-play again). One control for all, Royale's: drag anywhere to
-move, tap for the button, hold still to hold it (WASD/arrows and Space),
-or tilt. Each file's rules run headless in node (`module.exports`), with no
+play again). Drag, tilt, or use WASD/arrows to move. Each game explains its action control. Each file's rules run headless in node (`module.exports`), with no
 Babylon, in fixed steps, and were tuned by playing bots against exploit
 bots.
 
-- **stump sumo** (`sumo.js`): hold still to wind up, pull back to aim (a
-  slingshot), let go to lunge; a tap is the smallest lunge; knock
+- **stump sumo** (`sumo.js`): swipe with a finger or mouse to lunge in that
+  direction. A longer swipe hits harder and takes longer to wind up. Knock
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
 - **leaf snatch** (`snatch.js`): half the apples have a big leaf on the
-  stem; tap to dash, and a dash into one with a leaf takes it. Every 12 s
+  stem. Swipe with a finger or mouse to dash and steal a leaf. A longer swipe
+  hits harder and takes longer to wind up. Every 12 s
   the wind blows out every apple without one, and fewer leaves are given
   out again (10, 5, 3, 2, 1). The clearing is a round patch of bare earth
   (`grass.js`'s `bare`), the grass round it its edge.

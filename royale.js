@@ -77,13 +77,9 @@ const ME_FIELDS = [
   "dropThrough", "squish", "squishV", "squishHold", "button",
 ];
 const CORRECTION_DECAY = 12; // 1/s: how fast a prediction correction is eased out
-// Online, between matches, everyone's in their room's clouds (modes/clouds.js,
-// drawn here on the title's sky): your apple drops from its place on the
-// multiplayer screen to them as the view comes in, the clouds rising into
-// it; or, back from a match, the view fades in and it drops in from above.
-const SKY_DROP_TIME = 1.1; // your apple, from the multiplayer screen to where it's falling to
-const SKY_RISE_TIME = 0.9; // the clouds rising into the view meanwhile
-const SKY_RISE = 9; // from this far under their places
+// Online, between matches, your apple drops into the clouds from the
+// multiplayer screen or from above when returning from a match.
+const SKY_DROP_TIME = 1.1;
 // A Branch Climber match begins with the core's carry up to the start slots
 // (its transition), drawn online as everyone falling from the sky into their
 // places, one after another, then landing with a squash.
@@ -1904,9 +1900,8 @@ class Game {
   }
 
   // Show `g` (the clouds, or a game): from the menu, the clouds (your
-  // apple dropping into them: _enterSky); then each match fades in over
-  // them as it begins, and they over it as it ends. A 3D game is built the
-  // first time (snapshots meanwhile dropped: it starts from the newest).
+  // apple dropping into them. Let the old lobby fade off the match as it
+  // begins. A 3D game builds on its first visit and starts at the newest snapshot.
   async _onlineView(g, s) {
     const o = this.online;
     if (o.switching) return;
@@ -1921,11 +1916,8 @@ class Game {
     o.view = g;
     if (o.btn && o.btn.classList) o.btn.classList.remove("busy");
     if (g === "clouds") return this._enterSky(from, s);
-    // A match: whatever was shown (the clouds, or the last match) fades away over it.
-    if (this.solo) {
-      this.fader.from(this.solo.scene, this.solo.camera);
-      this._endSolo();
-    } else this.fader.from(this.scene, this.camera);
+    if (from === "clouds") this.fader.from(this.scene, this.camera);
+    if (this.solo) this._endSolo();
     document.body.classList.remove("selecting");
     this.logo.show(false);
     this.logoOut = null;
@@ -2076,18 +2068,14 @@ class Game {
   // screen (skyView).
 
   // Into the clouds: from the multiplayer screen (from null), our apple
-  // dropping from its place there; or from a match, which fades away over
-  // them.
+  // dropping from its place there; or from a match, back in the clouds.
   _enterSky(from, s) {
     const o = this.online;
-    if (this.solo) {
-      this.fader.from(this.solo.scene, this.solo.camera);
-      this._endSolo();
-    } else if (from) this.fader.from(this.scene, this.camera);
+    if (this.solo) this._endSolo();
     // (From the multiplayer screen: where our apple's picture is on it, and the view then.)
     const cam = this.camera;
     const pic = !from && this._pictureAt();
-    const was = { l: cam.orthoLeft, r: cam.orthoRight, t: cam.orthoTop, b: cam.orthoBottom, x: cam.position.x, y: cam.position.y };
+    const was = { l: cam.orthoLeft, r: cam.orthoRight, t: cam.orthoTop, b: cam.orthoBottom };
     document.body.classList.remove("selecting", "titlescreen");
     document.body.classList.add("royale");
     this.logo.show(false);
@@ -2097,15 +2085,13 @@ class Game {
     this._clearRound();
     this.mode = "royale";
     this.state = "clouds";
+    document.body.classList.add("cloud-lobby");
     this.setBanner("");
-    // The title's sky, and its clouds (from the menu, as they are on the
-    // screen: _dropFrom).
     this._updateOrtho();
     this.column.setEnabled(false);
-    this.crown.setEnabled(true);
-    this.crown.position.y = cam.position.y + cam.orthoBottom - 1; // (the sky's clouds keep above it)
-    if (from) this.clouds.scatter();
-    this.clouds.show(true);
+    this.crown.setEnabled(false);
+    this.clouds.show(false);
+    this.lobbyClouds.show(false);
     // Our room's clouds, and every apple on them.
     const lobby = new CLOUDS.Lobby(s.seed);
     o.mirror = this.round = lobby.round;
@@ -2150,15 +2136,11 @@ class Game {
   // the view as it was there, moved to have our apple (me, just in) where
   // its picture was, and how big it's to be drawn at first to be the
   // picture's size; easing from there into the clouds' own (_skyOrtho).
-  // The sky's clouds are moved with it, so the screen doesn't change.
   _dropFrom(pic, was, me) {
     const cam = this.camera;
     const [w, h] = [was.r - was.l, was.t - was.b];
     const l = me.x - pic.fx * w;
     const t = me.y - APPLE_FOOT - cam.position.y + pic.fy * h;
-    const dx = l - was.l - was.x;
-    const dy = cam.position.y + t - was.t - was.y;
-    for (const c of this.clouds.clouds) c.mesh.position.x += dx, c.mesh.position.y += dy;
     return { ortho: { l, r: l + w, t, b: t - h }, k: (pic.h * h) / APPLE_BODY };
   }
 
@@ -2181,6 +2163,8 @@ class Game {
   _disposeSky() {
     if (!this.sky) return;
     this.sky.row.dispose();
+    this.lobbyClouds.show(true);
+    document.body.classList.remove("cloud-lobby");
     this.sky = null;
   }
 
@@ -2229,7 +2213,6 @@ class Game {
     if (!sky || !o.snaps.length) return;
     const lobby = sky.lobby;
     sky.t += dt;
-    this.clouds.update(dt);
     if (sky.drop && sky.t >= SKY_DROP_TIME) {
       sky.drop = null;
       this._renderVote();
@@ -2282,16 +2265,11 @@ class Game {
     while (o.events.length && o.events[0][1] <= o.renderK) this._onlineEvent(o.events.shift());
     lobby.place(o.renderK); // (the clouds as the others are drawn)
 
-    // The clouds rise into the view as it comes in; our apple comes from
-    // the multiplayer screen to where it's falling, shrinking to its size.
-    const rise = Math.min(1, sky.t / SKY_RISE_TIME);
-    const low = sky.t < SKY_RISE_TIME + 0.1 ? -SKY_RISE * (1 - rise) ** 2 : 0;
-    sky.row.update(low);
+    sky.row.update(this.camera);
     const alpha = o.acc / DT;
     for (const v of this.views) {
       v.mesh.setEnabled(v.core.alive);
       v.render(dt, v.index === this.humanIdx ? alpha : 1);
-      if (v.index !== this.humanIdx) v.mesh.position.y += low;
     }
     // Ours, the size of its picture at first, shrinking to its own (on its feet).
     const d = sky.drop;
@@ -2442,7 +2420,8 @@ class Game {
 
     // Camera: from the blended snapshots too (where play starts, as they fall in).
     const lerp = (x, y) => x + (y - x) * f;
-    this.camera.position.y = s1.ph === "transition" ? C.GAME_CAM_Y : lerp(s0.sy, s1.sy) + CAMERA_HALF_HEIGHT;
+    const pan = s1.ph === "transition" ? CAMERA_HALF_HEIGHT * (1 - fallEase(o.fallT / SKY_DROP_TIME)) : 0;
+    this.camera.position.y = s1.ph === "transition" ? C.GAME_CAM_Y + pan : lerp(s0.sy, s1.sy) + CAMERA_HALF_HEIGHT;
     this.ceilingY = m.scrollY + VIEW_HEIGHT;
 
     const alpha = o.acc / DT;

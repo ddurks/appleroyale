@@ -1,6 +1,6 @@
 // The clouds: where the players wait online between matches, voting on the
-// next game. A row of clouds drifts across the bottom of the sky, and the
-// players' apples stand and hop about on them by Branch Climber's own rules
+// next game. Cloud platforms drift above a stationary cloud floor. Players
+// stand and hop on both by Branch Climber's own rules
 // (core.js, the lobby phase): the clouds are the branches, one-way as
 // branches are, carrying whoever stands on one along with them. Nobody's
 // ever out here: an apple that falls past the clouds drops back in from
@@ -30,14 +30,14 @@
   const N = C.NUM_APPLES;
   const HALF_W = 12;
   const MIN_HALF_H = 9;
-  const COUNT = 9; // clouds in the row
+  const COUNT = 9; // moving platforms
   const SPAN = 44; // they go round in this, a cloud gone off one side (off any screen but the widest) coming back on the other
   const WIDE = [3.8, 5.4]; // a cloud's width (where it can be stood on)
-  const HIGH = [1.6, 2.6]; // its top, over the bottom of the sky
+  const HIGH = [[2.4, 3.2], [4.8, 6.4]]; // lower and upper platforms
   const SPEED = 0.45; // units a second, to the right, as the title's clouds go
   const DROP_Y = 56; // an apple comes in from up here: over the top of a phone's sky
   const FLOOR = -6; // and once it's this far under the bottom, it comes in again
-  const JOIN_LOW = 5; // an apple coming in at a height of its own comes in no lower than this
+  const JOIN_LOW = 8; // an apple coming in at a height of its own comes in no lower than this
 
   // A cloud's middle at step k (any k, a fraction too: the drawing's).
   const wrap = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
@@ -48,12 +48,14 @@
     // of them in yet (join).
     constructor(seed) {
       const rng = CORE.mulberry32(seed);
-      this.round = new CORE.Round({ seed }); // its lobby (its own phase from the start), with no ground
+      this.round = new CORE.Round({ seed });
+      this.round._branch(0, -C.BRANCH_HALF_THICK, 2 * HALF_W).solid = true;
       this.k = 0; // steps so far
       this.clouds = [];
       for (let i = 0; i < COUNT; i++) {
         const w = WIDE[0] + (WIDE[1] - WIDE[0]) * rng();
-        const top = HIGH[0] + (HIGH[1] - HIGH[0]) * rng();
+        const [low, high] = HIGH[i % HIGH.length];
+        const top = low + (high - low) * rng();
         const x0 = wrap(-SPAN / 2 + ((i + 0.5) * SPAN) / COUNT + 1.2 * (rng() - 0.5));
         const c = this.round._branch(x0, top - C.BRANCH_HALF_THICK, w);
         Object.assign(c, { x0, cloud: true, look: rng() }); // (look: which cloud it's drawn as)
@@ -136,8 +138,8 @@
   // The clouds the apples stand on (royale.js draws the rest, on the
   // title's sky): each is two of the title's cloud pictures (common.js
   // Clouds), one behind the apples and one in front, lower, so an apple
-  // standing on it sinks into it. new Row(scene, lobby); update(dy) each
-  // frame, the clouds where the lobby has them placed (dy lower); dispose().
+  // standing on it sinks into it. new Row(scene, lobby); update(camera) each
+  // frame; dispose().
   // Needs common.js.
 
   // Each layer's top this far over where the cloud's stood on, it this
@@ -162,32 +164,48 @@
         mat.backFaceCulling = false; // (a mirrored cloud is a flipped plane)
         return mat;
       });
-      // Each cloud's pictures by its `look`, the same for everyone.
       this.pieces = lobby.clouds.map((c) =>
-        LAYERS.map((layer, j) => {
-          const [rx, ry, rw, rh] = CLOUD_RECTS[Math.floor(((c.look * 7.3 + j * 0.41) % 1) * CLOUD_RECTS.length)];
-          const mesh = BABYLON.MeshBuilder.CreatePlane(`skyCloud`, { size: 1, updatable: true }, scene);
-          const [u0, u1, v0, v1] = [rx / 1024, (rx + rw) / 1024, 1 - (ry + rh) / 240, 1 - ry / 240];
-          mesh.updateVerticesData(BABYLON.VertexBuffer.UVKind, [u0, v0, u1, v0, u1, v1, u0, v1]);
-          const w = c.w * layer.wide;
-          const h = (w * rh) / rw;
-          mesh.scaling.set((c.look * 10) % 2 < 1 === !j ? w : -w, h, 1);
-          mesh.material = this.mats[j];
-          mesh.renderingGroupId = layer.group;
-          mesh.isPickable = false;
-          return { mesh, h, layer };
-        }),
+        LAYERS.map((layer, j) => this.makePiece(scene, c.look, j, c.w * layer.wide)),
+      );
+      // The bank is drawn across the viewport and stays pinned to its bottom.
+      this.bank = Array.from({ length: 10 }, (_, i) =>
+        LAYERS.map((_, j) => this.makePiece(scene, (i * 0.37) % 1, j, 1)),
       );
     }
 
-    update(dy = 0) {
+    makePiece(scene, look, j, w) {
+      const layer = LAYERS[j];
+      const [rx, ry, rw, rh] = CLOUD_RECTS[Math.floor(((look * 7.3 + j * 0.41) % 1) * CLOUD_RECTS.length)];
+      const mesh = BABYLON.MeshBuilder.CreatePlane("skyCloud", { size: 1, updatable: true }, scene);
+      const [u0, u1, v0, v1] = [rx / 1024, (rx + rw) / 1024, 1 - (ry + rh) / 240, 1 - ry / 240];
+      mesh.updateVerticesData(BABYLON.VertexBuffer.UVKind, [u0, v0, u1, v0, u1, v1, u0, v1]);
+      const h = (w * rh) / rw;
+      mesh.scaling.set((look * 10) % 2 < 1 === !j ? w : -w, h, 1);
+      mesh.material = this.mats[j];
+      mesh.renderingGroupId = layer.group;
+      mesh.isPickable = false;
+      return { mesh, h, layer };
+    }
+
+    update(camera) {
       this.lobby.clouds.forEach((c, i) => {
-        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.over - h / 2 + dy, layer.z);
+        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.over - h / 2, layer.z);
+      });
+      const left = camera.position.x + camera.orthoLeft;
+      const bottom = camera.position.y + camera.orthoBottom;
+      const stride = (camera.orthoRight - camera.orthoLeft) / (this.bank.length - 1);
+      this.bank.forEach((row, i) => {
+        row.forEach(({ mesh, layer }, j) => {
+          const x = left + stride * (i + 0.25 * j);
+          mesh.scaling.x = Math.sign(mesh.scaling.x) * stride * 1.65;
+          mesh.scaling.y = j ? 2 : 2.6;
+          mesh.position.set(x, bottom + layer.over - 0.65, layer.z);
+        });
       });
     }
 
     dispose() {
-      for (const row of this.pieces) for (const { mesh } of row) mesh.dispose();
+      for (const row of [...this.pieces, ...this.bank]) for (const { mesh } of row) mesh.dispose();
       for (const mat of this.mats) mat.dispose();
       this.tex.dispose();
     }

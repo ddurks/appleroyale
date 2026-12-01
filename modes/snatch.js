@@ -1,5 +1,5 @@
 // Leaf Snatch: ten apples in a clearing in the orchard, and only some of
-// them with a big leaf on the stem. Tap to dash; dash into an apple with a
+// them with a big leaf on the stem. Swipe to dash; dash into an apple with a
 // leaf to take it. Every so often the wind comes through: every apple
 // without a leaf is out, and fewer leaves are given out again. A leaf
 // weighs you down a little, and a dash that misses leaves you open. The
@@ -30,10 +30,10 @@
   const LEAF_PACE = 0.88; // of your pace, with a leaf
   const BUMP_E = 0.5; // how bouncy two apples are, walking into each other
 
-  // The dash: a tap, along the stick (or the way you face). It carries you
-  // with no steering for DASH_T; one that lands gets its feet back in
-  // HIT_T, one that misses only in MISS_T, crawling. Then COOL_T before the
-  // next. A tap up to BUFFER early still dashes, once it can.
+  // Players wind up in their swipe's direction. Longer swipes charge
+  // longer and launch faster. Bots keep their buffered dash.
+  const SWIPE_WIND = [0.1, 0.4];
+  const SWIPE_SPEED = 0.45; // fraction of full dash speed at minimum power
   const DASH_V = 13;
   const DASH_T = 0.22;
   const DASH_DRAG = 2.5;
@@ -103,10 +103,10 @@
           i,
           x, z, vx: 0, vz: 0,
           fx: -x / SPAWN_R, fz: -z / SPAWN_R, // facing: the middle
-          state: "free", // free, dash, hit, miss, stun, out
+          state: "free", // free, wind, dash, hit, miss, stun, out
           st: 0, // seconds in that state
           cool: 0,
-          want: Infinity, // seconds since the button was pressed (Infinity: used)
+          want: Infinity, // bot press age, or swipe power while winding up
           held: false,
           leaf: false,
           safe: 0, // seconds till its leaf can be taken
@@ -216,22 +216,29 @@
       a.st += DT;
       a.cool = Math.max(0, a.cool - DT);
       a.safe = Math.max(0, a.safe - DT);
-      // The button: a press (held down doesn't dash on and on), or one made
-      // just before it could.
-      if (input.button && !a.held) a.want = 0;
-      else a.want += DT;
+      const pressed = input.button && !a.held;
       a.held = !!input.button;
       const len = Math.hypot(input.x, input.z);
       let grip = a.leaf ? LEAF_PACE : 1;
-      if (a.state === "free" && a.want <= BUFFER && a.cool <= 0 && !this.over) {
-        a.want = Infinity;
-        if (len > 0.2) (a.fx = input.x / len), (a.fz = input.z / len);
-        this._aim(a);
-        a.vx = a.fx * DASH_V;
-        a.vz = a.fz * DASH_V;
-        this._set(a, "dash");
-        this.events.push({ type: "dash", i: a.i });
-        return this._slide(a, DASH_DRAG);
+      if (a.bot && a.state !== "wind") a.want = pressed ? 0 : a.want + DT;
+      if (a.state === "free" && a.cool <= 0 && !this.over) {
+        if (a.bot && a.want <= BUFFER) {
+          if (len > 0.2) (a.fx = input.x / len), (a.fz = input.z / len);
+          this._aim(a);
+          return this._launch(a, DASH_V);
+        }
+        if (!a.bot && pressed && len >= 0.15) {
+          this._set(a, "wind");
+          a.want = Math.min(1, len);
+          a.fx = input.x / len;
+          a.fz = input.z / len;
+        }
+      }
+      if (a.state === "wind") {
+        grip *= 0.3;
+        if (a.st >= SWIPE_WIND[0] + (SWIPE_WIND[1] - SWIPE_WIND[0]) * a.want) {
+          return this._launch(a, DASH_V * (SWIPE_SPEED + (1 - SWIPE_SPEED) * a.want));
+        }
       }
       if (a.state === "dash") {
         if (a.st >= DASH_T) {
@@ -249,14 +256,23 @@
           a.cool = COOL_T;
         }
       }
-      if (this.over) grip = 0;
+      if (this.over || (!a.bot && input.button)) grip = 0;
       a.vx += input.x * ACC * grip * DT;
       a.vz += input.z * ACC * grip * DT;
-      if (len > 0.2 && grip > 0.3) {
+      if (a.state !== "wind" && len > 0.2 && grip > 0.3) {
         a.fx = input.x / len;
         a.fz = input.z / len;
       }
       this._slide(a, DRAG);
+    }
+
+    _launch(a, speed) {
+      a.want = Infinity;
+      a.vx = a.fx * speed;
+      a.vz = a.fz * speed;
+      this._set(a, "dash");
+      this.events.push({ type: "dash", i: a.i });
+      return this._slide(a, DASH_DRAG);
     }
 
     // A dash aimed near an apple whose leaf it could take goes straight at
@@ -523,7 +539,7 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "leaf snatch";
-  const HOW_TO = "tap to dash: dash into an apple with a leaf to take it\nno leaf when the wind comes? you're out!";
+  const HOW_TO = "swipe to dash and steal a leaf · longer swipes wind up longer and hit harder\nno leaf when the wind comes? you're out!";
   const LOBBY_TIME = 8; // seconds in the clearing, no leaves yet, before the round (royale.js's)
   const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
   const WIND_T = 0.9; // "wind!" up this long, at a cut
@@ -568,7 +584,7 @@
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
       this.jolt = new Jolt();
-      this.stick = new Stick(canvas);
+      this.stick = new Stick(canvas, { swipe: true });
       this.shake = 0;
       this.clock = 0;
       this.acc = 0;
@@ -922,11 +938,11 @@
       this.grass.update(dt, 0.8 + 0.4 * Math.sin(0.25 * this.clock) + 2.4 * coming * coming + (this.windT > 0 ? 2 : 0));
       if (this.online) this.online.update(dt); // the server's round (online3d.js)
       else if (this.state === "lobby" || this.state === "play") {
-        const s = this.stick.read();
-        const you = [{ x: s.x, z: s.y, button: s.button }];
         this.acc += dt;
         while (this.acc >= DT) {
           this.acc -= DT;
+          const s = this.stick.read();
+          const you = [{ x: s.x, z: s.y, button: s.button }];
           for (const v of this.apples) {
             v.px = r.apples[v.i].x;
             v.pz = r.apples[v.i].z;
@@ -1087,6 +1103,9 @@
       if (a.state === "dash") {
         tall = 1.12;
         tilt = -0.4;
+      } else if (a.state === "wind") {
+        tall = 0.78;
+        tilt = 0.2;
       } else if (a.state === "miss") {
         tall = 0.85;
         tilt = 0.2 * Math.sin(a.st * 18);
@@ -1146,7 +1165,7 @@
       if (r.over && v.i === r.winner) face = "elated";
       else if (v.hurt > 0) face = "grimace";
       else if (v.glad > 0) face = "elated";
-      else if (a.state === "dash") face = "frown";
+      else if (a.state === "dash" || a.state === "wind") face = "frown";
       else if (a.state === "miss") face = "o";
       else if (r.phase === "chase" && !a.leaf && left < 3) face = "woah";
       v.face.set(face);
@@ -1277,7 +1296,7 @@
   // lists are the server's (drawvidverse's games/appleroyale/sims/snatch.ts),
   // by index: an apple's states, and what m3 brings of yours.
 
-  const STATES = ["free", "dash", "hit", "miss", "stun", "out"];
+  const STATES = ["free", "dash", "hit", "miss", "stun", "out", "wind"];
   const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "cool", "want", "held", "leaf", "safe"];
 
   const online = {

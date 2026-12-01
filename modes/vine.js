@@ -1229,7 +1229,8 @@
       this._text();
       this._fit();
       this.jolt.update(dt, this.camera);
-      if (this.state === "descend") this.camera.rotation.x -= INTRO_PITCH * (1 - fallEase(this.t / DESCEND));
+      const descendTime = this.online ? this.online.fallT : this.state === "descend" ? this.t : DESCEND;
+      if (descendTime < DESCEND) this.camera.rotation.x -= INTRO_PITCH * (1 - fallEase(descendTime / DESCEND));
       this._names();
     }
 

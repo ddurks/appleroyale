@@ -1,6 +1,6 @@
 // Stump Sumo: ten apples on the sawn top of a huge old stump in an orchard,
 // shoving each other off it (Mario Party's Bumper Balls). Hold the button to
-// wind up a lunge, let go to charge; one that lands sends the other apple
+// swipe to wind up a lunge; one that lands sends the other apple
 // flying, one that misses can carry you over the edge. The stump's outer
 // rings crack off piece by piece as the round goes on. The last apple on it
 // wins.
@@ -28,9 +28,9 @@
   const BUMP_E = 0.5; // how bouncy two apples are, walking into each other
   const FLY_E = 0.15; // …and with one of them knocked flying: they share it, no billiards
 
-  // The lunge: hold to wind up (slowed to a crawl, aiming with the stick),
-  // let go to charge. Its speed from how long it was wound; it carries you
-  // with no steering for LUNGE_T, then you get your feet back over RECOVER_T.
+  // Players swipe to set direction and power. Bots aim as they wind up.
+  // A lunge carries you without steering for LUNGE_T, then you recover.
+  const SWIPE_WIND = [0.12, 0.55]; // shorter swipes wind up faster
   const WIND_MIN = 0.25; // seconds held before it starts to build (let go sooner: no lunge)
   const FEINT = true;
   const FEINT_COOL = 0.3; // after letting go too soon, before the next wind-up
@@ -100,7 +100,8 @@
     return (v / LUNGE_DRAG) * (1 - k) + (v * k) / DRAG;
   };
 
-  const offBalance = (a) => a.state === "wind" || (a.state === "recover" && !a.landed);
+  const winding = (a) => a.state === "wind" || a.state === "swipe";
+  const offBalance = (a) => winding(a) || (a.state === "recover" && !a.landed);
 
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -165,9 +166,10 @@
           i,
           x, z, vx: 0, vz: 0, y: 0, vy: 0,
           fx: -x / SPAWN_R, fz: -z / SPAWN_R, // facing: the middle
-          state: "free", // free, wind, lunge, recover, stun, fall, out
+          state: "free", // free, wind, swipe, lunge, recover, stun, fall, out
           st: 0, // seconds in that state
           charge: 0,
+          held: false,
           bruises: 0, // lunges taken
           lungedAt: -Infinity, // when it last lunged (punchOf)
           lv: 0, // the lunge's speed, while lunging
@@ -297,9 +299,21 @@
       a.cool = Math.max(0, a.cool - DT);
       if (a.state === "fall") return;
       const len = Math.hypot(input.x, input.z);
+      const swiped = !a.bot && input.button && !a.held && len >= 0.15;
+      a.held = !!input.button;
       let grip = 1;
-      if (a.state === "free" && input.button && a.cool <= 0 && !this.over) this._set(a, "wind");
-      if (a.state === "wind") {
+      if (a.state === "free" && a.cool <= 0 && !this.over) {
+        if (swiped) {
+          this._set(a, "swipe");
+          a.charge = Math.min(1, len);
+          a.fx = input.x / len;
+          a.fz = input.z / len;
+        } else if (a.bot && input.button) this._set(a, "wind");
+      }
+      if (a.state === "swipe") {
+        grip = WIND_SLOW;
+        if (a.st >= SWIPE_WIND[0] + (SWIPE_WIND[1] - SWIPE_WIND[0]) * a.charge) return this._launch(a);
+      } else if (a.state === "wind") {
         grip = WIND_SLOW;
         a.charge = Math.min(1, Math.max(0, (a.st - WIND_MIN) / WIND_FULL));
         if (len > 0.2) {
@@ -310,17 +324,7 @@
           // Let go too soon: no lunge, just a flinch.
           this._set(a, "free");
           a.cool = FEINT_COOL;
-        } else if (!input.button) {
-          a.lv = lungeV(a.charge);
-          a.vx = a.fx * a.lv;
-          a.vz = a.fz * a.lv;
-          this.events.push({ type: "lunge", i: a.i, charge: a.charge }); // (before _set lets the charge go)
-          this._set(a, "lunge");
-          a.landed = false;
-          a.punch = punchOf(a, this.t);
-          a.lungedAt = this.t;
-          return this._slide(a, LUNGE_DRAG);
-        }
+        } else if (!input.button) return this._launch(a);
       } else if (a.state === "lunge") {
         if (a.st >= LUNGE_T) this._set(a, "recover");
         else return this._slide(a, LUNGE_DRAG);
@@ -335,14 +339,26 @@
           a.cool = COOL_T;
         }
       }
-      if (this.over) grip = 0;
+      if (this.over || (!a.bot && input.button)) grip = 0;
       a.vx += input.x * ACC * grip * DT;
       a.vz += input.z * ACC * grip * DT;
-      if (a.state !== "wind" && len > 0.2 && grip > 0) {
+      if (!winding(a) && len > 0.2 && grip > 0) {
         a.fx = input.x / len;
         a.fz = input.z / len;
       }
       this._slide(a, DRAG);
+    }
+
+    _launch(a) {
+      a.lv = lungeV(a.charge);
+      a.vx = a.fx * a.lv;
+      a.vz = a.fz * a.lv;
+      this.events.push({ type: "lunge", i: a.i, charge: a.charge });
+      this._set(a, "lunge");
+      a.landed = false;
+      a.punch = punchOf(a, this.t);
+      a.lungedAt = this.t;
+      return this._slide(a, LUNGE_DRAG);
     }
 
     _slide(a, drag) {
@@ -356,7 +372,7 @@
     _set(a, state) {
       a.state = state;
       a.st = 0;
-      if (state !== "wind") a.charge = 0;
+      if (!winding(a)) a.charge = 0;
     }
 
     _collide() {
@@ -671,7 +687,7 @@
   // An apple winding up or lunging with a at the end of its aim.
   function threatTo(round, a) {
     for (const o of round.apples) {
-      if (o === a || !o.alive || (o.state !== "wind" && o.state !== "lunge")) continue;
+      if (o === a || !o.alive || (!winding(o) && o.state !== "lunge")) continue;
       const wx = a.x - o.x, wz = a.z - o.z;
       const along = wx * o.fx + wz * o.fz;
       const side = Math.abs(wx * o.fz - wz * o.fx);
@@ -687,9 +703,9 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "stump sumo";
-  const HOW_TO = "knock them off the stump!";
-  const KEYS = "WASD or arrows to move · hold Space, let go to lunge";
-  const GESTURES = "drag to move · tap to shove\nhold, pull back and let go to lunge"; // on a touch screen (arena3d.js Stick)
+  const HOW_TO = "swipe to lunge and knock them off the stump!\nlonger swipes wind up longer and hit harder";
+  const KEYS = "WASD or arrows to move · swipe with the mouse to lunge";
+  const GESTURES = "drag to move"; // on a touch screen (arena3d.js Stick)
   const LOBBY_TIME = 8; // seconds on the stump, nothing cracking, before the round (royale.js's)
   const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
   const PITCH = 1; // the camera, looking down this far from level (radians)
@@ -837,9 +853,7 @@
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
       this.jolt = new Jolt();
-      // Hold still to wind up, pull back to aim, let go to lunge; a tap
-      // holds the button long enough for the smallest lunge.
-      this.stick = new Stick(canvas, { hold: true, sling: true, minHold: WIND_MIN + 2 * DT });
+      this.stick = new Stick(canvas, { swipe: true });
       this.shake = 0;
       this.clock = 0;
       this.acc = 0;
@@ -880,8 +894,7 @@
       window.sumo = this; // handy for debugging in the console
     }
 
-    // The orchard round the stump: grass (grass.js: tufts, as it says for
-    // a steep camera, swaying in a breeze) from the stump's foot out, and
+    // The orchard: bare dirt beneath the stump, grass swaying beyond it, and
     // apple trees round about, as tall as Apple Toss's against an apple
     // (some fifteen to twenty apples), far enough back that the camera's
     // never in one. The trees are one tree drawn thirty times (instances:
@@ -893,7 +906,9 @@
       ground.position.y = GROUND_Y;
       ground.material = Grass.soil(scene);
       ground.isPickable = false;
-      this.grass = Grass.field(scene, { y: GROUND_Y, r0: barkR(GROUND_Y) - 0.3, r1: 30 });
+      const baseRadius = barkR(GROUND_Y);
+      this.grass = Grass.field(scene, { y: GROUND_Y, r0: baseRadius - 0.3, r1: 30 });
+      this.grass.bare({ x: 0, z: 0, rx: baseRadius, rz: baseRadius, oval: true }, ground.material);
       const far = new Float32Array(16 * 15000);
       for (let i = 0; i < 15000; i++) {
         const r = Math.sqrt(lerp(30 * 30, 110 * 110, Math.random()));
@@ -1186,11 +1201,11 @@
       const r = this.round;
       if (this.online) this.online.update(dt); // the server's round (online3d.js)
       else if (this.state === "lobby" || this.state === "play") {
-        const s = this.stick.read();
-        const you = [{ x: s.x, z: s.y, button: s.button }];
         this.acc += dt;
         while (this.acc >= DT) {
           this.acc -= DT;
+          const s = this.stick.read();
+          const you = [{ x: s.x, z: s.y, button: s.button }];
           for (const v of this.apples) {
             v.px = r.apples[v.i].x;
             v.pz = r.apples[v.i].z;
@@ -1338,7 +1353,7 @@
       let tall = 1;
       let tilt = 0;
       const speed = Math.hypot(a.vx, a.vz);
-      if (a.state === "wind") {
+      if (winding(a)) {
         tall = 1 - 0.32 * a.charge - 0.05;
         tilt = 0.12 + 0.3 * a.charge;
       } else if (a.state === "lunge") {
@@ -1372,8 +1387,7 @@
       v.shadow.position.set(x, ground, z);
       v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - ground) * 0.08));
       v.shadow.setEnabled(y < 25);
-      if (a.state === "wind" && a.st >= WIND_MIN) {
-        // (Only once it's held long enough to lunge at all.)
+      if (a.state === "swipe" || (a.state === "wind" && a.st >= WIND_MIN)) {
         v.arrow.setEnabled(true);
         const len = travel(a.charge);
         v.arrow.position.set(x + a.fx * R, 0.05, z + a.fz * R);
@@ -1392,7 +1406,7 @@
       if (a.state === "fall") face = "woah";
       else if (r.over && v.i === r.winner) face = "elated";
       else if (v.hurt > 0) face = "grimace";
-      else if (a.state === "wind" || a.state === "lunge") face = "frown";
+      else if (winding(a) || a.state === "lunge") face = "frown";
       else if (this.state === "play" && !r.holds(x + a.vx * 0.3, z + a.vz * 0.3)) face = "o";
       v.face.set(face);
     }
@@ -1535,8 +1549,8 @@
   // lists are the server's (drawvidverse's games/appleroyale/sims/sumo.ts),
   // by index: an apple's states, and what m3 brings of yours.
 
-  const STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out"];
-  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed"];
+  const STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out", "swipe"];
+  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed", "held"];
 
   const online = {
     mine: ["lunge"],
@@ -1545,7 +1559,7 @@
 
     setMe(d, st) {
       const me = d.mode.round.apples[0];
-      Online3D.fill(me, ME, st, ["landed"]);
+      Online3D.fill(me, ME, st, ["landed", "held"]);
       me.state = STATES[st[ME.length]];
     },
 

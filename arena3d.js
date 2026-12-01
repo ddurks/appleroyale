@@ -43,6 +43,8 @@
   //           lifts (a charge, a wind-up). With `sling` on, dragging it
   //           aims, as a slingshot does: the stick points away from the pull.
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
+  //   swipe  with `swipe` on, a quick release sends the stroke's direction
+  //          and length as one button step. Space and taps do not act.
   //   pull    with `pull` on (a number of pixels: a full pull), a drag is a
   //           slingshot drawn back and nothing else: from where the finger
   //           landed (which stays put) the stick points away from the pull,
@@ -62,6 +64,9 @@
   const STICK_DEAD = 0.12;
   const SLOP = 10; // pixels a finger can wander and still be still (a tap, a hold)
   const TAP_T = 0.3; // seconds: lifted sooner (and still), a tap
+  const SWIPE_MIN = 24; // CSS pixels
+  const SWIPE_FULL = 120;
+  const SWIPE_T = 0.24; // seconds, to distinguish a swipe from steering
   const HOLD_T = 0.2; // …held still this long, a hold
   const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
   const FLICK_D = 30; // pixels up or down…
@@ -79,6 +84,7 @@
       this.move = null; // the finger steering, with its stick's middle (ox, oy)
       this.carry = null; // { x, y, t }: the stick as the last drag let go
       this.pulse = false; // a tap, till it's read
+      this.swipe = null;
       this.downAt = -Infinity; // when the button last went down (minHold)
       // The stick, drawn where the finger is: a ring, and a knob in it.
       this.ring = document.createElement("div");
@@ -158,7 +164,16 @@
         this.fingers.delete(e.pointerId);
         clearTimeout(f.timer);
         const t = now();
-        if (e.type === "pointerup" && f.kind === "new" && t - f.t0 < TAP_T) {
+        if (this.opts.swipe && e.type === "pointerup" && t - f.t0 <= SWIPE_T) {
+          const p = local(e);
+          const dx = p.x - f.x0, dy = f.y0 - p.y;
+          const length = Math.hypot(dx, dy);
+          if (length >= SWIPE_MIN) {
+            const power = Math.min(1, length / SWIPE_FULL);
+            this.swipe = { x: dx * power / length, y: dy * power / length, button: true };
+          }
+        }
+        if (!this.opts.swipe && e.type === "pointerup" && f.kind === "new" && t - f.t0 < TAP_T) {
           this.pulse = true;
           this.downAt = t;
           buzz(8);
@@ -201,12 +216,18 @@
         this.fingers.clear();
         this.move = this.carry = null;
         this.pulse = false;
+        this.swipe = null;
         this.downAt = -Infinity;
       }
       this._draw();
     }
 
     read() {
+      if (this.swipe) {
+        const swipe = this.swipe;
+        this.swipe = null;
+        return swipe;
+      }
       const k = (...codes) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
       let x = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
       let y = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown");
@@ -236,7 +257,7 @@
       }
       const button = !!hold || this.pulse || now() - this.downAt < (this.opts.minHold || 0) || this.keys.has("Space");
       this.pulse = false;
-      return this.opts.pull ? { x, y, button, pull } : { x, y, button };
+      return this.opts.pull ? { x, y, button, pull } : { x, y, button: !this.opts.swipe && button };
     }
 
     // The ring under a drag, or a slingshot's pull, faint.

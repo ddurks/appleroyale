@@ -375,7 +375,7 @@ const LOOK = `(() => {
 
 // Plays by the keys till window.__stop: wandering in loops, a tap now and
 // then, or as the game's `steer` says.
-const play = (steer) => `(() => {
+const play = (steer, swipe) => `(() => {
   const steer = ${steer || "() => null"};
   const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
   const held = new Set();
@@ -395,9 +395,19 @@ const play = (steer) => `(() => {
     set("KeyD", go.x > 0.3), set("KeyA", go.x < -0.3);
     if (royale.solo) set("KeyW", go.z > 0.3), set("KeyS", go.z < -0.3);
     if (go.tap) {
-      key("keydown", "Space");
+      if (${swipe}) {
+        const canvas = royale.solo.stick.canvas;
+        const rect = canvas.getBoundingClientRect();
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        const length = Math.hypot(go.x, go.z) || 1;
+        const pointer = (type, clientX, clientY) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: "mouse", button: 0, clientX, clientY }));
+        pointer("pointerdown", x, y);
+        pointer("pointerup", x + go.x / length * 100, y - go.z / length * 100);
+      } else {
+        key("keydown", "Space");
+        setTimeout(() => key("keyup", "Space"), 60);
+      }
       window.__taps++;
-      setTimeout(() => key("keyup", "Space"), 60);
     }
     setTimeout(tick, 50);
   };
@@ -492,7 +502,7 @@ const play = (steer) => `(() => {
       const game = CHECKS[match] || {};
       for (const t of [a, b]) {
         if (match === "sling") await t.until("royale.online.phase === 'playing' && royale.solo.stick.on", "Apple Bowls input enabled");
-        await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer)}`);
+        await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer, match === "stump" || match === "snatch")}`);
       }
       const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
       const words = (s) => s.replace(/\d+/g, "N");
