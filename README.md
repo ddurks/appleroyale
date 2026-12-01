@@ -55,7 +55,7 @@ the title.) What they share:
   in lowercase as the logo's are (names too), the red **Menu** button and
   the choice pills. `grass.js` and `sliceBurst.js` as before.
 
-## Branch Brawl (Royale)
+## Branch Climber (Royale)
 
 10 apples, 1 you + 9 bots. The screen scrolls up, faster as the round
 goes on — stay in frame to stay alive. The top of the screen is a ceiling
@@ -121,7 +121,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   (shown under your apple), **vs bots** or
   **online**, the bots' difficulty **Easy / Normal / Hard** (vs bots; keys
   **1–3**), then **Random** (a different game each round; **Enter**) or
-  **Branch Brawl** (Royale), **stump sumo** or **timber!** (online, Royale only); all
+  **Branch Climber** (Royale), **stump sumo** or **timber!** (online, Royale only); all
   remembered. Royale falls into the tree's lobby; a 3D game fades into its
   own lobby. Played out, it's on to the next (the same, or at random
   another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze, Apple
@@ -422,7 +422,7 @@ pixels.
 ## Online
 
 **Online** on the multiplayer screen plays the games the server runs
-against people (all seven: Branch Brawl, stump sumo, timber!, leaf snatch,
+against people (all seven: Branch Climber, stump sumo, timber!, leaf snatch,
 Vine Line, One of the Bunch and Apple Bowls; see "Putting a game
 online"):
 

@@ -108,7 +108,7 @@ const DIFFICULTY_KEY = "appleRoyale.difficulty";
 // The games of ten apples, picked after Local or Online (or one at random
 // each round): Royale (core.js) and the 3D party games (arena3d.js,
 // modes/*.js).
-const MODES = [{ id: "royale", name: "Branch Brawl" }];
+const MODES = [{ id: "royale", name: "Branch Climber" }];
 const MODE_KEY = "appleRoyale.mode";
 const games = () => [...MODES, ...PARTY3D.list];
 // Every game there is, in the one order the page and the server (its
