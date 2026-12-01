@@ -185,21 +185,25 @@ bots.
   bots are handed only what a player sees (`Round.view`: each apple's
   place, moving and facing, and what `Watch` makes of it), never whose an
   apple is. The bunch is one apple drawn 46 times (thin instances).
-- **Crate Crash** (`sling.js`): a prototype, and the first game that's
-  scored, not last one standing. Seen side on: a stack of crates, barrels,
-  pumpkins, baskets and jars of cider in the middle, five bent saplings
-  either side, an apple on each. You are the apple: pull back anywhere to
-  aim (a drag of 110 px is a full pull; the first part of the arc shows in
-  dots), and when the count runs out everyone is thrown at once, as pulled
-  then or as last let go; tap in the air to dive straight down. Whatever
-  you knock out, topple (a plank left on one end) or send smashing down (a
-  pumpkin, basket or jar that drops a row) is yours: crate and plank 1,
-  barrel 2 (it takes two hits), pumpkin 2, basket 3, jar 5. Five volleys,
-  each a new stack and a sapling higher up; the most points wins. Apples
-  thrown from opposite sides knock each other about in the air. Nothing
-  tumbles freely in the rules (pieces only drop straight down), so a round
-  is the same wherever it's played; the tumbling and splinters are drawn
-  on top. The stacks are pictures in text (`STACKS`).
+- **Apple Bowls** (`sling.js`): a prototype, and the one game here that's
+  scored, not last one standing. Boules, with yourself for the bowl. Seen
+  side on: a bent sapling on the left, a short run of boards in the grass
+  with a flag stood by it, and the apples waiting along a fence behind, in
+  the order they'll throw, their points on its rail. One at a time each is
+  slung from the sapling: pull back anywhere to aim (a drag of 120 px is a
+  full pull; the first part of the arc shows in dots) and let go (arrows
+  and Space on a keyboard); 3 s to do it in, from when the apple before
+  touches down. Come to rest on the boards for 3 points (the red mark, at
+  the flag), 2 (the cream either side) or 1 (anywhere else). Whoever's
+  there already is in the way: a flat throw knocks them along the boards,
+  a lob squeezes in on top and shoves them aside, and each one sent off
+  the end is a point. The nearest the flag holds it (the flag takes its
+  colour, and it wears a little one), a point each time another apple's
+  thrown while it does. After all ten the flag moves and they throw again,
+  whoever's ahead last; four rounds, the last worth double; the most
+  points wins. Nothing tumbles freely in the rules (an apple in the air is
+  a ball, on the boards it only rolls along them), so a round is the same
+  wherever it's played. The pull is `Stick`'s `pull` option (`arena3d.js`).
 
 ## Apple Toss
 
