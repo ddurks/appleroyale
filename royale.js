@@ -63,7 +63,7 @@ const SOLO_OUT = [0.35, 0.9]; // a solo game's picture fades from over the sky b
 const INTERP_STEPS = 4;
 // The server's message format (its engine.ts PROTOCOL): checked along with
 // the rules, so a page that speaks an older one is told to reload.
-const NET_PROTOCOL = 5;
+const NET_PROTOCOL = 6;
 // Why a room couldn't be joined (net.js onNoRoom), on the title.
 const NO_ROOM = {
   none: "There's no lobby with that code.",
@@ -107,11 +107,15 @@ const BOT_TIERS = [
 const DIFFICULTY_KEY = "appleRoyale.difficulty";
 // The games of ten apples, picked after Local or Online (or one at random
 // each round): Royale (core.js) and the 3D party games (arena3d.js,
-// modes/*.js; against bots only).
+// modes/*.js).
 const MODES = [{ id: "royale", name: "Branch Brawl" }];
 const MODE_KEY = "appleRoyale.mode";
 const games = () => [...MODES, ...PARTY3D.list];
-const ONLINE_GAMES = ["royale", "stump", "timber"]; // the ones the server runs (drawvidverse's appleroyale sims)
+// Every game there is, in the one order the page and the server (its
+// games.ts) list them when they compare rules; and of those, the ones played
+// online: Royale, and each 3D game with an `online` part (online3d.js).
+const GAME_ORDER = ["royale", "stump", "timber", "snatch", "vine", "bunch", "sling"];
+const ONLINE_GAMES = GAME_ORDER.filter((id) => id === "royale" || PARTY3D.list.some((m) => m.id === id && m.online));
 // The single-player games, on the single player screen (their classes:
 // _buildSolo).
 const SOLOS = [
@@ -1757,7 +1761,7 @@ class Game {
       return this._openSelect("multi", true);
     }
     let entry;
-    if (id === "private") entry = { t: "mk", g: this.pick };
+    if (id === "private") entry = { t: "mk", g: ONLINE_GAMES.includes(this.pick) ? this.pick : "random" }; // (the game last picked may be one played vs bots only)
     else if (id === "join") {
       const code = (this.invite || document.getElementById("code").value).toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!code) return;
@@ -1775,7 +1779,9 @@ class Game {
   // server says what we're in (_onlineView).
   _goOnline(entry, btn) {
     const name = this.playerName || "Apple";
-    const digest = (id) => (this._party3d(id) ? modeDigest(id, this._party3d(id).Rules) : "-");
+    // Each online game's rules fingerprint, in GAME_ORDER, then the protocol's
+    // version: the server's `hi` must say the same.
+    const digest = (id) => (id === "royale" ? APPLE_CORE.rulesDigest() : modeDigest(id, this._party3d(id).Rules));
     const o = (this.online = {
       net: null,
       view: null, // what's shown: "royale", a 3D game's id, or "wait" (the lobby ground: a round's on without us)
@@ -1784,7 +1790,7 @@ class Game {
       phase: null, // the match's, as the newest snapshot has it
       d3: null, // a 3D game's Online3D (online3d.js)
       mirror: null, // the core Round mirroring our match (Royale)
-      rules: [APPLE_CORE.rulesDigest(), digest("stump"), digest("timber"), NET_PROTOCOL].join("."),
+      rules: [...ONLINE_GAMES.map(digest), NET_PROTOCOL].join("."),
       snaps: [], // recent snapshots, oldest first
       renderK: 0, // the (fractional) server step others are drawn at
       events: [], // not yet shown: [id, step, type, ...]
@@ -1958,7 +1964,7 @@ class Game {
     if (room && !room.pub && (o.phase === "lobby" || room.wait) && !this.descent) {
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
       const css = (c) => (APPLE_COLOURS[c] ? `rgb(${APPLE_COLOURS[c].map((v) => Math.round(255 * v ** (1 / 2.2))).join(",")})` : "#d8262b");
-      const picks = [...games().map((m) => [m.id, m.name]), ["random", "Random"]];
+      const picks = [...games().filter((m) => ONLINE_GAMES.includes(m.id)).map((m) => [m.id, m.name]), ["random", "Random"]];
       const who = room.p.map((x) => `<li${x.a ? ' class="away"' : ""}><i style="background:${css(x.c)}"></i>${esc(x.n)}${x.h ? " ★" : ""}</li>`).join("");
       const pick = room.host
         ? `<div class="radio">${picks.map(([id, name]) => `<button data-pick="${id}" role="radio" aria-checked="${id === room.pick}">${name}</button>`).join("")}</div>`

@@ -12,8 +12,54 @@
 // apple 0 (its "you": the cone, the camera following you), so the game's
 // drawing needs no change: apple L here is the server's seat (L + you) % N.
 //
+// What every game does alike is here: snapshots in, the seats turned,
+// when each thing is shown, inputs out, the bookkeeping of prediction,
+// names and colours, the words. What's a game's own is its `online` part,
+// given to PARTY3D.add with the rest of it (so in its modes/ file; a game
+// with one is a game that's online: royale.js ONLINE_GAMES). `d` is this
+// Online3D: d.mode the game, d.Rules its rules, d.dt the frame's seconds,
+// d.seat(L), d.local(S), d.nameOf(L), d.predicting().
+//
+//   mirror(d, s0, s1, f)   every frame: the game's round (and whatever of
+//                          the game goes with it: its state, its clocks)
+//                          from the snapshots either side of now, f of the
+//                          way from s0 to s1. Yours is left alone while
+//                          d.predicting() (it's predicted).
+//   event(d, e)            something the server says happened, to show:
+//                          { type, i, j } (apples, as the game numbers
+//                          them; -1 for none), or { type, i, v } for the
+//                          types in `amounts`.
+//
+// and, for a game that has them:
+//
+//   begin(d, s)            a new match, after the game's _newRound(seed)
+//   gone(s, S)             seat S's apple is out of its player's hands in
+//                          snapshot s (so no longer predicted)
+//   predict(d, input, again)  one step of yours as the rules would take it
+//                          (others' shoves aside: the server's say comes
+//                          with the next snapshot); input { x, z, button }.
+//                          `again`: replaying, so nothing it does is shown
+//                          twice. None: yours is mirrored as the others.
+//   setMe(d, st)           yours, as the server has it (the snapshot's m3)
+//   mine                   the event types predicting yours shows already
+//                          (the server's are then skipped for you)
+//   amounts                the event types whose second value is an amount
+//                          (v), not another apple (j)
+//   flush(d)               each frame after mirror and the events (the
+//                          game's own handling of what they queued)
+//   words(d)               the big words in play, after "go!"
+//   status(d)              the round, for the status line (in place of
+//                          "N apples left")
+//   paint(d)               names and colours onto the apples (in place of
+//                          _paint)
+//   me(d)                  your apple in the game's round, if it isn't
+//                          round.apples[0]
+//   place(d, a)            where the game draws each apple, a of the way
+//                          into the step (in place of setting each view's
+//                          px, pz, py)
+//
 // Needs arena3d.js (showBanner) and the server's snapshot fields (its
-// games/appleroyale/protocol.ts).
+// games/appleroyale/protocol.ts, and sims/<game>.ts for each game's own).
 
 (function () {
   "use strict";
@@ -22,11 +68,6 @@
   const INTERP = 4; // steps behind the newest snapshot (royale.js INTERP_STEPS)
   const GO_T = 0.6; // "go!" up this long as a round starts
   const CORRECTION_DECAY = 12; // 1/s (royale.js's)
-  // The server's lists (protocol.ts), by index.
-  const SUMO_STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out"];
-  const TREE_STATES = ["stand", "shake", "fall", "down", "sink", "gone", "grow"];
-  const SUMO_ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed"];
-  const TIMBER_ME = ["x", "z", "y", "vx", "vz", "vy", "kx", "kz", "fx", "fz", "stun", "want", "held", "grounded"];
   const lerp = (a, b, f) => a + (b - a) * f;
 
   class Online3D {
@@ -36,12 +77,21 @@
       this.mode = mode;
       this.id = entry.id;
       this.entry = entry;
+      this.part = entry.online;
       this.Rules = entry.Rules;
       this.game = game;
       this.o = game.online;
       this.N = this.Rules.N;
       this.seed = null;
       this.snaps = [];
+    }
+
+    // An apple's fields set from a list of values in the same order (as m3
+    // brings yours); `flags` are the true/false ones, which come as 1/0.
+    static fill(apple, fields, values, flags = []) {
+      fields.forEach((k, i) => {
+        apple[k] = flags.includes(k) ? !!values[i] : values[i];
+      });
     }
 
     // ── Snapshots in ───────────────────────────────────────────────
@@ -64,13 +114,12 @@
       // then the inputs it hasn't seen yet again.
       this.pending = this.pending.filter((p) => p.s > s.ack);
       // Ours out (falling, flattened): no more predicting it.
-      const mine = this.id === "stump" ? s.sa[s.you] : s.ta[s.you];
-      if (!mine || (this.id === "stump" && SUMO_STATES[mine[7]] === "fall")) this.mode.round.apples[0].alive = false;
-      if (s.m3 && this._predicting()) {
-        const me = this.mode.round.apples[0];
+      if (this.part.gone && this.part.gone(s, s.you)) this.me().alive = false;
+      if (s.m3 && this.predicting()) {
+        const me = this.me();
         const [bx, by, bz] = [me.x, me.y, me.z];
-        this._setMe(s.m3);
-        for (const p of this.pending) this._predict(p.input, true);
+        this.part.setMe(this, s.m3);
+        for (const p of this.pending) this.part.predict(this, p.input, true);
         this.err.x += bx - me.x;
         this.err.y += by - me.y;
         this.err.z += bz - me.z;
@@ -98,12 +147,7 @@
       this.names = this.o.names || [];
       this.colours = this.o.colours || [];
       m._newRound(s.seed);
-      if (this.id === "timber") {
-        m.state = "play";
-        m.t = 0;
-        this.scratch = new this.Rules.Round(s.seed, 1, Infinity); // to predict ours with (_predict)
-        this.trees = m.round.trees.map((t) => t.state);
-      }
+      if (this.part.begin) this.part.begin(this, s);
       this._paint();
     }
 
@@ -111,11 +155,12 @@
     // (royale.js _nameOf, otherColour).
     _paint() {
       const m = this.mode;
+      if (this.part.paint) return this.part.paint(this);
       if (!m.apples || !this.names.length) return;
       const mine = this.colours[this.you] || 0;
       let bots = 0;
       m.apples.forEach((v, L) => {
-        const S = this._seat(L);
+        const S = this.seat(L);
         const human = !!this.names[S];
         v.colour = human ? this.colours[S] || 0 : otherColour(bots++, mine);
         v.body.material = appleSkin(v.red, v.colour);
@@ -127,30 +172,37 @@
       });
     }
 
-    _seat(L) {
+    // The server's seat of the game's apple L, and back.
+    seat(L) {
       return (L + this.you) % this.N;
     }
 
-    _local(S) {
+    local(S) {
       return (S - this.you + this.N) % this.N;
     }
 
     // Apple L's name: yours, a player's, or the bot's in its seat.
     nameOf(L) {
       if (L === 0) return this.game.playerName || "You";
-      const S = this._seat(L);
+      const S = this.seat(L);
       if (this.names[S]) return this.names[S];
       if (S < BOT_NAMES.length) return BOT_NAMES[S];
       for (let k = 0; k < BOT_NAMES.length; k++) if (this.names[k]) return BOT_NAMES[k];
       return BOT_NAMES[0];
     }
 
+    // Your apple in the game's round.
+    me() {
+      const r = this.mode.round;
+      return this.part.me ? this.part.me(this) : r && r.apples[0];
+    }
+
     // ── A frame ────────────────────────────────────────────────────
 
     update(dt) {
       const m = this.mode;
-      const r = m.round;
       const o = this.o;
+      const part = this.part;
       if (!this.snaps.length) return;
       const newest = this.snaps[this.snaps.length - 1];
 
@@ -162,12 +214,12 @@
         const input = { x: st.x, z: st.y, button: st.button };
         o.seq++;
         o.net.input(o.seq, { move: input.x, z: input.z, button: input.button });
-        if (this._predicting()) {
+        if (this.predicting()) {
           this.pending.push({ s: o.seq, input });
           if (this.pending.length > 120) this.pending.shift();
-          const me = r.apples[0];
+          const me = this.me();
           this.prev = { x: me.x, y: me.y, z: me.z };
-          this._predict(input, false);
+          part.predict(this, input, false);
         }
       }
 
@@ -194,12 +246,11 @@
       }
       this.phaseT += dt;
       this.dt = dt;
-      if (this.id === "stump") this._mirrorSumo(s0, s1, f);
-      else this._mirrorTimber(s0, s1, f);
+      part.mirror(this, s0, s1, f);
 
       // What happened, as the apples drawn reach it.
       while (this.events.length && this.events[0][1] <= this.renderK) this._event(this.events.shift());
-      if (this.id === "stump") m._events();
+      if (part.flush) part.flush(this);
 
       // Where the game draws each apple: its step's place (with nothing
       // between steps: the game's own acc stays 0), ours eased from where
@@ -209,194 +260,53 @@
       this.err.y *= k;
       this.err.z *= k;
       const a = this.acc / DT;
-      m.apples.forEach((v, L) => {
-        const ap = r.apples[L];
-        const p = L === 0 && this.prev && this._predicting() ? this.prev : ap;
-        v.px = lerp(p.x, ap.x, a) + (L === 0 ? this.err.x : 0);
-        v.pz = lerp(p.z, ap.z, a) + (L === 0 ? this.err.z : 0);
-        if ("py" in v) v.py = lerp(p.y, ap.y, a) + (L === 0 ? this.err.y : 0);
-      });
+      if (part.place) part.place(this, a);
+      else {
+        const r = m.round;
+        m.apples.forEach((v, L) => {
+          const ap = r.apples[L];
+          const p = L === 0 && this.prev && this.predicting() ? this.prev : ap;
+          v.px = lerp(p.x, ap.x, a) + (L === 0 ? this.err.x : 0);
+          v.pz = lerp(p.z, ap.z, a) + (L === 0 ? this.err.z : 0);
+          if ("py" in v) v.py = lerp(p.y, ap.y, a) + (L === 0 ? this.err.y : 0);
+        });
+      }
       this._words(s1);
       this.game._onlineTick();
     }
 
     // Ours can be moved (and so predicted) in the lobby and in play.
-    _predicting() {
+    predicting() {
       const s = this.snaps[this.snaps.length - 1];
-      const me = this.mode.round && this.mode.round.apples[0];
-      return !!s && !!me && me.alive && (s.ph === "lobby" || s.ph === "playing");
-    }
-
-    // One step of ours, as the rules would take it (others' shoves aside:
-    // the server's say comes with the next snapshot). `again`: replaying,
-    // so nothing it does is shown twice.
-    _predict(input, again) {
-      const r = this.mode.round;
-      const me = r.apples[0];
-      if (this.id === "stump") {
-        const from = r.events.length;
-        r._move(me, input);
-        if (this.phase === "lobby" || !this.phase) {
-          // The lobby's stump holds whoever's on it (Round.lobby).
-          const edge = this.Rules.RINGS[0].r - this.Rules.R;
-          const d = Math.hypot(me.x, me.z);
-          if (d > edge) {
-            const ux = me.x / d, uz = me.z / d;
-            const out = me.vx * ux + me.vz * uz;
-            me.x = ux * edge;
-            me.z = uz * edge;
-            if (out > 0) (me.vx -= out * ux), (me.vz -= out * uz);
-          }
-        }
-        if (again) r.events.length = from;
-      } else {
-        // On a round of one (the rules move every apple at once).
-        const sc = this.scratch;
-        const a = sc.apples[0];
-        for (const k of TIMBER_ME) a[k] = me[k];
-        a.alive = true;
-        sc.phase = r.phase === "count" ? "count" : "play";
-        sc.events.length = 0;
-        sc._moveApples([{ x: input.x, z: input.z, jump: input.button }]);
-        for (const k of TIMBER_ME) me[k] = a[k];
-        if (!again) for (const e of sc.events) this.mode._event(e); // (its jumps and landings: i is 0, ours)
-      }
-    }
-
-    // Ours, as the server has it (m3).
-    _setMe(st) {
-      const me = this.mode.round.apples[0];
-      const fields = this.id === "stump" ? SUMO_ME : TIMBER_ME;
-      fields.forEach((k, i) => {
-        me[k] = typeof me[k] === "boolean" || k === "landed" || k === "held" || k === "grounded" ? !!st[i] : st[i];
-      });
-      if (this.id === "stump") me.state = SUMO_STATES[st[fields.length]];
+      const me = this.me();
+      return !!this.part.predict && !!s && !!me && me.alive && (s.ph === "lobby" || s.ph === "playing");
     }
 
     // A server event, onto the game's: [id, step, type, apple, other].
     _event(e) {
+      const part = this.part;
       const type = e[2];
-      const i = e[3] >= 0 ? this._local(e[3]) : -1;
-      if (i === 0 && this._predicting() && (type === "lunge" || type === "jump" || type === "land")) return; // ours: predicted
+      const i = e[3] >= 0 ? this.local(e[3]) : -1;
+      if (i === 0 && this.predicting() && part.mine && part.mine.includes(type)) return; // ours: predicted
       const ev = { type, i };
-      if (type === "land") ev.v = e[4];
-      else if (e[4] !== undefined) ev.j = this._local(e[4]);
-      if (this.id === "stump") this.mode.round.events.push(ev);
-      else this.mode._event(ev);
-    }
-
-    // ── Stump sumo ─────────────────────────────────────────────────
-
-    _mirrorSumo(s0, s1, f) {
-      const m = this.mode;
-      const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
-      r._stump(); // its cracks: the server's, by the clock
-      r.over = s1.ph === "over";
-      r.winner = s1.w >= 0 ? this._local(s1.w) : -1;
-      const predicting = this._predicting();
-      r.apples.forEach((a, L) => {
-        if (L === 0 && predicting) return;
-        const S = this._seat(L);
-        const q = s1.sa[S];
-        if (!q) {
-          // Out: kept where it was (the game's burst).
-          a.state = "out";
-          a.alive = false;
-          return;
-        }
-        const p = s0.sa[S] || q;
-        const g = (n) => lerp(p[n], q[n], f);
-        [a.x, a.z, a.vx, a.vz, a.y, a.fx, a.fz] = [g(0), g(1), g(2), g(3), g(4), g(5), g(6)];
-        a.state = SUMO_STATES[(f < 0.5 ? p : q)[7]];
-        a.st = q[8];
-        a.charge = q[9];
-        a.alive = a.state !== "fall" && a.state !== "out";
-      });
-      r.left = r.apples.filter((a) => a.alive).length;
-      // The game's state: lobby → play → over (its win event says over;
-      // this, if that was missed). Its lobby clock only times the drop-in.
-      if (s1.ph === "lobby") m.lobbyT -= this.dt;
-      else if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
-      else if (s1.ph === "over" && m.state !== "over") {
-        m.state = "over";
-        m.overT = 0;
-      }
-    }
-
-    // ── Timber! ────────────────────────────────────────────────────
-
-    _mirrorTimber(s0, s1, f) {
-      const m = this.mode;
-      const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
-      r.phase = s1.ph === "lobby" ? "count" : s1.ph === "playing" ? "play" : "over";
-      r.winner = s1.w >= 0 ? this._local(s1.w) : -1;
-      const predicting = this._predicting();
-      r.apples.forEach((a, L) => {
-        if (L === 0 && predicting) return;
-        const S = this._seat(L);
-        const q = s1.ta[S];
-        if (!q) {
-          a.alive = false;
-          return;
-        }
-        const p = s0.ta[S] || q;
-        const g = (n) => lerp(p[n], q[n], f);
-        [a.x, a.z, a.y, a.vx, a.vz, a.fx, a.fz, a.stun] = [g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7)];
-        a.grounded = !!q[8];
-        a.alive = true;
-      });
-      // The trees: each one's state and time; a crash as one comes down.
-      r.trees.forEach((t, i) => {
-        const p = s0.tr[i];
-        const q = s1.tr[i];
-        const u = f < 0.5 ? p : q;
-        t.state = TREE_STATES[u[0]];
-        t.t = p[0] === q[0] ? lerp(p[1], q[1], f) : u[1];
-        [t.dx, t.dz, t.warn] = [q[2], q[3], q[4]];
-        if (t.state === "down" && this.trees[i] !== "down") m._event({ type: "crash", tree: i });
-        this.trees[i] = t.state;
-      });
-      // The logs rolling, by the tree each was: new ones in, gone ones out.
-      const half = (this.Rules.LOG.s1 - this.Rules.LOG.s0) / 2;
-      const seen = new Set();
-      for (const q of s1.lg) {
-        const p = s0.lg.find((l) => l[0] === q[0]) || q;
-        let log = r.logs.find((l) => l.tree === q[0]);
-        if (!log) {
-          log = { tree: q[0], half, v: 0 };
-          r.logs.push(log);
-          Object.assign(log, { x: q[1], z: q[2] });
-          m._event({ type: "log", log });
-        }
-        const g = (n) => lerp(p[n], q[n], f);
-        [log.x, log.z, log.dx, log.dz, log.rx, log.rz, log.t, log.turned] = [g(1), g(2), q[3], q[4], q[5], q[6], g(7), g(8)];
-        seen.add(log);
-      }
-      for (const log of r.logs.filter((l) => !seen.has(l))) {
-        r.logs.splice(r.logs.indexOf(log), 1);
-        m._event({ type: "logGone", log });
-      }
+      if (part.amounts && part.amounts.includes(type)) ev.v = e[4];
+      else if (e[4] !== undefined) ev.j = this.local(e[4]);
+      part.event(this, ev);
     }
 
     // ── Words ──────────────────────────────────────────────────────
 
     // The big words: the game and what to do in the lobby, "go!" as the
-    // round starts, who won at the end.
+    // round starts (then the game's own, if it has any), who won at the end.
     _words(s) {
       const m = this.mode;
       if (!m.active) return;
-      if (this.id === "stump") {
-        // Yours moves once it's dropped in.
-        if (!m.stick.on && !m.youOut && m.apples[0].drop.landed && s.ph !== "over") m.stick.enable(true);
-      }
       let text = "";
       let how = false;
       if (s.ph === "lobby") [text, how] = [`${this.entry.name}\n${this.entry.how}`, true];
-      else if (s.ph === "playing") text = this.phaseT < GO_T ? "go!" : "";
+      else if (s.ph === "playing") text = this.phaseT < GO_T ? "go!" : this.part.words ? this.part.words(this) : "";
       else if (s.w >= 0) {
-        const w = this._local(s.w);
+        const w = this.local(s.w);
         text = w === 0 ? "you win" : `${this.nameOf(w)} wins  —  next round soon`;
       }
       showBanner(text, how);
@@ -406,6 +316,7 @@
     status() {
       const r = this.mode.round;
       if (!this.snaps.length || !r) return this.game._onlineStatus("");
+      if (this.part.status) return this.game._onlineStatus(this.part.status(this));
       const left = r.apples.filter((a) => a.alive).length;
       return this.game._onlineStatus(r.apples[0].alive ? `${left} apples left` : `You're out · ${left} left`);
     }

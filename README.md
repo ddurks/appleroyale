@@ -398,7 +398,9 @@ pixels.
 
 ## Online
 
-**Online** on the multiplayer screen plays any of the games against people:
+**Online** on the multiplayer screen plays the games the server runs
+against people (Branch Brawl, stump sumo, timber! and leaf snatch so far;
+the rest say "vs bots only" there: see "Putting a game online"):
 
 - **A game (or Random)**: a public lobby of it. Other players walk around
   with you, and the round starts when it's full, 15 s after the first
@@ -430,10 +432,168 @@ your place 30 s). **Menu** goes back to the title.
   its codec, copied from `../drawvidverse` by its
   `tools/scripts/copy-wire.sh ../appleroyale` (don't edit it here); the
   server sends the snapshot's schema in its welcome.
-- After changing `core.js` (or the bot), or `modes/sumo.js`,
-  `modes/timber.js` or `modes/digest.js`, run
+- After changing `core.js` (or the bot), `modes/digest.js`, or the file
+  of any 3D game that's online (its drawing too: the server keeps a copy
+  of the whole file), run
   `../drawvidverse/tools/scripts/sync-appleroyale.sh` so the server plays
   by the same rules; its tests fail until you do. Each game has a rules
   fingerprint (`core.js` `rulesDigest`, `modes/digest.js` for the 3D
-  ones); a page whose fingerprints differ from the server's is told to
-  reload.
+  ones), which that script prints; a page whose fingerprints differ from
+  the server's is told to reload, so the page and the server go out
+  together when one changes.
+
+## Putting a game online
+
+A 3D game is online once the server can run its rules and its drawing can
+show the server's round. Each game brings its own part of both, in files
+of its own; what's shared is touched in one place (the server's list of
+games). Leaf snatch (`modes/snatch.js`, and `sims/snatch.ts` on the
+server) is the one to copy for a game with a lobby of its own
+(`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo, One of the
+Bunch, Apple Bowls); timber! (`modes/timber.js`, `sims/timber.ts`) for one
+whose round counts itself in (`Round(seed, n, count)` and a `Bot` class:
+Vine Line).
+
+The games have one order, everywhere they're listed or their fingerprints
+compared: **`royale, stump, timber, snatch, vine, bunch, sling`**. A new
+one goes in at its place in that.
+
+How it works, in short (`online3d.js`'s header has the rest): the server
+plays the round, 60 steps a second, and sends each player a snapshot 30
+times a second. The page builds the game's own round from the server's
+seed and never steps it: every frame `Online3D` sets it from the two
+snapshots either side of 67 ms ago (so the others move smoothly), plays
+your own apple ahead with the rules from your stick (so it moves at
+once), and eases it to where the server says it is. Your seat is turned
+round to be the game's apple 0, so the drawing's "you" needs no change.
+
+### 1. The rules (appleroyale, `modes/<file>.js`, above `if (typeof BABYLON …`)
+
+Nothing here may change how a round plays (play a seeded headless round
+before and after, and compare).
+
+- Export `fingerprint({ mix, press, pads })` with the rules (snatch's is
+  the model): a round from a fixed seed, every apple played by `pads`
+  (`{ x, z, b }` each; `press()` moves them on a step), `mix()`ing in
+  each step's outcome and the winner. `modes/digest.js` hashes it; that's
+  the game's fingerprint.
+- The server must be able to hand any seat to a human or back to its bot
+  at any step (a human arrives in the lobby, leaves mid-round, comes
+  back). Snatch's rules already could (`a.bot`, set or null); check
+  yours, and what its bots do in the lobby.
+- Pass `Rules` to `PARTY3D.add` (snatch and bunch didn't).
+
+### 2. The server (drawvidverse, `worldserver/src/games/appleroyale/`)
+
+- **`sims/<file>.ts`**, named as the rules file is. In it:
+  - `require('../vendor/<file>.js')`, with types for what you use. (The
+    sync script copies the files the sims require, so write this first.)
+  - The game's `Sim` (`sims/sim.ts`): for a game with a lobby of its
+    own, a `LobbySim` with its `events` (which of the rules' events the
+    page is sent, and how many apples go with each) and its `snapshot`;
+    otherwise the whole of `Sim`, as `sims/timber.ts`.
+  - Its snapshot fields, declared on `SnapshotMessage` (`declare module
+    '../protocol'`) and given their binary types in `wire`. Every game
+    has `rc` (the round's clock), `m3` (your own apple in full, numbers
+    only, to predict from: no `Infinity`) and `ev` (events, `[type,
+    apple, other]`). A game's own names are its alone: taken so far `g k
+    ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
+    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch). A
+    snapshot can have 53 fields in all (26 are taken), so keep a game to
+    four or so: a list of rows, not a field for each thing. The server
+    won't start with a name used twice.
+  - Keep it small: it goes to up to ten players 30 times a second.
+    Snatch's is 270 bytes (stump's too). Send what the drawing reads,
+    rounded; what the page can work out from the rest (who's out, who
+    won, the wind's "3, 2, 1") needs no event.
+  - `export const <id>: GameDef<'<id>'>` = its id, `digest`, `wire`,
+    `make`.
+- **`games.ts`**: import it, and add it to `GAME_LIST` at its place in
+  the order. The one line every new game changes: expect a conflict
+  there when two are merged, and keep both, in order.
+- Nothing else: `engine.ts` (rooms, seats, inputs, bots for empty seats
+  and leavers, idle players, rate limits, a failing room closed alone) and
+  `protocol.ts` know no game by name. The protocol's version (`PROTOCOL`
+  there, `NET_PROTOCOL` in `royale.js`) changes only when the messages
+  every game shares do; a new game doesn't raise it (its fingerprint
+  joining the list already tells an old page to reload).
+- `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
+  rules files into `vendor/` and prints every fingerprint. The others'
+  must not have moved: royale `6be13e22`, stump `ed8f7308`, timber
+  `134089d3`, snatch `e2a0a87e`. Run it again after every change to the
+  game's file, last thing before the tests.
+- Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
+  after `appleroyale.snatch.test.ts` (a match of humans and bots played
+  through, every snapshot through the binary format; a human leaving
+  mid-round and coming back; one joining late; the inputs of an apple
+  that's out). The tests of the fingerprints, the order, the vendored
+  files, a room whose rules throw and random rooms take in a new game by
+  themselves. To run them in a worktree: link `node_modules` from the
+  main checkout at the repo's root and in `worldserver/` (don't commit
+  the links), then in `worldserver/`,
+  `APPLEROYALE_DIR=<path to appleroyale> ../node_modules/.bin/jest`.
+
+### 3. The page (appleroyale, the drawing in `modes/<file>.js`)
+
+- `_newRound(seed = …)`: the round from a seed given (the server's), and
+  whatever of the drawing is made from it.
+- In the frame, `if (this.online) this.online.update(dt);` in place of
+  every stepping of the round (playing, and after it's over); in the
+  status line, `this.online.status()`. Its own big words aren't shown
+  online (`Online3D` has the lobby's, "go!" and the winner's; a game's
+  own in play are its `words`).
+- The `online` part, passed to `PARTY3D.add`: `mirror` and `event`, and
+  whichever of the rest the game needs (`online3d.js`'s header lists
+  them). That's all the registering there is on the page: a game with an
+  `online` part is offered online (`ONLINE_GAMES` in `royale.js`), and
+  its fingerprint joins the others in the order above.
+- What `Online3D` expects of the game, unless its part says otherwise
+  (`paint`, `place`, `me`, `status`): `round.apples[i]` with `x`, `z`
+  (`y`) and `alive`, apple 0 yours; `apples[i]` (the views) with `px`,
+  `pz` (`py`), `colour`, `red` and `body`; `tags` (a `NameTags`),
+  `stick`, `active`.
+- Things learnt putting snatch on:
+  - What's drawn is 67 ms behind the newest snapshot, and an event is
+    shown when the drawing reaches its step. Take what changes at a
+    stroke (a state, who has a leaf) from the older snapshot (`s0`), so it
+    never changes before the event that explains it.
+  - Yours is ahead of the rest (predicted, and `m3` is the newest). What
+    the server alone decides about it (a dash landing, a shove) arrives a
+    round trip late and is eased in.
+  - Work out who's out from the snapshot (a row gone to 0), not from an
+    event: events aren't sent again to someone back from a lost
+    connection.
+  - A game's own clocks that only run in its stepping (a drop-in's, a
+    banner's) need running in `mirror`.
+
+### 4. Check it
+
+- The server's tests (above), all of them.
+- For real: a dev server on a port of your own (copy
+  `drawvidverse/games/appleroyale.config.json` somewhere, change its
+  `port`, and in `worldserver/` run `GAME_CONFIGS_DIR=<that folder>
+  GAME_KEY=appleroyale WORLD_ID=test-world ../node_modules/.bin/ts-node
+  src/index.ts`), then `SERVER=ws://localhost:<port> node
+  tools/online-check.js <id>`: two headless pages in a private room, a
+  round played to its winner and on into the next, what each saw printed
+  and checked. Again with 100 ms of lag each way (`… <id> 100`), in a
+  random room (`… <id> 0 random`), and the games already online once more
+  (`… stump`, `… timber`, `… snatch`). The server lets one address make
+  six private rooms in ten minutes: start it again when the check says
+  it was turned away. By hand: the page with
+  `?server=ws://localhost:<port>` (and `&lag=100`).
+- Vs bots it must play as before: `node tools/thumbs.js <id>` still gets
+  its picture (then `git checkout -- assets/thumbs`).
+
+### What's touched
+
+| | new, the game's own | shared |
+|---|---|---|
+| appleroyale | `modes/<file>.js` (its `fingerprint`, its `online` part, the three changes to its drawing above) | none needed; if you add them, the game's own checks in `tools/online-check.js` (`CHECKS`) and its lines in this file: expect a conflict where two games added theirs at the same spot, and keep both |
+| drawvidverse | `sims/<file>.ts`, `vendor/<file>.js` (copied), `__tests__/appleroyale.<id>.test.ts` | `games.ts`: one import, one name in `GAME_LIST` |
+
+Syncing also rewrites `vendor/` for any other file changed in appleroyale
+since the last sync: two branches synced from different appleroyale
+commits conflict there, and the answer is always to run the script again
+from the merged appleroyale. The page and the server must go out together:
+each tells the other's old version to reload.

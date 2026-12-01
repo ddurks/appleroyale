@@ -5,7 +5,14 @@
 // whose fingerprints differ from the server's is told to reload. Positions
 // are rounded, so last-digit differences in two engines' maths don't count.
 //
-//   modeDigest(id, Rules)   id "stump" or "timber"; Rules, its module.exports
+//   modeDigest(id, Rules)   id, the game's; Rules, its module.exports
+//
+// The round to play is the game's own to say: its rules export
+// fingerprint({ mix, press, pads }), which plays one from a fixed seed with
+// `pads` (ten made-up sticks, { x, z, b }, moved on a step by press()) for
+// inputs, and mix()es in what each step came to (numbers, to three places;
+// anything else as text) and who won. modes/snatch.js's is the one to copy.
+// (Stump's and timber's, the first two, are here instead.)
 //
 // Browser: window.modeDigest. Node: module.exports.
 
@@ -50,7 +57,7 @@
         mix(round.logs.length);
       }
       mix(round.winner);
-    }
+    } else Rules.fingerprint({ mix, press, pads });
     return h.toString(16).padStart(8, "0");
   }
 
