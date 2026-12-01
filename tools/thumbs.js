@@ -88,13 +88,13 @@ const LOOK = {
       await later(500);
     })()`,
   },
-  // A volley in the air, the stack coming down.
+  // Half-way through a round: apples on the boards, one on its way down to them.
   sling: {
     wait: 2,
-    crop: [0.18, 0.3, 0.64],
+    crop: [0.3, 0.17, 0.68],
     stage: `(async () => {
       const s = royale.solo;
-      while (!(s.round.phase === "fly" && s.round.flyT > 0.3)) await new Promise((r) => setTimeout(r, 30));
+      while (!(s.state === "play" && s.round.turn >= 5 && s.round.apples.some((a) => a.state === "fly" && !a.touched && a.vy < 0))) await new Promise((r) => setTimeout(r, 30));
     })()`,
   },
   // Rolling, once it's dropped into the box.
