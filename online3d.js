@@ -28,7 +28,8 @@
 //   event(d, e)            something the server says happened, to show:
 //                          { type, i, j } (apples, as the game numbers
 //                          them; -1 for none), or { type, i, v } for the
-//                          types in `amounts`.
+//                          types in `amounts`; { type, i, j, v } when the
+//                          server sends an amount after the two apples.
 //
 // and, for a game that has them:
 //
@@ -41,6 +42,8 @@
 //                          `again`: replaying, so nothing it does is shown
 //                          twice. None: yours is mirrored as the others.
 //   setMe(d, st)           yours, as the server has it (the snapshot's m3)
+//   input(d)               your stick for a step, { x, y, button }, if it
+//                          isn't the game's stick as read
 //   mine                   the event types predicting yours shows already
 //                          (the server's are then skipped for you)
 //   amounts                the event types whose second value is an amount
@@ -210,7 +213,7 @@
       this.acc = Math.min(this.acc + dt, 0.25);
       while (this.acc >= DT) {
         this.acc -= DT;
-        const st = m.stick.read();
+        const st = part.input ? part.input(this) : m.stick.read();
         const input = { x: st.x, z: st.y, button: st.button };
         o.seq++;
         o.net.input(o.seq, { move: input.x, z: input.z, button: input.button });
@@ -291,6 +294,7 @@
       const ev = { type, i };
       if (part.amounts && part.amounts.includes(type)) ev.v = e[4];
       else if (e[4] !== undefined) ev.j = this.local(e[4]);
+      if (e[5] !== undefined) ev.v = e[5];
       part.event(this, ev);
     }
 

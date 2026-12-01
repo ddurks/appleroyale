@@ -478,6 +478,19 @@
       this.throws = 0;
       this._end(0);
     }
+
+    // Apple i handed to a bot, or (null) to a hand, at any step (online:
+    // its player's gone, or come). Whatever pull it had is let off; in the
+    // lobby it's back to wait, or hops to the sapling; a bot handed one in
+    // the middle of its turn takes its time over the throw from there.
+    hand(i, bot) {
+      const a = this.apples[i];
+      if (!a.bot === !bot) return;
+      a.bot = bot;
+      if (a.state === "hop" || a.state === "seat") a.pulled = a.let = false;
+      if (this.phase === "lobby") bot ? (a.state = "wait") : this._hop(a);
+      else if (bot) Object.assign(bot, { turn: this.throws, wait: this.clock + lerp(bot.p.wait[0], bot.p.wait[1], bot.rng()), plan: null });
+    }
   }
 
   // ─── Bots ────────────────────────────────────────────────────────────
@@ -604,7 +617,25 @@
     return { x: lerp(idle.x, want.x, f), y: lerp(idle.y, want.y, f), button: true };
   }
 
-  const Rules = { Round, DT, N, R, ENDS, BANDS, ON_PTS, KNOCK, HOLD, LAST_TIMES, SEAT_X, SEAT_Y, DECK_L, DECK_R, DECK_H, HOP_T, TURN_T, TALLY_T, GRAVITY, V_MIN, V_MAX, MIN_PULL, AIM_LOW, AIM_HIGH, LEVELS, throwOf, powerTo, pullOf, planShot, band, holder, mulberry32 };
+  // The game modes/digest.js plays for this game's rules fingerprint (the
+  // page's and the server's must match to play online): ten apples played
+  // by its made-up pads (the stick's two numbers the pull, as online),
+  // moved on a step by press(), each step's outcome mixed in.
+  function fingerprint({ mix, press, pads }) {
+    const round = new Round(12345, pads.map(() => null));
+    const inputs = () => pads.map((p) => ({ x: p.x, y: p.z, button: p.b }));
+    for (let k = 0; k < 120; k++) press(), round.lobby(inputs());
+    round.start();
+    for (let k = 0; k < 60 * 240 && !round.over; k++) {
+      press();
+      round.step(inputs());
+      for (const a of round.apples) mix(a.x), mix(a.y), mix(a.state), mix(a.score);
+      mix(round.flag), mix(round.turn);
+    }
+    mix(round.winner);
+  }
+
+  const Rules = { Round, DT, N, R, ENDS, BANDS, ON_PTS, KNOCK, HOLD, LAST_TIMES, SEAT_X, SEAT_Y, DECK_L, DECK_R, DECK_H, HOP_T, TURN_T, TALLY_T, GRAVITY, V_MIN, V_MAX, MIN_PULL, AIM_LOW, AIM_HIGH, LEVELS, throwOf, powerTo, pullOf, planShot, band, holder, mulberry32, fingerprint };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   if (typeof BABYLON === "undefined") return;
 
@@ -988,9 +1019,11 @@
       f.fly.rotation.y = 0.35 * Math.sin(2.6 * this.clock) + 0.15 * Math.sin(4.3 * this.clock);
       const held = this.state === "lobby" ? null : holder(r.apples, r.flag);
       const i = held ? held.i : -1;
-      if (i !== f.held) {
+      const colour = i < 0 ? -1 : this.apples[i].colour;
+      if (i !== f.held || colour !== f.colour) {
         f.held = i;
-        const c = i < 0 ? [1, 1, 1] : APPLE_COLOURS[this.apples[i].colour] || RED;
+        f.colour = colour; // (online, an apple's colour can change under it)
+        const c = i < 0 ? [1, 1, 1] : APPLE_COLOURS[colour] || RED;
         f.cloth.diffuseColor.set(c[0], c[1], c[2]);
         f.cloth.emissiveColor.set(0.35 * c[0], 0.35 * c[1], 0.35 * c[2]);
       }
@@ -1149,9 +1182,9 @@
 
     // A new round, from its lobby: everyone dropping onto the fence, you
     // onto the sapling, to throw for nothing till it starts.
-    _newRound() {
+    // (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
-      const seed = (Math.random() * 2 ** 32) >>> 0;
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
       this.round.lobby();
       this.round.events.length = 0;
@@ -1173,6 +1206,7 @@
         v.py = a.y;
         v.was = a.state;
         v.spot = this.round.order.indexOf(i);
+        v.named = false; // its name under it on the fence (online, a player's in the lobby)
         v.tripT = HOME_T; // (there already)
         v.tall = 1;
         v.tallV = v.roll = v.spin = v.hurt = v.glad = v.lagX = v.lagY = 0;
@@ -1205,8 +1239,12 @@
         else text = `round ${r.end + 1} of ${ENDS}${best.score ? ` · you're ${nth}` : ""}`;
         const n = r.apples[0].score;
         mine = `${n} point${n === 1 ? "" : "s"}`;
-        if (best.score) mine += `<br>${best.i === 0 ? "you lead" : `${NameTags.nameOf(best.i)}: ${best.score}`}`;
+        if (best.score) mine += `<br>${best.i === 0 ? "you lead" : `${this.online ? this.online.nameOf(best.i) : NameTags.nameOf(best.i)}: ${best.score}`}`;
+        // (Online the status line's the room's once it's over: where you came goes here.)
+        if (this.online && this.state === "over") mine = `${text}<br>${mine}`;
       }
+      this.where = text; // (online: what online.status() says of the round)
+      if (this.active && this.online) text = this.online.status();
       if (el.textContent !== text) el.textContent = text;
       const hud = document.getElementById("soloHud");
       if (this.mine !== mine) hud.innerHTML = this.mine = mine;
@@ -1259,10 +1297,11 @@
       this.clouds.update(dt, 1);
       const r = this.round;
       const playing = this.state === "lobby" || this.state === "play";
-      const you = playing ? this._input(dt) : [];
+      const you = playing && !this.online ? this._input(dt) : [];
       if (this.state === "over") this.overT += dt;
       // (A moment's stillness as you knock into another.)
       if (this.stop > 0) this.stop -= dt;
+      else if (this.online) this.online.update(dt); // the server's round (online3d.js)
       else this.acc += dt;
       while (this.acc >= DT && this.stop <= 0) {
         this.acc -= DT;
@@ -1278,7 +1317,7 @@
         // Yours can pull once it's dropped in; at the end, the round starts.
         if (!this.stick.on && this.apples[0].drop.landed) this.stick.enable(this.active);
         this.lobbyT -= dt;
-        if (this.lobbyT <= 0) {
+        if (this.lobbyT <= 0 && !this.online) {
           r.start();
           this._events();
           this.state = "play";
@@ -1286,7 +1325,7 @@
           this.roundT = 0;
         }
       }
-      this._words(dt);
+      if (!this.online) this._words(dt);
       const alpha = this.acc / DT;
       this._drawSapling(dt);
       // (The apples on the boards, left to right: their names in two rows,
@@ -1304,7 +1343,7 @@
       this.tags.update(
         this.apples.map((v) => {
           const a = r.apples[v.i];
-          if (!this.active || a.state === "wait" || a.state === "out") return null;
+          if (!this.active || (a.state === "wait" && !v.named) || a.state === "out") return null;
           const p = v.node.position;
           return this.spots[v.i].set(p.x, a.state === "roll" ? DECK_H - 0.1 - 0.6 * (row.indexOf(a) % 2) : p.y - R + 0.25, p.z);
         }),
@@ -1594,5 +1633,195 @@
     }
   }
 
-  PARTY3D.add({ id: "sling", name: NAME, how: HOW_TO, Mode: Sling, Rules });
+  // ─── Online ──────────────────────────────────────────────────────────
+  // This game's part of online3d.js (its header says what each is for). The
+  // lists are the server's (drawvidverse's games/appleroyale/sims/sling.ts),
+  // by index: an apple's states, the round's phases, and what m3 brings of
+  // yours.
+  //
+  // The round is the server's: whose turn, the three seconds, every throw
+  // and all the points. What's played here is your own pull, while you're
+  // on the sapling (d.own: the server's word on it as of the last input it
+  // had, m3, and your inputs since: so the pull follows your finger, and the
+  // clock is the server's as it will be when what you do now gets there).
+  // When that lets go, or its time runs out, your apple's off at once along
+  // the arc it was aimed on (d.flight), a little slow: the server's leaves
+  // when it hears, and is shown later still, and by the time it comes down
+  // it has caught yours up. From there on it's the server's, as the others
+  // are, so what it hits is hit as it's seen.
+
+  const STATES = ["wait", "hop", "seat", "fly", "roll", "out"];
+  const PHASES = ["lobby", "throw", "rest", "tally", "over"];
+  const ME = ["state", "ht", "pulled", "ax", "ay", "let", "open", "clock"];
+
+  // Yours on the sapling (or hopping to it) as the newest snapshot has it,
+  // played on; null while it's not yours to pull.
+  const yours = (d) => (d.snaps[d.snaps.length - 1].m3 ? d.own : null);
+
+  const online = {
+    amounts: ["thud", "out", "win", "hold"],
+
+    begin(d) {
+      d.own = {};
+      d.flight = null; // yours in the air ahead of the server's: { vx, vy, t: seconds of it shown, rate, land, age, ready, ph }
+      d.end = null; // the round shown (-1: the lobby)
+      d.open = false; // "your throw" is said
+      d.hopFrom = 0;
+      for (const a of d.mode.round.apples) a.alive = true; // (nobody goes out: Online3D asks it of yours)
+    },
+
+    // Your pull, as the game reads it (a drag back, or the keys).
+    input: (d) => d.mode._input(DT)[0],
+
+    setMe(d, st) {
+      Online3D.fill(d.own, ME, st, ["pulled", "let", "open"]);
+      d.own.state = STATES[st[0]];
+    },
+
+    // A step of yours on the sapling, as the rules' step and lobby take
+    // it: the pull, the clock, and off when it's let go or out of time.
+    predict(d, input) {
+      const o = yours(d);
+      if (!o || o.state === "fly") return;
+      const s = d.snaps[d.snaps.length - 1];
+      d.mode.round._seat(o, { x: input.x, y: input.z, button: input.button });
+      if (o.state !== "seat" || !o.open) return;
+      if (s.ph !== "lobby") o.clock += DT;
+      if (!o.let && o.clock < TURN_T) return;
+      o.state = "fly";
+      if (d.flight) return; // (shown already)
+      // How far behind the server's will be shown: the steps till it hears,
+      // and those the drawing runs behind. The time to the boards' height.
+      const late = (s.k - d.renderK + d.pending.length + 1) * DT;
+      const v = o.pulled ? throwOf(o.ax, o.ay) : throwOf(MIN_PULL, 0);
+      const u = v.vy - 0.5 * GRAVITY * DT;
+      const land = (u + Math.sqrt(u * u + 2 * GRAVITY * (SEAT_Y - DECK_H - R))) / GRAVITY;
+      d.flight = { vx: v.vx, vy: v.vy, t: 0, rate: (0.8 * land) / (0.8 * land + late), land, age: 0, ready: false, ph: s.ph };
+      d.mode.round.events.push({ type: "launch", i: 0, pull: o.pulled ? Math.min(1, Math.hypot(o.ax, o.ay)) : MIN_PULL });
+    },
+
+    event(d, e) {
+      const how = e.type === "hold" ? "hold" : "land";
+      d.mode.round.events.push(e.type === "win" || e.type === "hold" ? { type: "win", i: e.i, pts: e.v, how } : e);
+    },
+
+    mirror(d, s0, s1, f) {
+      const m = d.mode;
+      const r = m.round;
+      const lobby = s1.ph === "lobby";
+      const o = yours(d);
+      r.t = lerp(s0.rc, s1.rc, f);
+      r.over = s1.ph === "over";
+      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
+      // The round as of s0: the flag, the order and the points never change
+      // before what's seen to change them.
+      const [end, phase, turn, flag, pulled, ax, ay, ht] = s0.ws;
+      const on = s1.ws[0] === end && s1.ws[2] === turn ? s1.ws : s0.ws; // (the same throw still)
+      Object.assign(r, { end, phase: PHASES[phase], turn, flag, order: s0.wo.map((S) => d.local(S)) });
+      const up = r.phase === "throw" && turn < N ? r.order[turn] : -1;
+      r.apples.forEach((a, L) => {
+        const v = m.apples[L];
+        const p = s0.wa[d.seat(L)];
+        const at = p[3];
+        const to = s1.wa[d.seat(L)][3] || at;
+        const was = a.state;
+        let state = STATES[p[0]];
+        a.score = p[1];
+        a.won = p[2];
+        v.spot = r.order.indexOf(L);
+        v.named = lobby && L > 0 && !!d.names[d.seat(L)];
+        // Where the server has it, once thrown.
+        const x = at ? lerp(at[0], to[0], f) : SEAT_X;
+        const y = at ? lerp(at[1], to[1], f) : SEAT_Y;
+        const fl = L === 0 && d.flight;
+        if (fl) {
+          // Yours, ahead: till the server's is seen to have caught it up
+          // (or come down on something, or never left; or the round's
+          // begun, or ended, under it).
+          fl.t = Math.min(fl.t + fl.rate * d.dt, fl.land);
+          fl.age += d.dt;
+          fl.ready ||= state === "hop" || state === "seat";
+          const mine = { x: SEAT_X + fl.vx * fl.t, y: SEAT_Y + fl.vy * fl.t - 0.5 * GRAVITY * fl.t * (fl.t + DT) };
+          const caught = fl.ready && at && (state !== "fly" || at[4] & 1 || x >= mine.x);
+          if (!caught && fl.ph === s1.ph && fl.age < fl.land + 2) {
+            Object.assign(a, mine, { state: "fly", vx: fl.vx, vy: fl.vy - GRAVITY * fl.t, touched: false, by: 0, pulled: false });
+            return;
+          }
+          d.flight = null;
+          if (caught) (v.lagX += mine.x - x), (v.lagY += mine.y - y);
+        } else if (L === 0 && o && o.state !== "fly") {
+          // Yours on the sapling: as played here. Its hop there, begun
+          // some way in (the server's word of it is that old), is drawn
+          // from its start in the time that's left.
+          if (o.state === "hop" && was !== "hop") d.hopFrom = Math.min(o.ht, HOP_T - 2 * DT);
+          Object.assign(a, { state: o.state, x: SEAT_X, y: SEAT_Y, vx: 0, vy: 0, ht: (HOP_T * (o.ht - d.hopFrom)) / (HOP_T - d.hopFrom), pulled: o.pulled, ax: o.ax, ay: o.ay, touched: false });
+          return;
+        }
+        if (at) {
+          const by = (at[4] >> 1) - 1;
+          Object.assign(a, { x, y, vx: lerp(at[2], to[2], f), vy: lerp(at[3], to[3], f), touched: !!(at[4] & 1), by: by < 0 ? -1 : d.local(by) });
+          if (state === "fly" && was !== "fly") {
+            // Thrown: off the sapling (the game's own "launch"); in the
+            // lobby, another player's from where it sat on the fence.
+            if (was === "hop" || was === "seat") r.events.push({ type: "launch", i: L, pull: a.pulled ? Math.min(1, Math.hypot(a.ax, a.ay)) : MIN_PULL });
+            else if (was === "wait") (v.lagX = v.node.position.x - x), (v.lagY = v.node.position.y - y);
+          }
+        } else if (L === up) Object.assign(a, { ht: lerp(ht, on[7], f), pulled: !!pulled, ax: pulled && on[4] ? lerp(ax, on[5], f) : ax, ay: pulled && on[4] ? lerp(ay, on[6], f) : ay });
+        // In the lobby every player's on the sapling at once: only yours
+        // is drawn there, the others on the fence till they're thrown.
+        else if (lobby && L > 0) state = "wait";
+        a.state = state;
+      });
+      // A new round's words; "your throw".
+      const now = lobby ? -1 : end;
+      if (now !== d.end && now >= 0) r.events.push({ type: "end", n: now });
+      d.end = now;
+      const open = !lobby && !!o && o.open && o.state === "seat";
+      if (open && !d.open) r.events.push({ type: "open", i: 0 });
+      d.open = open;
+      // The game's state: lobby → play → over. Its own clocks run on (the
+      // lobby's only times the drop-in).
+      m.roundT -= d.dt;
+      m.yourT += d.dt;
+      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
+      else if (s1.ph === "over" && m.state !== "over") {
+        m.state = "over";
+        m.overT = 0;
+        m.stick.enable(false);
+      }
+    },
+
+    // The events queued (the server's, and those worked out above), shown;
+    // and yours can pull in a round come back to part way through.
+    flush(d) {
+      const m = d.mode;
+      m._events();
+      if (m.active && !m.stick.on && m.state === "play") m.stick.enable(true);
+    },
+
+    // (Nothing between steps to blend: each is where mirror put it.)
+    place(d) {
+      d.mode.apples.forEach((v, L) => {
+        v.px = d.mode.round.apples[L].x;
+        v.py = d.mode.round.apples[L].y;
+      });
+    },
+
+    // Each later round's number, the last two seconds you've got, "your
+    // throw" (the game's _words).
+    words(d) {
+      const m = d.mode;
+      const r = m.round;
+      const o = yours(d);
+      if (m.roundT > 0) return r.end === ENDS - 1 ? `last round: points count ${LAST_TIMES === 2 ? "double" : `${LAST_TIMES} times`}` : `round ${r.end + 1}`;
+      if (!d.open || !o) return "";
+      if (TURN_T - o.clock < 2) return String(Math.ceil(TURN_T - o.clock));
+      return !o.pulled && m.yourT < YOURS_T ? "your throw" : "";
+    },
+
+    // Which round, and where you stand (the game's _hud).
+    status: (d) => d.mode.where,
+  };
+
+  PARTY3D.add({ id: "sling", name: NAME, how: HOW_TO, Mode: Sling, Rules, online });
 })();

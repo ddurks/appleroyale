@@ -204,6 +204,16 @@ bots.
   points wins. Nothing tumbles freely in the rules (an apple in the air is
   a ball, on the boards it only rolls along them), so a round is the same
   wherever it's played. The pull is `Stick`'s `pull` option (`arena3d.js`).
+  Online (the one game there that's played in turns, for points, nobody
+  out): the round is all the server's, its clock too. Your pull is played
+  here as you make it, on from the server's last word of it, so it follows
+  your finger and the last seconds counted are the server's as they'll be
+  when your throw gets there; a throw let go a moment too late goes at the
+  clock's end as it was pulled, so it's the same throw. Let go, your apple's
+  off at once on the arc it was aimed on, a little slow, till the server's
+  (which leaves when it hears) has caught it up before it comes down. In the
+  lobby every player's on the sapling at once: each page draws its own
+  there, the others on the fence (named) till they're thrown.
 
 ## Apple Toss
 
@@ -399,8 +409,9 @@ pixels.
 ## Online
 
 **Online** on the multiplayer screen plays the games the server runs
-against people (Branch Brawl, stump sumo, timber! and leaf snatch so far;
-the rest say "vs bots only" there: see "Putting a game online"):
+against people (Branch Brawl, stump sumo, timber!, leaf snatch and Apple
+Bowls so far; the rest say "vs bots only" there: see "Putting a game
+online"):
 
 - **A game (or Random)**: a public lobby of it. Other players walk around
   with you, and the round starts when it's full, 15 s after the first
@@ -498,8 +509,9 @@ before and after, and compare).
     only, to predict from: no `Infinity`) and `ev` (events, `[type,
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
-    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch). A
-    snapshot can have 53 fields in all (26 are taken), so keep a game to
+    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch), `wa ws
+    wo` (sling). A
+    snapshot can have 53 fields in all (29 are taken), so keep a game to
     four or so: a list of rows, not a field for each thing. The server
     won't start with a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
@@ -565,6 +577,18 @@ before and after, and compare).
     connection.
   - A game's own clocks that only run in its stepping (a drop-in's, a
     banner's) need running in `mirror`.
+- And putting Apple Bowls on (turns, points, nobody out):
+  - `Online3D` asks `alive` of your apple before it predicts: a game
+    where nobody goes out sets it (`begin`), gives its own `status` (no
+    "N apples left"), and on the server its `playing(i)` is "the round's
+    on". The winner's words need only the server's `w`.
+  - A game whose input isn't its stick as read (a pull, a keyboard's aim)
+    gives `input`. What's yours to predict needn't be an apple's place:
+    there it's the pull and the turn's clock (`m3`), the rest mirrored.
+  - An event with two apples and an amount: the server sends the amount
+    after them (`[type, apple, other, amount]`), and `event` gets `v` too.
+  - `tools/online-check.js` takes a game's own lobby check, status line
+    and in-page watcher (`CHECKS`), for one that isn't walked about in.
 
 ### 4. Check it
 
