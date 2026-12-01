@@ -66,16 +66,6 @@ const LOOK = {
   },
   toss: { wait: 6, crop: [0.2, 0.3, 0.6] },
   run: { wait: 6, crop: [0.22, 0.3, 0.56] },
-  // Once the round's under way.
-  stack: {
-    wait: 2,
-    crop: [0.1, 0.12, 0.8],
-    stage: `(async () => {
-      const later = (ms) => new Promise((r) => setTimeout(r, ms));
-      while (royale.solo.round.phase !== "play") await later(100);
-      await later(4000);
-    })()`,
-  },
   // Mid-chase, the leaves on the stems.
   snatch: {
     wait: 2,
