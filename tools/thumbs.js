@@ -86,6 +86,15 @@ const LOOK = {
       await later(2500);
     })()`,
   },
+  // A volley in the air, the stack coming down.
+  sling: {
+    wait: 2,
+    crop: [0.18, 0.3, 0.64],
+    stage: `(async () => {
+      const s = royale.solo;
+      while (!(s.round.phase === "fly" && s.round.flyT > 0.3)) await new Promise((r) => setTimeout(r, 30));
+    })()`,
+  },
   // Rolling, once it's dropped into the box.
   maze: {
     wait: 1,

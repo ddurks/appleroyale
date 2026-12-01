@@ -141,7 +141,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 
 ## Party 3d
 
-Five 3D games for ten apples (you and
+Six 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
@@ -180,6 +180,21 @@ bots.
   it's allowed growing through the round (an apple out, its vine withers
   away fast). Each vine is one mesh per apple, written into as it grows,
   never made again.
+- **Crate Crash** (`sling.js`): a prototype, and the first game that's
+  scored, not last one standing. Seen side on: a stack of crates, barrels,
+  pumpkins, baskets and jars of cider in the middle, five bent saplings
+  either side, an apple on each. You are the apple: pull back anywhere to
+  aim (a drag of 110 px is a full pull; the first part of the arc shows in
+  dots), and when the count runs out everyone is thrown at once, as pulled
+  then or as last let go; tap in the air to dive straight down. Whatever
+  you knock out, topple (a plank left on one end) or send smashing down (a
+  pumpkin, basket or jar that drops a row) is yours: crate and plank 1,
+  barrel 2 (it takes two hits), pumpkin 2, basket 3, jar 5. Five volleys,
+  each a new stack and a sapling higher up; the most points wins. Apples
+  thrown from opposite sides knock each other about in the air. Nothing
+  tumbles freely in the rules (pieces only drop straight down), so a round
+  is the same wherever it's played; the tumbling and splinters are drawn
+  on top. The stacks are pictures in text (`STACKS`).
 
 ## Apple Toss
 
