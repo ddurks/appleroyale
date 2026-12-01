@@ -1175,7 +1175,7 @@ class Game {
         : button(m.id, m.name, "", thumb(m.id));
     document.getElementById("gamelist").innerHTML = multi
       ? games().map(game).join("")
-      : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}<small>apple</small></span></button>`).join("");
+      : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("");
     document.getElementById("random").innerHTML = multi ? button("random", "Random", "", thumb("random")) : "";
     // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
