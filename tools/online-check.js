@@ -356,7 +356,7 @@ async function tab(browser, name) {
 // What's on the screen and in the game's round, in one look.
 const OWN = CHECKS[GAME] || {};
 const LOOK = `(() => {
-  const o = royale.online, s = royale.solo, r = s ? s.round : royale.round, d = o && o.d3, L = o && o.latest;
+  const o = royale.online, s = royale.solo, r = s ? s.round : royale.round, d = s?.online, L = o && o.latest;
   const me = d ? d.me() : r?.apples[L?.you];
   const text = (id) => document.getElementById(id).textContent;
   const plain = (a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v === null || typeof v !== "object"));
@@ -490,7 +490,10 @@ const play = (steer) => `(() => {
       check(true, `both entered the voted game (${match})`);
     } else {
       const game = CHECKS[match] || {};
-      for (const t of [a, b]) await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer)}`);
+      for (const t of [a, b]) {
+        if (match === "sling") await t.until("royale.online.phase === 'playing' && royale.solo.stick.on", "Apple Bowls input enabled");
+        await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer)}`);
+      }
       const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
       const words = (s) => s.replace(/\d+/g, "N");
       let correction = 0;

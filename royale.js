@@ -1386,6 +1386,7 @@ class Game {
     this.solo.leave();
     this.solo.onAgain = null;
     this.solo.online = null;
+    if (this.online) this.online.d3 = null;
     this.solo = null;
     document.body.classList.remove("solo", ...[...document.body.classList].filter((c) => c.startsWith("solo-")));
   }

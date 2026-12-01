@@ -18,12 +18,12 @@ drift and wrap like the menu's. Default mode renamed **Branch Climber** (done).
   `APPLEROYALE_DIR=<page worktree> ../node_modules/.bin/jest` (whole suite ~4 min).
 - After any change to core.js/modes/*.js: `./tools/scripts/sync-appleroyale.sh <page worktree>` (in drawvidverse).
 - Fingerprints (must not move): royale 6be13e22 stump ed8f7308 timber 134089d3 snatch e2a0a87e
-  vine 57d3f6a0 bunch af989757 sling 720c765b; new clouds e7067993.
+  vine 57d3f6a0 bunch af989757 sling 720c765b; new clouds 2be52b0c.
 
 ## Design (decided, server implemented)
 - `modes/clouds.js` (page repo, copied to server vendor/): the lobby rules. A core `Round` in
-  its lobby phase, no ground, 6 cloud `Branch`es (ids -1..-6, `cloud: true`) drifting right
-  at 0.45 u/s, wrapping in SPAN 32 (view is HALF_W 12 each side on every screen). Step: clouds
+  its lobby phase, no ground, 9 cloud `Branch`es (`cloud: true`) drifting right
+  at 0.45 u/s, wrapping in a span of 44 units. Step: clouds
   to step k carrying grounded riders (`carry`), core step, apples below y -6 respawn at y 56
   (x hashed from state so prediction agrees). Ten apple slots, `join(i,x)`/`leave(i)`.
   `fingerprint()` for modeDigest('clouds'). No core.js change.
@@ -37,7 +37,7 @@ drift and wrap like the menu's. Default mode renamed **Branch Climber** (done).
   clouds sits in the match (bots fill), clouds apple removed. matchDone → all back to clouds,
   new vote. Late arrival: clouds, `rm.wait`. Private: `pk` any time, `go` (host) → reveal → start.
 - Protocol 7: `q` (no g), `mk {g}`, `pk {g}`, `go`, `v {o:0..2}`. `rm` adds `vo`, `won`, `on`,
-  member `v`. Snapshot `g:'clouds'`, `ph:'clouds'`, `lt` = vote seconds left. `hi` rules =
+  member `v` and your member index `i`. Snapshot `g:'clouds'`, `ph:'clouds'`, `lt` = vote seconds left. `hi` rules =
   7 games + clouds + 7. Config json: voteSeconds/allVotedSeconds/revealSeconds.
 - Games have no lobby online; each match begins with its own lead as phase `countdown`
   (royale: `transition` then countdown): stump/snatch t=-3, bunch tumble -1.6, timber count 3 s
@@ -52,16 +52,9 @@ protocol 7 are implemented. The server's later changes include the client's
 initial cloud spawn coordinates and the player's index in room membership.
 The README and browser runner now describe the shared lobby.
 
-The two-page public vote check passed on a fresh server using the working
-copies. The private check verified host-only picks and start, no vote, and
-a hold-and-release jump replicated to the second page. The full test run is
-still in progress. Its logs are in `/private/tmp/appleroyale-jest.log` and
-`/private/tmp/appleroyale-check-<game>.log`.
-
-## Next step
-Finish the local checks, commit the page and server lobby worktrees, and
-integrate them into the feature branches. Keep the two protocol 7 releases
-together when the owner authorizes deployment.
+The lobby branches were fast-forwarded into both local feature branches.
+The rules sync produced no vendor changes. See the repository-root
+`HANDOFF.md` for test results and deployment status.
 
 ## Gotchas
 - Bash tool refuses complex commands (heredocs + cd chains): write python scripts to the
