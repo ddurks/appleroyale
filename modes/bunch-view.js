@@ -14,7 +14,7 @@
 
   const NAME = "one of the bunch";
   const HOW_TO = "which one is you? move and see\nwalk as the windfalls do\ntap to lunge at a player\nhit a windfall and you're shown";
-  const { LOBBY_TIME, FALL_IN, OVER_WAIT } = PARTY3D.T;
+  const { LOBBY_TIME, OVER_WAIT } = PARTY3D.T;
   const FIND_T = 1.5; // "which one is you?" up this long into a round
   const NOTE_T = 2.5; // a word to you alone (top right) stays this long
   const WARN = 1.2; // you're warned this long before standing or walking on gives you away
@@ -45,7 +45,7 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.jolt = new Jolt();
+      this.camFx = new CamFx();
       this.stick = new Stick(canvas);
       // Read the way the camera's turned (online3d.js reads it too).
       const read = this.stick.read.bind(this.stick);
@@ -54,11 +54,9 @@
         const c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
         return { x: s.x * c + s.y * sn, y: -s.x * sn + s.y * c, button: s.button };
       };
-      this.shake = 0;
       this.clock = 0;
       this.acc = 0;
       this.yaw = 0; // the camera's turn: 0, or a quarter round on a wide screen
-      this.puffs = [];
       this.view = { x: 0, z: 0, ax: PEN_X + 1.2, az: PEN_Z + 1.2 };
       this.lobbyT = LOBBY_TIME;
       this.spots = Array.from({ length: N }, () => new V3());
@@ -197,18 +195,7 @@
       this.shadow.bakeCurrentTransformIntoVertices(); // (lying flat as made, so its instances' matrices are plain places)
       this.shadow.thinInstanceSetBuffer("matrix", this.shadowM, 16, false);
       this.shadow.alwaysSelectAsActiveMesh = true;
-      // A thin ring lying flat, for puffs.
-      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation: 32 }, scene);
-      const pm = new BABYLON.StandardMaterial("puffMat", scene);
-      pm.disableLighting = true;
-      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
-      ring.material = pm;
-      ring.setEnabled(false);
-      for (let i = 0; i < 14; i++) {
-        const m = ring.clone(`puff${i}`);
-        m.setEnabled(false);
-        this.puffs.push({ mesh: m, t: 1, life: 1, grow: 1 });
-      }
+      this.puffs = new Puffs(scene, 14);
     }
 
     // The bunch: apple.glb as it stands (no bones, no life of its own),
@@ -271,7 +258,7 @@
 
     enter() {
       this.active = true;
-      this.fallIn = 0;
+      this.camFx.start();
       document.getElementById("soloHud").textContent = this.mine = "";
       this._newRound();
     }
@@ -326,7 +313,7 @@
         v.dropping = a.who >= 0;
         v.dropAt = DROP_GAP * ((a.who * 3) % N); // not round in order
       }
-      for (const p of this.puffs) p.mesh.setEnabled(false);
+      this.puffs.hide();
       this.view = { x: 0, z: 0, ax: PEN_X + 1.2, az: PEN_Z + 1.2 };
       if (this.active) showBanner(`${NAME}\n${HOW_TO}`, true);
       this._hud();
@@ -346,7 +333,7 @@
     // and the whole bunch tipped in, the players somewhere in it.
     _begin() {
       const r = this.round;
-      for (const p of r.players) this._puff(r.apples[p.slot].x, 0.5, r.apples[p.slot].z, 0.6, 1.6, 0.3);
+      for (const p of r.players) this.puffs.puff(r.apples[p.slot].x, 0.5, r.apples[p.slot].z, 0.6, 1.6, 0.3);
       r.start();
       this._tip();
     }
@@ -429,7 +416,7 @@
       const alpha = this.acc / DT;
       this._drawApples(dt, alpha);
       this._drawPen();
-      this._drawPuffs(dt);
+      this.puffs.update(dt);
       this._aim(dt);
       this._hud();
       // The names under the apples, as Royale's: in the lobby, and then
@@ -461,27 +448,27 @@
           const b = r.apples[e.j];
           this.slots[e.j].tallV -= 8;
           v.tallV -= 3;
-          this._puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
-          if (e.type === "bounce") this._puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.8, 3.2, 0.45); // a thick skin: a bigger ring
+          this.puffs.puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
+          if (e.type === "bounce") this.puffs.puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.8, 3.2, 0.45); // a thick skin: a bigger ring
           if (e.s === mine || e.j === mine) {
-            this.shake = Math.max(this.shake, 0.02);
+            this.camFx.kick(0.02);
             buzz(e.type === "shove" ? 20 : [40, 40, 40]);
             if (e.type === "bonk" && e.s === mine) this._tell("a windfall! you're shown");
             else if (e.type === "bounce") this._tell(e.s === mine ? "bounced off a thick skin!" : "your thick skin's spent");
           }
         } else if (e.type === "pick") {
           v.pick = 1e-4;
-          this._puff(a.x, 0.1, a.z, 0.5, 1.2, 0.3);
+          this.puffs.puff(a.x, 0.1, a.z, 0.5, 1.2, 0.3);
         } else if (e.type === "out") {
           // Knocked out: in pieces, in its own colour, its name left there a moment.
           this._burst(this.stars[e.k], a.x, 0.9, a.z);
-          this._puff(a.x, 0.4, a.z, 0.6, 2.4, 0.4);
+          this.puffs.puff(a.x, 0.4, a.z, 0.6, 2.4, 0.4);
           this.outTags[e.k] = { t: OUT_TAG, at: new V3(a.x, 0, a.z) };
           v.pick = 0;
           if (e.k === 0) {
             this.youOut = true;
             this.stick.enable(false);
-            this.jolt.start();
+            this.camFx.jolt.start();
             buzz([60, 40, 60]);
           } else if (e.by === 0) {
             this._tell("got one!");
@@ -536,7 +523,7 @@
             const was = v.drop.landed;
             if (v.drop.update(dt) === "ready") v.dropping = false;
             y = v.drop.y;
-            if (!was && v.drop.landed && lobby) this._puff(x, 0.03, z, 0.6, 1.5, 0.25);
+            if (!was && v.drop.landed && lobby) this.puffs.puff(x, 0.03, z, 0.6, 1.5, 0.25);
           }
         }
 
@@ -606,28 +593,6 @@
       }
     }
 
-    // A ring spreading and fading: a lunge landing, an apple landing.
-    _puff(x, y, z, size, grow, life) {
-      const p = this.puffs.find((q) => q.t >= q.life) || this.puffs[0];
-      p.t = 0;
-      p.life = life;
-      p.size = size;
-      p.grow = grow;
-      p.mesh.position.set(x, y, z);
-      p.mesh.setEnabled(true);
-    }
-
-    _drawPuffs(dt) {
-      for (const p of this.puffs) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        const f = Math.min(1, p.t / p.life);
-        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
-        p.mesh.visibility = 1 - f;
-        if (f >= 1) p.mesh.setEnabled(false);
-      }
-    }
-
     // The camera: fixed (it never follows your apple: that would tell
     // you which it is), looking steeply down on the whole pen, back far
     // enough to see all of it on this screen; easing in as the pen
@@ -651,14 +616,7 @@
       const cam = this.camera;
       cam.position.set(v.x + fx * (shift - dist * cp), dist * sp, v.z + fz * (shift - dist * cp));
       cam.rotation.set(PITCH, this.yaw, 0);
-      if (this.fallIn < FALL_IN) {
-        this.fallIn += dt;
-        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / FALL_IN)));
-      }
-      this.shake *= Math.exp(-10 * dt);
-      cam.rotation.x += this.shake * Math.cos(47 * this.clock);
-      cam.rotation.y += this.shake * Math.sin(61 * this.clock);
-      this.jolt.update(dt, cam);
+      this.camFx.apply(cam, dt, this.clock);
     }
 
     // How far back the camera has to be, and how far on along its look

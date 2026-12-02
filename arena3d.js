@@ -18,17 +18,26 @@
 //       screen (Royale's too), drag to move, tap, hold, flick
 //   Tilt                                    steering by leaning the phone, if chosen
 //   NameTags                                each apple's name under it, as in Royale
+//   Puffs                                   rings of dust spreading on the ground
+//   CamFx                                   the camera coming in from the sky, shaken, jolted
 //   showBanner(text, how)                   Royale's big words mid-screen (index.html
 //       #banner); `how` for a game's what-to-do, smaller, in lines
 //   wonWords(who)                           the end of a round, in every game alike:
 //       "<who> wins — tap to play again" (R on a keyboard)
 //
-// Needs common.js.
+// Needs common.js and logo.js.
 
 (function () {
   "use strict";
 
   const list = [];
+  // The games' timings, alike in each (PARTY3D.T).
+  const T = {
+    LOBBY_TIME: 8, // seconds as yourselves before the round (royale.js's)
+    GO_T: 0.6, // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+    FALL_IN: 1.1, // seconds of the camera tipping down from the sky, coming in
+    OVER_WAIT: 1, // before a tap plays again
+  };
 
   // ─── Stick ───────────────────────────────────────────────────────────
   // The controls every game in the tree has (Royale's too: royale.js
@@ -376,6 +385,88 @@
     }
   }
 
+  // ─── Puffs and the camera's moves ────────────────────────────────────
+
+  // Thin white rings lying flat, each spreading and fading: a hit, a
+  // landing, a thump. A pool of `count`, the first reused when all are out.
+  class Puffs {
+    constructor(scene, count = 10, tessellation = 32) {
+      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation }, scene);
+      const pm = new BABYLON.StandardMaterial("puffMat", scene);
+      pm.disableLighting = true;
+      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
+      ring.material = pm;
+      ring.setEnabled(false);
+      this.list = [];
+      for (let i = 0; i < count; i++) {
+        const m = ring.clone(`puff${i}`);
+        m.isPickable = false;
+        m.setEnabled(false);
+        this.list.push({ mesh: m, t: 1, life: 1, grow: 1 });
+      }
+    }
+
+    // One at x, y, z: `size` across to start, `grow` more as it spreads,
+    // over `life` seconds. Returns its mesh (to turn it, say).
+    puff(x, y, z, size, grow, life) {
+      const p = this.list.find((q) => q.t >= q.life) || this.list[0];
+      p.t = 0;
+      p.life = life;
+      p.size = size;
+      p.grow = grow;
+      p.mesh.position.set(x, y, z);
+      p.mesh.setEnabled(true);
+      return p.mesh;
+    }
+
+    update(dt) {
+      for (const p of this.list) {
+        if (p.t >= p.life) continue;
+        p.t += dt;
+        const f = Math.min(1, p.t / p.life);
+        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
+        p.mesh.visibility = 1 - f;
+        if (f >= 1) p.mesh.setEnabled(false);
+      }
+    }
+
+    hide() {
+      for (const p of this.list) p.mesh.setEnabled(false);
+    }
+  }
+
+  // What happens to a game's camera once it's aimed each frame: tipped up
+  // to the sky and coming down over T.FALL_IN as you come in (start()),
+  // shaken by a knock (kick(amount): two out-of-step sines, dying away),
+  // and jolted as you go out (jolt.start(): common.js Jolt).
+  class CamFx {
+    constructor() {
+      this.fallIn = T.FALL_IN; // (not coming in till start())
+      this.shake = 0;
+      this.jolt = new Jolt();
+    }
+
+    start() {
+      this.fallIn = 0;
+    }
+
+    kick(amount) {
+      this.shake = Math.max(this.shake, amount);
+    }
+
+    // `clock`: the game's seconds, for the shake.
+    apply(cam, dt, clock) {
+      if (this.fallIn < T.FALL_IN) {
+        this.fallIn += dt;
+        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / T.FALL_IN)));
+      }
+      this.shake *= Math.exp(-10 * dt);
+      cam.rotation.x += this.shake * Math.cos(47 * clock);
+      cam.rotation.y += this.shake * Math.sin(61 * clock);
+      this.jolt.update(dt, cam);
+    }
+  }
+
   // ─── Words ───────────────────────────────────────────────────────────
 
   function showBanner(text, how = false) {
@@ -396,13 +487,7 @@
     add(mode) {
       list.push(mode);
     },
-    // The games' timings, alike in each.
-    T: {
-      LOBBY_TIME: 8, // seconds as yourselves before the round (royale.js's)
-      GO_T: 0.6, // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
-      FALL_IN: 1.1, // seconds of the camera tipping down from the sky, coming in
-      OVER_WAIT: 1, // before a tap plays again
-    },
+    T,
     // An apple knocked out bursting into slices (sliceBurst.js), as burst({
     // center, colour, ...PARTY3D.BURST }).
     BURST: { lifetimeMs: 1800, radialMin: 0.6, radialMax: 1.6, upMin: 3.5, upMax: 5.5, gravity: -26 },
@@ -410,6 +495,8 @@
   window.Stick = Stick;
   window.Tilt = Tilt;
   window.NameTags = NameTags;
+  window.Puffs = Puffs;
+  window.CamFx = CamFx;
   window.showBanner = showBanner;
   window.wonWords = wonWords;
 })();

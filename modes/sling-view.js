@@ -17,7 +17,7 @@
   const HOW_TO = "stop nearest the flag: most points wins";
   const KEYS = "arrows to aim, Space to let go\nstop by the flag and hold it\nknock the others off";
   const GESTURES = "pull back anywhere, let go\nstop by the flag and hold it\nknock the others off"; // on a touch screen (arena3d.js Stick)
-  const { LOBBY_TIME, GO_T, FALL_IN, OVER_WAIT } = PARTY3D.T; // (in the lobby, throws for nothing)
+  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T; // (in the lobby, throws for nothing)
   const ROUND_T = 1.1; // …and each later round's number
   const YOURS_T = 0.9; // …and "your throw", if you've not pulled back by then
   // The camera: side on, a little above, looking a touch down, back far
@@ -85,15 +85,13 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.jolt = new Jolt();
+      this.camFx = new CamFx();
       this.stick = new Stick(canvas, { pull: PULL_PX });
-      this.shake = 0;
       this.clock = 0;
       this.acc = 0;
       this.stop = 0; // seconds of hit-stop left
       this.high = VIEW_HIGH; // how high the camera's keeping in view
       this.fenceHalf = 6; // how far either side of the view's middle the apples on the fence go (_aim)
-      this.puffs = [];
       this.lobbyT = LOBBY_TIME;
       this.goT = this.roundT = 0;
       this.yourT = Infinity; // seconds since you might throw
@@ -420,19 +418,7 @@
       this.trail = dots("trail", TRAIL);
       this.trailN = 0;
       this.trailT = 0;
-      // A thin ring, for puffs: lying flat (a landing) or facing you (a knock).
-      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation: 24 }, scene);
-      const pm = new BABYLON.StandardMaterial("puffMat", scene);
-      pm.disableLighting = true;
-      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
-      ring.material = pm;
-      ring.setEnabled(false);
-      for (let i = 0; i < 12; i++) {
-        const m = ring.clone(`puff${i}`);
-        m.isPickable = false;
-        m.setEnabled(false);
-        this.puffs.push({ mesh: m, t: 1, life: 1, grow: 1 });
-      }
+      this.puffs = new Puffs(scene, 12, 24); // lying flat (a landing) or facing you (a knock)
     }
 
     // The words drawn over the play, with the names (index.html #names):
@@ -504,7 +490,7 @@
 
     enter() {
       this.active = true;
-      this.fallIn = 0;
+      this.camFx.start();
       document.getElementById("soloHud").textContent = this.mine = "";
       this._newRound();
     }
@@ -568,7 +554,7 @@
         v.drop.start(DROP_FROM + 3);
         v.dropAt = DROP_GAP * ((i * 3) % N); // not in order
       });
-      for (const p of this.puffs) p.mesh.setEnabled(false);
+      this.puffs.hide();
       for (const el of this.pops) el.style.display = "none";
       this._clearTrail();
       const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -686,7 +672,7 @@
       const row = r.apples.filter((a) => a.state === "roll").sort((a, b) => a.x - b.x);
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this._drawFlag(dt);
-      this._drawPuffs(dt);
+      this.puffs.update(dt);
       this._drawArc(dt);
       this._aim(dt);
       this._hud();
@@ -739,7 +725,7 @@
           if (a.state === "fly") v.spin += (a.x < b.x ? -1 : 1) * 0.3 * e.v;
           this._puff((a.x + b.x) / 2, (a.y + b.y) / 2, 0.4, 1.4, 0.3, false);
           if (e.i === 0 || e.j === 0) {
-            this.shake = Math.max(this.shake, 0.004 + 0.0012 * e.v);
+            this.camFx.kick(0.004 + 0.0012 * e.v);
             if (a.by === 0) this.stop = HIT_STOP;
             navigator.vibrate?.(25);
           }
@@ -750,7 +736,7 @@
           v.tallV -= Math.min(9, 0.6 * e.v);
           v.hurt = OUT_LIE + 0.5;
           this._puff(r.apples[e.i].x, 0.05, 0.5, 1.6, 0.3, true);
-          if (e.i === 0) (this.shake = Math.max(this.shake, 0.012)), navigator.vibrate?.(30);
+          if (e.i === 0) this.camFx.kick(0.012), navigator.vibrate?.(30);
         } else if (e.type === "win") {
           this._pop(v, `+${e.pts}`);
           if (e.how !== "hold") v.glad = 0.8;
@@ -892,25 +878,7 @@
 
     // A ring spreading and fading: a knock (facing you), a landing (flat).
     _puff(x, y, size, grow, life, flat) {
-      const p = this.puffs.find((q) => q.t >= q.life) || this.puffs[0];
-      p.t = 0;
-      p.life = life;
-      p.size = size;
-      p.grow = grow;
-      p.mesh.position.set(x, y, flat ? 0 : -0.5);
-      p.mesh.rotation.x = flat ? 0 : Math.PI / 2;
-      p.mesh.setEnabled(true);
-    }
-
-    _drawPuffs(dt) {
-      for (const p of this.puffs) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        const f = Math.min(1, p.t / p.life);
-        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
-        p.mesh.visibility = 1 - f;
-        if (f >= 1) p.mesh.setEnabled(false);
-      }
+      this.puffs.puff(x, y, flat ? 0 : -0.5, size, grow, life).rotation.x = flat ? 0 : Math.PI / 2;
     }
 
     // Where a point of the play is on the screen (CSS pixels).
@@ -974,14 +942,7 @@
       const mid = clamp((1 - 2 * GROUND_AT) * half, this.high - TOP_ROOM * half, VIEW_LOW + LOW_ROOM * half);
       cam.position.set((VIEW_L + VIEW_R) / 2, mid + D * Math.sin(PITCH), -D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
-      if (this.fallIn < FALL_IN) {
-        this.fallIn += dt;
-        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / FALL_IN)));
-      }
-      this.shake *= Math.exp(-10 * dt);
-      cam.rotation.x += this.shake * Math.cos(47 * this.clock);
-      cam.rotation.y += this.shake * Math.sin(61 * this.clock);
-      this.jolt.update(dt, cam);
+      this.camFx.apply(cam, dt, this.clock);
     }
   }
 

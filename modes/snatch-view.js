@@ -14,7 +14,7 @@
 
   const NAME = "leaf snatch";
   const HOW_TO = "swipe to dash and steal a leaf · longer swipes wind up longer and hit harder\nno leaf when the wind comes? you're out!";
-  const { LOBBY_TIME, GO_T, FALL_IN, OVER_WAIT } = PARTY3D.T;
+  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
   const WIND_T = 0.9; // "wind!" up this long, at a cut
   const PITCH = 1; // the camera, looking down this far from level (radians)
   const FOV = 0.8;
@@ -43,12 +43,10 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.jolt = new Jolt();
+      this.camFx = new CamFx();
       this.stick = new Stick(canvas, { swipe: true });
-      this.shake = 0;
       this.clock = 0;
       this.acc = 0;
-      this.puffs = [];
       this.loose = [];
       this.looseNext = 0;
       this.view = { x: 0, z: 0, r: CLEAR_R + 0.6 };
@@ -169,18 +167,8 @@
       glow.isVisible = false;
       glow.isPickable = false;
       this.glow = glow;
-      // A thin ring lying flat, for puffs and for yours.
-      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation: 32 }, scene);
-      const pm = new BABYLON.StandardMaterial("puffMat", scene);
-      pm.disableLighting = true;
-      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
-      ring.material = pm;
-      ring.setEnabled(false);
-      for (let i = 0; i < 10; i++) {
-        const m = ring.clone(`puff${i}`);
-        m.setEnabled(false);
-        this.puffs.push({ mesh: m, t: 1, life: 1, grow: 1 });
-      }
+      this.puffs = new Puffs(scene);
+      // A thin ring lying flat under yours.
       this.youRing = BABYLON.MeshBuilder.CreateTorus("youRing", { diameter: 2 * R + 0.3, thickness: 0.1, tessellation: 32 }, scene);
       const ym = new BABYLON.StandardMaterial("youRingMat", scene);
       ym.disableLighting = true;
@@ -271,7 +259,7 @@
 
     enter() {
       this.active = true;
-      this.fallIn = 0;
+      this.camFx.start();
       document.getElementById("soloHud").textContent = this.mine = "";
       this._newRound();
     }
@@ -330,7 +318,7 @@
         v.dropAt = DROP_GAP * ((i * 3) % N); // not round in order
         v.out = false;
       });
-      for (const p of this.puffs) p.mesh.setEnabled(false);
+      this.puffs.hide();
       for (const l of this.loose) (l.life = 0), l.mesh.setEnabled(false);
       this.view = { x: 0, z: 0, r: CLEAR_R + 0.6 };
       if (this.active) showBanner(`${NAME}\n${HOW_TO}`, true);
@@ -423,7 +411,7 @@
       }
       const alpha = this.acc / DT;
       for (const v of this.apples) this._drawApple(v, dt, alpha);
-      this._drawPuffs(dt);
+      this.puffs.update(dt);
       this._drawLoose(dt);
       this._aim(dt);
       this._hud();
@@ -446,13 +434,13 @@
           w.tallV -= 8;
           v.tallV -= 3;
           const a = r.apples[e.i], b = r.apples[e.j];
-          this._puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
+          this.puffs.puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
           if (e.type === "snatch") {
             v.glad = 0.8;
             this._fling(5, b.x, 2.8, b.z, 0.5, 2.5);
             if (e.i === 0 || e.j === 0) navigator.vibrate && navigator.vibrate(e.i === 0 ? 30 : [40, 40, 40]);
           }
-          if (e.i === 0 || e.j === 0) this.shake = Math.max(this.shake, e.j === 0 && e.type === "snatch" ? 0.03 : 0.012);
+          if (e.i === 0 || e.j === 0) this.camFx.kick(e.j === 0 && e.type === "snatch" ? 0.03 : 0.012);
         } else if (e.type === "bump") {
           this.apples[e.j].tallV -= 3;
         } else if (e.type === "cut") {
@@ -470,7 +458,7 @@
             this.youOut = true;
             this.youRing.setEnabled(false);
             this.stick.enable(false);
-            this.jolt.start();
+            this.camFx.jolt.start();
           }
         } else if (e.type === "win") {
           this.state = "over";
@@ -500,7 +488,7 @@
           const was = v.drop.landed;
           v.drop.update(dt);
           y = v.drop.y;
-          if (!was && v.drop.landed) this._puff(x, 0.03, z, 0.6, 1.5, 0.25);
+          if (!was && v.drop.landed) this.puffs.puff(x, 0.03, z, 0.6, 1.5, 0.25);
         }
       }
       // Blown away: up and out, spinning, then burst.
@@ -640,28 +628,6 @@
       }
     }
 
-    // A ring spreading and fading: a dash landing, a landing.
-    _puff(x, y, z, size, grow, life) {
-      const p = this.puffs.find((q) => q.t >= q.life) || this.puffs[0];
-      p.t = 0;
-      p.life = life;
-      p.size = size;
-      p.grow = grow;
-      p.mesh.position.set(x, y, z);
-      p.mesh.setEnabled(true);
-    }
-
-    _drawPuffs(dt) {
-      for (const p of this.puffs) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        const f = Math.min(1, p.t / p.life);
-        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
-        p.mesh.visibility = 1 - f;
-        if (f >= 1) p.mesh.setEnabled(false);
-      }
-    }
-
     // The camera: fixed, looking down at a steep three-quarter, back far
     // enough to see the whole clearing on this screen; onto the winner at
     // the end.
@@ -681,14 +647,7 @@
       const cam = this.camera;
       cam.position.set(v.x, D * Math.sin(PITCH), v.z - D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
-      if (this.fallIn < FALL_IN) {
-        this.fallIn += dt;
-        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / FALL_IN)));
-      }
-      this.shake *= Math.exp(-10 * dt);
-      cam.rotation.x += this.shake * Math.cos(47 * this.clock);
-      cam.rotation.y += this.shake * Math.sin(61 * this.clock);
-      this.jolt.update(dt, cam);
+      this.camFx.apply(cam, dt, this.clock);
     }
 
     // How far back the camera has to be for a circle of radius rad on the
