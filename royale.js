@@ -386,12 +386,7 @@ class Game {
       if (this.lobbyClouds) this.lobbyClouds.update(dt);
       this._updateCharge();
       this._updateColumn(dt);
-      if (this.lobbyGrass) {
-        this.lobbyGrass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t)); // a breeze, rising and falling
-        // The grass gives way round the feet of the apples standing in it.
-        const near = (v) => v.core && v.core.alive && v.y - APPLE_FOOT < LOBBY_GROUND_Y + 0.4;
-        this.lobbyGrass.press(this.views.map((v) => near(v) && { x: v.x, y: LOBBY_GROUND_Y, z: 0, r: 0.9 }), true);
-      }
+      if (this.lobbyGrass) this.lobbyGrass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t)); // a breeze, rising and falling (the apples stand in it: it doesn't part round them)
     });
 
     this.logo = new Logo(scene, this.camera, titleWords, this.appleContainer, this.faceTextures, () => this._logoBand());

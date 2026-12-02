@@ -199,16 +199,19 @@
     }
 
     // Grass, as Branch Climber's lobby's (royale.js _buildLobby): in front
-    // of the apples, tips no higher than the ground they stand on, lower
-    // blades nearer so they overlap as a lawn does (parting round the
-    // apples' feet: _update); behind them a row on the top of the green.
-    // Sown again for a new shape of screen.
+    // of the apples, tips as high as the ground they stand on (as this
+    // camera sees it, looking down a little: a blade nearer, higher), so
+    // the apples stand in it, lower blades nearer so they overlap as a
+    // lawn does; behind them a row on the top of the green. It doesn't
+    // part round the apples (they're in it). Sown again for a new shape of
+    // screen.
     _sow() {
       if (this.grass) this.grass.dispose();
       const depth = -this.viewBottom; // of ground in view
       const reach = this.viewHalfW + 3;
       const count = Math.round(Math.min(GRASS_MOST, GRASS_PER * 2 * reach * Math.max(depth, 1)));
       const behind = Math.round(GRASS_BEHIND * 2 * reach);
+      const cam = this.camera.position;
       const blades = new Float32Array(16 * (count + behind));
       for (let i = 0; i < behind; i++) {
         Grass.blade(blades, count + i, (2 * Math.random() - 1) * reach, -0.05, 1.2 + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), APPLE_BODY * (0.4 + 0.27 * Math.random()));
@@ -216,8 +219,9 @@
       for (let i = 0; i < count; i++) {
         const tall = 0.6 + 0.6 * Math.random();
         const down = Math.random(); // 0 just under the top of the green, 1 at the bottom of the view
-        const root = -tall - down * Math.max(0, depth + 0.2 - tall);
-        Grass.blade(blades, i, (2 * Math.random() - 1) * reach, root, -1.2 - 1.3 * down, 0.14 + 0.1 * Math.random(), tall);
+        const z = -1.2 - 1.3 * down;
+        const root = -tall - down * Math.max(0, depth + 0.2 - tall) + (cam.y * z) / cam.z; // (the ground's front edge, as seen from here at z)
+        Grass.blade(blades, i, (2 * Math.random() - 1) * reach, root, z, 0.14 + 0.1 * Math.random(), tall);
       }
       this.grass = new Grass(this.scene, blades);
     }
@@ -475,8 +479,6 @@
       chargeRing(this.active && !me.out ? r.apples[0] : null, this.camera, new V3(me.node.position.x, me.node.position.y + APPLE_BODY / 2, 0));
       this._hud();
       this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y - 0.1, 0) : null)));
-      // The grass gives way round the feet of the apples standing in it.
-      this.grass.press(this.apples.map((v) => !v.out && v.node.position.y < 0.4 && { x: v.node.position.x, y: 0, z: 0, r: 0.9 }), true);
     }
 
     // How high over its place apple i is drawn as the round counts in:
@@ -663,11 +665,13 @@
       if (through) box(this.drop, at.x0 - CR, Y(S, at.f1) - CR + 0.3, at.x0 + CR, Y(S, at.f0));
       // The waves on their way (at the same time as the Big Apple).
       const waves = this.round.waves.filter((w) => t >= w.t0 && Math.abs(waveX(w, t)) < Rules.WAVE_END);
+      const cam = this.camera.position;
       this.waveMeshes.forEach((mesh, k) => {
         const w = waves[k];
         mesh.setEnabled(!!w);
         if (w) {
-          mesh.position.set(waveX(w, t), S.find((q) => q.level === w.lv).top + 0.1, w.lv ? -0.9 : FRONT - 0.1); // (in front of the apples, and the grass they stand in)
+          const z = w.lv ? -0.9 : FRONT - 1.4; // (in front of the apples, and of the grass they stand in, raised as it is)
+          mesh.position.set(waveX(w, t), S.find((q) => q.level === w.lv).top + 0.1 + (w.lv ? 0 : (cam.y * z) / cam.z), z);
           const grow = Math.min(1, (t - w.t0) / 0.15);
           mesh.scaling.set(grow, grow, grow);
         }
