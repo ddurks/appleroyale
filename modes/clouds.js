@@ -128,20 +128,22 @@
 
   // ─── The drawing ─────────────────────────────────────────────────────
   // The clouds the apples stand on (royale.js draws the rest of the sky):
-  // each is two of the title's cloud pictures, one behind the apples and
-  // one in front, its standing surface a third of the way up, so an apple
-  // on it sinks into it. The bank along the bottom is solid white.
+  // each is two of the title's cloud pictures, both solid white so they
+  // read as one cloud: one behind the apples, and in front the flattest
+  // picture, its standing surface a third of the way up, so an apple on it
+  // sinks into it a little. The bank along the bottom is solid white too.
   // new Row(scene, lobby); update(camera) each frame; dispose().
   // Needs common.js.
 
   // Each layer's standing surface this far up a cloud (of its height), its
   // top this far over the bank's edge, this much wider, this far back (the
-  // apples are at 0), in this rendering group (the apples' is 2), tinted.
+  // apples are at 0), in this rendering group (the apples' is 2); `flat`:
+  // always the flattest picture.
   const LAYERS = [
-    { rise: 2 / 3, over: 0.8, wide: 1.3, z: 1.5, group: 1, tint: [0.84, 0.89, 0.98] },
-    { rise: 2 / 3, over: 0.3, wide: 1.08, z: -1.5, group: 3, tint: [1, 1, 1] },
+    { rise: 2 / 3, over: 0.8, wide: 1.3, z: 1.5, group: 1 },
+    { rise: 2 / 3, over: 0.3, wide: 1.08, z: -1.5, group: 3, flat: true },
   ];
-  const SOLID = LAYERS.length - 1; // the bank's material: the front layer's white
+  const FLATTEST = CLOUD_RECTS.reduce((a, b) => (b[3] / b[2] < a[3] / a[2] ? b : a));
 
   class Row {
     constructor(scene, lobby) {
@@ -149,32 +151,29 @@
       this.tex = new BABYLON.Texture("./assets/clouds.png", scene);
       this.tex.getAlphaFromRGB = true;
       this.tex.wrapU = this.tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
-      this.mats = LAYERS.map((layer, j) => {
-        const mat = new BABYLON.StandardMaterial(`skyCloud${j}`, scene);
-        mat.emissiveColor = new BABYLON.Color3(...layer.tint);
-        mat.disableLighting = true;
-        mat.opacityTexture = this.tex;
-        mat.backFaceCulling = false; // (a mirrored cloud is a flipped plane)
-        return mat;
-      });
+      this.mat = new BABYLON.StandardMaterial("skyCloud", scene);
+      this.mat.emissiveColor = BABYLON.Color3.White();
+      this.mat.disableLighting = true;
+      this.mat.opacityTexture = this.tex;
+      this.mat.backFaceCulling = false; // (a mirrored cloud is a flipped plane)
       this.pieces = lobby.clouds.map((c) =>
         LAYERS.map((layer, j) => this.makePiece(scene, c.look, j, c.w * layer.wide)),
       );
       // The bank is drawn across the viewport and stays pinned to its bottom.
       this.bank = Array.from({ length: 10 }, (_, i) =>
-        LAYERS.map((_, j) => this.makePiece(scene, (i * 0.37) % 1, j, 1, SOLID)),
+        LAYERS.map((_, j) => this.makePiece(scene, (i * 0.37) % 1, j, 1, false)),
       );
     }
 
-    makePiece(scene, look, j, w, mat = j) {
+    makePiece(scene, look, j, w, platform = true) {
       const layer = LAYERS[j];
-      const [rx, ry, rw, rh] = CLOUD_RECTS[Math.floor(((look * 7.3 + j * 0.41) % 1) * CLOUD_RECTS.length)];
+      const [rx, ry, rw, rh] = platform && layer.flat ? FLATTEST : CLOUD_RECTS[Math.floor(((look * 7.3 + j * 0.41) % 1) * CLOUD_RECTS.length)];
       const mesh = BABYLON.MeshBuilder.CreatePlane("skyCloud", { size: 1, updatable: true }, scene);
       const [u0, u1, v0, v1] = [rx / 1024, (rx + rw) / 1024, 1 - (ry + rh) / 240, 1 - ry / 240];
       mesh.updateVerticesData(BABYLON.VertexBuffer.UVKind, [u0, v0, u1, v0, u1, v1, u0, v1]);
       const h = (w * rh) / rw;
       mesh.scaling.set((look * 10) % 2 < 1 === !j ? w : -w, h, 1);
-      mesh.material = this.mats[mat];
+      mesh.material = this.mat;
       mesh.renderingGroupId = layer.group;
       mesh.isPickable = false;
       return { mesh, h, layer };
@@ -199,7 +198,7 @@
 
     dispose() {
       for (const row of [...this.pieces, ...this.bank]) for (const { mesh } of row) mesh.dispose();
-      for (const mat of this.mats) mat.dispose();
+      this.mat.dispose();
       this.tex.dispose();
     }
   }
