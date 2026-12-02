@@ -417,7 +417,9 @@ of the next row only) flew it about as far as the orchard before: medians
 
 The camera keeps under the lowest crown, 8 behind the apple and 4.2 up,
 and a tree the apple's gone by that would come between the two fades out
-of the way (dithered, as below); trees behind the camera are drawn while
+of the way (each pixel drawn or not by a pattern over the screen,
+`TreeBlend`, on copies of the materials so only those trees pay for
+discarding); trees behind the camera are drawn while
 their crowns can still reach over it. The trees cast no shadows, and there
 are no clouds (they'd only show as specks between the trunks); the ball
 inside each crown is the same green near and far, glowing a little so it's
@@ -431,10 +433,10 @@ instances), in three makes by how far off it is. All but a few thousand of
 the tree's 137,000 triangles are its 813 leaves, so: within 30 of the
 camera, the leaves themselves (those round the back left out); to 70, each
 leaf a kite of two triangles; beyond, those over a plainer ball, without
-the apples. Within a few of where one make takes over from the next, a tree
-is drawn in both, each pixel by one or the other in a pattern dithered from
-one to the next (`TreeBlend`, on copies of the materials, so only those few
-trees pay for discarding), so no tree changes at once. Trees come out of a haze in the sky's colour, 42 to 120 off:
+the apples. With the balls the same green the makes look alike where they
+change, so a tree changes at once, but only 3 past the change, so steering
+back and forth across it doesn't flicker it. (Dithering a tree from one make
+to the next, tried first, crawled over the big crowns as they moved.) Trees come out of a haze in the sky's colour, 42 to 120 off:
 the scene's fog on the trees, and, as `grass.js` takes no fog, a sheet in
 the sky's colour just over the blades, clear near the camera and solid from
 120 on. The grass is three sowings, each a square of blades drawn wherever
