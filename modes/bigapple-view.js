@@ -44,8 +44,13 @@
   const CLOUD_Z = 130;
   const CLOUD_W = [2.5, 9]; // as royale.js's, for a view 2 * CAMERA_HALF_HEIGHT tall
   const CLOUD_SPEED = [0.35, 1.5];
-  const GRASS_PER = 80; // blades to a unit of the ground's front, each way
+  // Grass in tufts of 3 (grass.js), lush for a few triangles: under the
+  // ground's front edge, in few pieces (each a few pixels from here), and
+  // in more where they're seen against the apples: a row behind them, and a
+  // fringe along the front edge their feet sink into.
+  const GRASS_PER = 80; // tufts to a unit of the ground's front, each way
   const GRASS_BEHIND = 44; // to a unit along the row behind
+  const GRASS_FRINGE = 40; // to a unit along the fringe
   const GRASS_MOST = 6000;
   const PLATFORM_Z = 0.5; // the platforms' middle, just behind the apples
   const TRUNK_D = 2; // the trunks at the stage's ends
@@ -168,24 +173,30 @@
 
     // Grass, as Branch Climber's lobby's (royale.js _buildLobby): blades in
     // front of the apples, their tips no higher than the ground, down to
-    // the bottom of the view; a row on the ground behind them. Sown again
-    // for a new shape of screen.
+    // the bottom of the view; a fringe along the ground's front edge, the
+    // apples' feet in it; a row on the ground behind them. Sown again for a
+    // new shape of screen.
     _sow() {
       if (this.grass) this.grass.dispose();
       const depth = Math.max(1, -this.viewBottom) + 0.3;
       const reach = this.viewHalfW + 2;
+      const across = (n) => Array.from({ length: n }, () => (2 * Math.random() - 1) * reach);
       const behind = Math.round(GRASS_BEHIND * 2 * reach);
-      const count = Math.round(Math.min(GRASS_MOST - behind, GRASS_PER * 2 * reach * depth));
-      const blades = new Float32Array(16 * (count + behind));
-      for (let i = 0; i < behind; i++) {
-        Grass.blade(blades, count + i, (2 * Math.random() - 1) * reach, -0.05, 1.2 + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), 1.7 * (0.4 + 0.27 * Math.random()));
-      }
-      for (let i = 0; i < count; i++) {
+      const fringe = Math.round(GRASS_FRINGE * 2 * reach);
+      const count = Math.round(Math.min(GRASS_MOST - behind - fringe, GRASS_PER * 2 * reach * depth));
+      const blades = new Float32Array(16 * count);
+      across(count).forEach((x, i) => {
         const tall = 0.6 + 0.6 * Math.random();
-        const down = Math.random(); // 0 just under the top of the ground, 1 at the bottom of the view
-        Grass.blade(blades, i, (2 * Math.random() - 1) * reach, -tall - down * Math.max(0, depth - tall), -1.2 - 1.3 * down, 0.14 + 0.1 * Math.random(), tall);
-      }
-      this.grass = new Grass(this.scene, blades);
+        const down = Math.random() ** 1.4; // 0 just under the top of the ground, 1 at the bottom of the view (thicker up top)
+        Grass.blade(blades, i, x, -tall - down * Math.max(0, depth - tall), -1.2 - 1.3 * down, 0.14 + 0.1 * Math.random(), tall);
+      });
+      this.grass = new Grass(this.scene, blades, { tuft: 3, levels: 1 });
+      const row = new Float32Array(16 * behind);
+      across(behind).forEach((x, i) => Grass.blade(row, i, x, -0.05, 1.2 + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), 1.7 * (0.4 + 0.27 * Math.random())));
+      this.grass.addLayer(row, 2);
+      const edge = new Float32Array(16 * fringe);
+      across(fringe).forEach((x, i) => Grass.blade(edge, i, x, -0.05, FRONT + 0.9 * Math.random(), 0.14 + 0.1 * Math.random(), 0.35 + 0.4 * Math.random()));
+      this.grass.addLayer(edge, 2);
     }
 
     resize() {
@@ -555,7 +566,7 @@
         const w = waves[k];
         mesh.setEnabled(!!w);
         if (w) {
-          mesh.position.set(waveX(w, t), 0.1, 0);
+          mesh.position.set(waveX(w, t), 0.1, FRONT - 0.1); // (in front of the grass the apples stand in)
           const grow = Math.min(1, (t - w.t0) / 0.15);
           mesh.scaling.set(grow, grow, grow);
         }

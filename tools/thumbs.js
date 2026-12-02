@@ -98,6 +98,15 @@ const LOOK = {
       while (!(s.state === "play" && s.round.turn >= 5 && s.round.apples.some((a) => a.state === "fly" && !a.touched && a.vy < 0))) await new Promise((r) => setTimeout(r, 30));
     })()`,
   },
+  // The Big Apple on the ground among them, winding up its first stomp.
+  bigapple: {
+    wait: 1,
+    crop: [0, 0, 1],
+    stage: `(async () => {
+      const s = royale.solo;
+      while (!(s.state === "play" && s.bossPose && s.bossPose.kind === "stomp" && s.bossPose.wind > 0.6)) await new Promise((r) => setTimeout(r, 30));
+    })()`,
+  },
   // Rolling, once it's dropped into the box.
   maze: {
     wait: 1,
