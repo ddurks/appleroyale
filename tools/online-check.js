@@ -440,7 +440,6 @@ const play = (steer, swipe) => `(() => {
       await t.open(url);
       await t.until("window.royale && royale.state === 'title'", "the title");
       await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
-      await t.run(`document.querySelector('#where [data-where="online"]').click()`);
       await t.run(`(() => {
         const input = document.getElementById("name");
         input.value = ${JSON.stringify(name)};
