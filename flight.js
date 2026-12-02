@@ -153,10 +153,10 @@
   const TREE_NEAR = 30;
   const TREE_MID = 70;
   const TREES_MOST = [40, 80, 200]; // of each make at once
-  // Each way from where one make takes over from the next, a tree is drawn
-  // in both, dithered from one to the other, so none changes at once.
-  const TREE_BLEND = [4, 8];
-  const BLENDS_MOST = 32; // of each make at once
+  // A tree changes make this far past where one takes over from the next,
+  // so steering back and forth across that doesn't change it back and forth.
+  const TREE_HOLD = 3;
+  const FADING_MOST = 8; // trees fading out of the way at once (DUCK_BEHIND), of each make
   const LEAF_BACK = 0.45; // leaves this far round the back (of the crown's radius) aren't made
   const KITE = 1.3; // a kite, against its leaf: bigger, to cover as much
   const BALL_GREEN = [0.04, 0.13, 0.025]; // the ball inside the leaves (or kites), where it shows between them…
@@ -202,10 +202,9 @@
   const OVER_WAIT = 0.5; // before a tap starts again
   const Y = new V3(0, 1, 0);
 
-  // A tree between two makes (TREE_BLEND): each of its pixels drawn by one
-  // of them, by a pattern over the screen. Each tree's lodFade: k (0 to 1),
-  // the share drawn by the nearer make, there; 2 + k in the farther, which
-  // draws the rest.
+  // A tree fading out of the way (DUCK_BEHIND): each of its pixels drawn or
+  // not, by a pattern over the screen. Each tree's lodFade (0 to 1): the
+  // share drawn.
   class TreeBlend extends BABYLON.MaterialPluginBase {
     constructor(material) {
       super(material, "TreeBlend", 200, { TREEBLEND: false });
@@ -235,7 +234,7 @@
         CUSTOM_FRAGMENT_DEFINITIONS: "varying float vLodFade;",
         CUSTOM_FRAGMENT_MAIN_BEGIN: `
         float lodDots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (vLodFade < 1.5 ? lodDots >= vLodFade : lodDots < vLodFade - 2.0) discard;
+        if (lodDots >= vLodFade) discard;
         `,
       };
     }
@@ -509,27 +508,27 @@
         [own(bark), own(ball), own(apples), own(kiteLeaves)],
         [own(bark), ball, kiteLeaves],
       ].map((meshes, n) => drawn(meshes, TREES_MOST[n]));
-      // Each make again, for trees between two (TREE_BLEND), on copies of
-      // its materials that dither: kept apart, as discarding costs on a phone.
-      const blendMats = new Map();
-      const blendMat = (mat) => {
-        if (!blendMats.has(mat)) {
-          const c = mat.clone(`${mat.name}_blend`);
+      // Each make again, for trees fading out of the way, on copies of its
+      // materials that dither: kept apart, as discarding costs on a phone.
+      const fadeMats = new Map();
+      const fadeMat = (mat) => {
+        if (!fadeMats.has(mat)) {
+          const c = mat.clone(`${mat.name}_fade`);
           new TreeBlend(c);
-          blendMats.set(mat, c);
+          fadeMats.set(mat, c);
         }
-        return blendMats.get(mat);
+        return fadeMats.get(mat);
       };
-      this.blends = this.makes.map(({ meshes }) => {
+      this.fading = this.makes.map(({ meshes }) => {
         const make = drawn(
           meshes.map((m) => {
             const c = own(m);
-            c.material = blendMat(m.material);
+            c.material = fadeMat(m.material);
             return c;
           }),
-          BLENDS_MOST,
+          FADING_MOST,
         );
-        make.fades = new Float32Array(BLENDS_MOST);
+        make.fades = new Float32Array(FADING_MOST);
         for (const m of make.meshes) m.thinInstanceSetBuffer("lodFade", make.fades, 1, false);
         return make;
       });
@@ -780,20 +779,19 @@
       const cam = this.camera.position;
       const course = this.course;
       course.grow(cam.x + SEE);
-      for (const make of [...this.makes, ...this.blends]) make.n = 0;
+      for (const make of [...this.makes, ...this.fading]) make.n = 0;
       const spot = (to, t, size, y, flip, fade) => {
         if (16 * to.n === to.spots.length) return;
         if (to.fades) to.fades[to.n] = fade;
         to.spots.set([size, 0, 0, 0, 0, size, 0, 0, 0, 0, flip ? -size : size, 0, t.x, y, t.z, 1], 16 * to.n++);
       };
-      // In make n, or between n and n + 1 (k of it in n).
+      // The tree's make: as it was, unless it's TREE_HOLD past a change.
       const changes = [this.treeNear, TREE_MID];
-      const make = (far) => {
-        for (let n = 0; n < 2; n++) {
-          const k = 1 - ramp([changes[n] - TREE_BLEND[n], changes[n] + TREE_BLEND[n]], far);
-          if (k > 0) return { n, k };
-        }
-        return { n: 2, k: 1 };
+      const make = (t, far) => {
+        let n = t.make ?? changes.filter((c) => far >= c).length;
+        while (n > 0 && far < changes[n - 1] - TREE_HOLD) n--;
+        while (n < 2 && far > changes[n] + TREE_HOLD) n++;
+        return (t.make = n);
       };
       // (See DUCK_BEHIND.)
       const [ax, az] = [this.x - cam.x, this.z - cam.z];
@@ -811,17 +809,13 @@
         for (let i = course.cell(row, cam.z - reach); i <= course.cell(row, cam.z + reach); i++) {
           const t = course.tree(row, i);
           if (!t) continue;
-          const { n, k } = make(Math.hypot(t.x - cam.x, t.z - cam.z));
+          const n = make(t, Math.hypot(t.x - cam.x, t.z - cam.z));
           const fade = shown(t);
-          if (fade < 1) spot(this.blends[n], t, t.size, 0, t.flip, fade);
-          else if (k === 1) spot(this.makes[n], t, t.size, 0, t.flip);
-          else {
-            spot(this.blends[n], t, t.size, 0, t.flip, k);
-            spot(this.blends[n + 1], t, t.size, 0, t.flip, 2 + k);
-          }
+          if (fade < 1) spot(this.fading[n], t, t.size, 0, t.flip, fade);
+          else spot(this.makes[n], t, t.size, 0, t.flip);
         }
       }
-      for (const to of [...this.makes, ...this.blends]) {
+      for (const to of [...this.makes, ...this.fading]) {
         for (const m of to.meshes) {
           m.setEnabled(to.n > 0); // (with none, it would be drawn as itself)
           m.thinInstanceBufferUpdated("matrix");
