@@ -85,6 +85,7 @@
         ...["apple", "tosstree", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
         this.burst.preload(),
       ]);
+      lightLeaves(tree); // (each leaf in a few triangles)
       this._buildOrchard(tree, stump);
       this._buildPen();
       this._buildMarks();

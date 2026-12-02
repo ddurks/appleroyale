@@ -143,6 +143,7 @@
       const [apple, tree, leaf, stump] = await Promise.all(
         ["apple", "tosstree", "leaf", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
       );
+      lightLeaves(tree); // (each leaf in a few triangles)
       this._addTrees(tree);
       this._addStumps(stump);
       this._addLeaves(leaf);
