@@ -374,8 +374,8 @@ together about the stem. Behind: the field, a row of Apple Toss's trees
 ## Apple Flight
 
 `flight.js` (**Flight** under single player): the helicopter apple seen
-from behind and above, flying on by itself low over the grass through an
-orchard without end. You only steer, left and right: lean the phone (when
+from behind, flying on by itself low over the grass through a wood
+without end, between the trunks and under the crowns. You only steer, left and right: lean the phone (when
 **Tilt** is chosen: the Drag / Tilt choice shows at the top here too, and
 iOS is asked by the tap that picks the game), or drag a finger left or
 right from wherever it went down (60 px is a full turn; dragged on past
@@ -386,15 +386,14 @@ turn (half a radian at full turn) and the camera a little with it,
 following across a moment behind so the apple leads. Tap anywhere (or
 **Space**) to set off, and to go again.
 
-The trees are Apple Toss's (`tosstree.glb`), small: 5.4 to 7 tall, the
-apple 1.7. They're whole trees to fly between, not trunks to fly under: at
-that size a crown comes down to where the apple flies, and it's the crown
-that's touched, out to 0.8 of its radius from the trunk (the apple, 0.72
-from its middle; both measured flat on the ground, where each tree's
-shadow and the apple's show it). Touch one and the run's over: knocked
-back and aside, cartwheeling, to slices on the ground. The score is how
-far you've flown, and 5 more for each crown passed within 0.45 of touching
-("+5 close!" under the score).
+The trees are Apple Toss's (`tosstree.glb`), big: 35 to 46 tall, the
+apple 1.7, their crowns' lowest leaves 10 to 13 up, a roof over the apple
+flying at 2.4. It's the trunks that are flown between: touched within 1.9
+to 2.5 of their middle, their size at the apple's height (the apple, 0.72
+from its middle; both measured flat on the ground). Touch one and the
+run's over: knocked back and aside, cartwheeling, to slices on the ground.
+The score is how far you've flown, and 5 more for each trunk passed within
+0.45 of touching ("+5 close!" under the score).
 
 The course (`Course` in `flight.js`) is rows of trees across the way, each
 tree in its own stretch of its row (or none there) and a little before or
@@ -403,24 +402,26 @@ keeps it fair: no two trees of a row are nearer than the row's gap, so
 every gap can be flown, and rows are far enough apart for the speed to get
 from a gap of one to a gap of the next. It gets harder the farther you go
 (`hardness`: two thirds of the way by 900): 14 to 30 a second, rows 22 to
-19 apart, a tree to every 11 to 7.6 across with 40% to 12% of those
+19 apart, a tree to every 12 to 9 across with 40% to 12% of those
 missing, gaps of at least 5.5 to 3.6. Checked without a screen (`Flight.Course`
-flown in node, 100 seeds): no gap under its row's; always a way on, to
-5200 along; a bot steering at once never touches a tree in 20000, one
-steering 250 ms late gets a median 1215 (where it's three quarters of the
-way to its hardest), 400 ms late 470, and one that never steers 67.
+flown in node, 100 seeds): no gap under its row's, to 5200 along. When the
+trees grew from crowns to trunks, a simple bot (making for the nearest gap
+of the next row only) flew it about as far as the orchard before: medians
+720 steering at once, 797 at 250 ms late and 323 at 400 ms (the orchard:
+882, 739, 303); one that never steers, 84 (85).
 
-The camera keeps over the tallest crown, so it never flies through one,
-and a tree the apple's gone by that would come between the two shrinks out
-of the way. So the apple's face is turned from you as it flies: it looks
+The camera keeps under the lowest crown, 8 behind the apple and 4.2 up,
+and a tree the apple's gone by that would come between the two fades out
+of the way (dithered, as below); trees behind the camera are drawn while
+their crowns can still reach over it. So the apple's face is turned from you as it flies: it looks
 back over its shoulder at you after a near miss ("woah") and every 250
 along (elated), turns to face you, grimacing, eyes rolling, when it's
 knocked, and faces you while it waits to set off.
 
 Every tree in sight is the same few meshes, drawn once for each (thin
 instances), in three makes by how far off it is. All but a few thousand of
-the tree's 137,000 triangles are its 813 leaves, so: within 20 of the
-camera, the leaves themselves (those round the back left out); to 58, each
+the tree's 137,000 triangles are its 813 leaves, so: within 30 of the
+camera, the leaves themselves (those round the back left out); to 70, each
 leaf a kite of two triangles; beyond, those over a plainer ball, without
 the apples. Within a few of where one make takes over from the next, a tree
 is drawn in both, each pixel by one or the other in a pattern dithered from
@@ -432,7 +433,7 @@ the sky's colour just over the blades, clear near the camera and solid from
 the camera sees ground within its reach, as many of its blades as suit how
 far off it is (about 60,000 in sight on a wide screen); it leans in the wind
 the apple flies into and flattens under the rotor. On a device that can't
-keep up: half the grass, then kites for leaves from 10 off, then fewer
+keep up: half the grass, then kites for leaves from 15 off, then fewer
 pixels.
 
 ## Online
