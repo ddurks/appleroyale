@@ -16,6 +16,7 @@
 //   SMOKE=1 stops a private check after both clients enter the match.
 //   RENDER_SCALE draws at 1/n resolution (Babylon's hardware scaling), and
 //   SLOW multiplies every wait: for slow machines such as CI runners.
+//   CHROME_FLAGS adds Chrome switches (e.g. --disable-gpu, as a GPU-less CI runner).
 //
 // Checked for any game: both in the same lobby, each other's names, your
 // hold and release to jump and the other page seeing it, "go!", the same
@@ -276,7 +277,7 @@ async function chrome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "online-check-"));
   // (Two windows, both to keep drawing: neither is to be slowed as hidden.)
   const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
-  const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", ...flags, "about:blank"], { stdio: "ignore" });
+  const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", ...flags, ...(process.env.CHROME_FLAGS || "").split(" ").filter(Boolean), "about:blank"], { stdio: "ignore" });
   const portFile = path.join(dir, "DevToolsActivePort");
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
     if (i > 100) throw new Error(`Chrome didn't start (${CHROME})`);
