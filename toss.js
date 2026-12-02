@@ -1,7 +1,6 @@
-// Apple Toss: flick the apple into the bucket under the tree, Paper Toss
-// style. Only the direction of the flick matters (every throw carries the
-// same distance); the wind pushes the apple sideways in flight, so you aim
-// into it. Buckets in a row are the score; a miss starts over.
+// Apple Toss: flick the apple into the bucket, Paper Toss style. Only the
+// flick's direction matters; the wind pushes the apple sideways. Buckets in
+// a row are the score; a miss starts over.
 
 // Needs common.js, logo.js, grass.js and sliceBurst.js.
 
@@ -15,8 +14,8 @@
   const CANOPY_IN = 0.85; // …and of the canopy, in shares of the leaves' reach (the outermost are only tips)
   const STUMP_TOP = 1.5 * TREE_SCALE; // the apple waits on a stump
 
-  // The bucket (z) and the stump the apple waits on (stumpZ, the camera
-  // behind it), and how long the throw takes to get from one to the other.
+  // The bucket (z), the stump (stumpZ, the camera behind it), and how long
+  // the throw takes between them.
   const DISTS = [
     { name: "Near", z: 20, stumpZ: -28, time: 1.6 },
     { name: "Mid", z: 28, stumpZ: -44, time: 1.9 },
@@ -25,10 +24,9 @@
   const CAM_BACK = 11; // the camera, behind the stump
   const CAM_Y = 5.6;
 
-  // The bucket: wooden staves bound with iron hoops, wider at the top. Its
-  // outlines (radius, height) swept round make both what you see and what the
-  // apple hits, so the two match exactly. Deep enough that an apple on the
-  // floor sits wholly below the rim from where the camera looks.
+  // The bucket's outlines (radius, height) swept round make both what you
+  // see and what the apple hits. Deep enough that an apple on the floor sits
+  // wholly below the rim from the camera.
   const BUCKET_H = 3.9;
   const BUCKET_RT = 3.0; // outside radius at the top
   const BUCKET_RB = 2.55; // …and at the bottom
@@ -66,9 +64,8 @@
   });
   const BUCKET_OUTLINES = [WOOD_OUTLINE, FLOOR_OUTLINE, ...HOOP_OUTLINES];
 
-  // The apple as a body: what it hits with is its own vertices (each a small
-  // ball) in the pose it was thrown in, plus a core ball inside so nothing
-  // slips between them.
+  // The apple collides as its own vertices (each a small ball) in the pose
+  // it was thrown in, plus a core ball so nothing slips between them.
   const APPLE_CORE_R = 0.82;
   const APPLE_SKIN = 0.06;
   const APPLE_GRID = 0.12; // vertices closer than this count once
@@ -86,18 +83,16 @@
   const FLICK_MIN_PX = 40;
   const FLICK_MAX_MS = 700;
 
-  // Loose leaves on the wind, from just in front of the camera to behind
-  // the bucket, up to the middle of the trees' canopies, each blowing right
-  // across the view at its distance and round again out of sight.
+  // Loose leaves on the wind, from in front of the camera to behind the
+  // bucket, each blowing across the view and round again out of sight.
   const LEAVES_PER = 0.35; // to a unit of that depth, in the strongest wind (fewer in less, none in none)
   const LEAVES_NEAR = 4; // the nearest, in front of the camera
   const LEAVES_FAR = 44; // the farthest (z)
   const LEAVES_PAST = 1.5; // how far past the view's edge one turns back (more than its own length)
 
   // ─── Grass ───────────────────────────────────────────────────────────
-  // The field (grass.js): blades sown where the camera looks, thinning with
-  // distance so the screen is evenly covered; the further off, the fewer
-  // pieces to a blade.
+  // Blades (grass.js) sown where the camera looks, thinning with distance so
+  // the screen is evenly covered; the further off, the fewer pieces a blade.
 
   const GRASS_BLADES = 60000;
   const GRASS_PAST = 100; // how far past the bucket the field reaches
@@ -119,8 +114,7 @@
   }
 
   // ─── Clouds ──────────────────────────────────────────────────────────
-  // The title screen's clouds (common.js Clouds), far off in the sky behind
-  // the trees, drifting with the wind. Their sizes and speeds are shares of
+  // common.js Clouds, drifting with the wind. Sizes and speeds are shares of
   // the view's height out there.
 
   const CLOUD_Z = 170;
@@ -172,9 +166,8 @@
     return mesh;
   }
 
-  // Wood grain running along a board: wavy lines, the odd knot. `along` is
-  // the canvas axis the board runs on; the waves repeat a whole number of
-  // times so the texture tiles.
+  // Wood grain along a board. `along` is the canvas axis the board runs on;
+  // the waves repeat a whole number of times so the texture tiles.
   function grain(ctx, x0, y0, w, h, along) {
     const L = along === "y" ? h : w;
     const W = along === "y" ? w : h;
@@ -218,7 +211,6 @@
       ctx.rect(i * S, 0, S, 1024);
       ctx.clip();
       grain(ctx, i * S, 0, S, 1024, "y");
-      // rounded a touch: darker toward each edge
       const g = ctx.createLinearGradient(i * S, 0, (i + 1) * S, 0);
       g.addColorStop(0, "rgba(40,20,5,0.35)");
       g.addColorStop(0.15, "rgba(40,20,5,0)");
@@ -239,7 +231,6 @@
     return tex;
   }
 
-  // The floor: boards across it.
   function floorTexture(scene) {
     const N = 6;
     const tex = new BABYLON.DynamicTexture("floorTex", { width: 512, height: 512 }, scene, true);
@@ -261,7 +252,6 @@
     return tex;
   }
 
-  // Dark, worn iron with a row of rivets through the middle of the band.
   function hoopTexture(scene) {
     const tex = new BABYLON.DynamicTexture("hoopTex", { width: 256, height: 128 }, scene, true);
     const ctx = tex.getContext();
@@ -319,8 +309,7 @@
     return { depth: inside ? d + s : s - d, nr: (r - qr) * k, ny: (y - qy) * k };
   }
 
-  // A mode of the title page (royale.js plays it): built once, on the page's
-  // engine, the first time it's chosen (create); then enter() each time.
+  // A solo mode royale.js plays: create() once, then enter() each time.
   class Toss {
     static async create(engine, canvas) {
       const toss = new Toss(engine, canvas);
@@ -361,7 +350,7 @@
 
       this._buildBucket();
 
-      this.shadow = blobShadow(scene); // under the apple, where it is over the ground
+      this.shadow = blobShadow(scene);
 
       const [apple, tree, leaf, stump] = await Promise.all(
         ["apple", "tosstree", "leaf", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
@@ -377,21 +366,19 @@
       this._setDist(this.distIdx);
       this._bindInput();
       this._buildDistButtons();
-      // On a device struggling to keep up: less grass, then fewer pixels, then
-      // less grass again.
+      // Cheaper steps for a struggling device, mildest first.
       this.quality = new Quality([
         () => this.grass.thin(0.55),
         () => this.engine.setHardwareScalingLevel(1.5),
         () => this.grass.thin(0.3),
       ]);
       // Ready when everything's drawable, so the fall in isn't over while the
-      // shaders are still being made.
+      // shaders compile.
       await new Promise((r) => scene.executeWhenReady(r));
       window.toss = this; // handy for debugging in the console
     }
 
-    // In from the title, the logo's apple (fitted in `band`) falling onto the
-    // stump.
+    // In from the title, the logo's apple (fitted in `band`) falling in.
     enter(band) {
       this.active = true;
       paintApple(this.holder, appleColour());
@@ -406,9 +393,8 @@
       this.active = false;
     }
 
-    // A frame while leaving (not drawn here: royale.js takes its picture):
-    // the camera swung up to the sky, f (0 to 1) of the way, the intro's aim
-    // backwards.
+    // A frame while leaving (royale.js renders it): the camera swung up, f
+    // (0 to 1) of the way, the intro's aim backwards.
     out(dt, f) {
       this._update(dt);
       const cam = this.camera;
@@ -417,7 +403,6 @@
       cam.rotation.x -= INTRO_PITCH * fallEase(f);
     }
 
-    // A frame: the game, then what's drawn over it (`over`), then the logo.
     frame(dt, over) {
       this._update(dt);
       this.scene.render();
@@ -436,7 +421,7 @@
       wood.diffuseTexture = staveTexture(scene);
       wood.specularColor = new BABYLON.Color3(0.08, 0.06, 0.04);
       wood.backFaceCulling = false;
-      // One texture holds four staves; v runs a texture-height per 4 units.
+      // One texture holds four staves; v runs a texture height per 4 units.
       const staves = lathe("bucketStaves", WOOD_OUTLINE, STAVES / 4, 4, scene);
       staves.material = wood;
       const iron = new BABYLON.StandardMaterial("iron", scene);
@@ -467,8 +452,7 @@
       }
     }
 
-    // Loose leaves on the wind (copies of the tree's leaf): how they blow is
-    // how the apple will drift.
+    // Loose leaves on the wind: how they blow is how the apple will drift.
     _buildLeaves(container) {
       container.addAllToScene();
       const src = container.meshes.find((m) => m.getTotalVertices() > 0);
@@ -480,8 +464,6 @@
       this.leaves = [];
     }
 
-    // The loose leaves for this level (the farther the camera, the more),
-    // anywhere in their stretch of air.
     _placeLeaves() {
       const near = this.camera.position.z + LEAVES_NEAR;
       this.leafTop = Math.max(...this.treeShapes.map((t) => t.c.y));
@@ -498,8 +480,7 @@
       });
     }
 
-    // How far either side of the middle a leaf at p blows: just out of the
-    // view there, whatever the screen's shape.
+    // How far either side of the middle a leaf at p blows: just out of view.
     _leafReach(p) {
       const cam = this.camera;
       const depth = V3.Dot(p.subtract(this.camBase.position), this.camFwd);
@@ -507,8 +488,8 @@
       return Math.max(0, depth) * Math.tan(cam.fov / 2) * aspect + LEAVES_PAST;
     }
 
-    // Four of the tree (assets/tosstree.glb, from appletree.blend's TossTree
-    // scene), each turned its own way; _placeTrees stands them round the bucket.
+    // Four trees (assets/tosstree.glb, from appletree.blend's TossTree scene);
+    // _placeTrees stands them round the bucket.
     _addTrees(container) {
       this.trees = [0.4, 2.1, 3.9, 5.2].map((turn, i) => {
         const node = new BABYLON.TransformNode(`tree${i}`, this.scene);
@@ -525,8 +506,8 @@
       });
     }
 
-    // What the apple can hit of each tree, as it now stands: its trunk, a
-    // post up into the canopy, and the canopy, a ball the leaves' shape.
+    // What the apple can hit of each tree: its trunk, a post up into the
+    // canopy, and the canopy, an ellipsoid the leaves' shape.
     _treeShapes() {
       const box = (m) => {
         m.computeWorldMatrix(true);
@@ -547,9 +528,7 @@
       });
     }
 
-    // The leaves round a tree's back, behind its dark canopy from where the
-    // camera stands, aren't drawn (each tree's own, as it now stands): about
-    // half of them.
+    // Drop the leaves round each tree's back, hidden from the camera.
     _trimLeaves() {
       for (const tree of this.trees) {
         const m = tree.leaves;
@@ -574,10 +553,9 @@
       }
     }
 
-    // The field, sown afresh where the camera now looks (each level's stands
-    // in its own place), as thinned as it was. The soil stops just short of
-    // the farthest blades, so none shows above the last of the grass against
-    // the sky.
+    // The field, sown afresh where the camera now looks, as thinned as it
+    // was. The soil stops short of the farthest blades, so none shows above
+    // the grass against the sky.
     _sow() {
       const cam = this.camera.position;
       const far = DISTS[this.distIdx].z + GRASS_PAST - cam.z;
@@ -594,11 +572,8 @@
       });
     }
 
-    // Two trees a little behind the bucket, either side of it, and two
-    // nearer than it out at the screen's edges, half out of view (on a wide
-    // screen, not so far out that they stop framing the bucket). The nearer
-    // two's leaves always keep TREE_CLEAR from the middle, out of the way of
-    // the throw: on a phone only their inner edges frame the view.
+    // Two trees behind the bucket, and two nearer at the screen's edges,
+    // half out of view, their leaves always TREE_CLEAR from the throw's way.
     _placeTrees() {
       const z = DISTS[this.distIdx].z;
       const cam = this.camera;
@@ -616,9 +591,8 @@
       this._trimLeaves();
     }
 
-    // What the camera sees of the sky at the clouds' distance: its sides,
-    // and from the horizon (the lowest clouds tucked a little behind the far
-    // grass) to the top of the screen; sizes in shares of its height.
+    // What the camera sees of the sky at the clouds' distance, from just
+    // below the horizon to the top of the screen; sizes in shares of its height.
     _skyBand() {
       const cam = this.camera;
       const t = cam.getTarget();
@@ -635,8 +609,6 @@
       };
     }
 
-    // The stump the apple waits on: the foot of the same trunk, sliced off low
-    // and twice the size.
     _addStump(container) {
       const node = (this.stump = new BABYLON.TransformNode("stump", this.scene));
       container.instantiateModelsToScene((n) => `stump_${n}`, false).rootNodes[0].parent = node;
@@ -645,7 +617,7 @@
 
     _addApple(container) {
       const scene = this.scene;
-      // holder at the body's centre (so it tumbles about its middle) ← model at its feet
+      // holder at the body's centre (it tumbles about it) ← model at its feet
       this.holder = new BABYLON.TransformNode("apple", scene);
       const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
       inst.rootNodes[0].parent = this.holder;
@@ -683,11 +655,9 @@
     }
 
     _newWind() {
-      // Two decimals as shown, either way; never quite still.
+      // Two decimals, as shown; never quite still.
       const w = 0.3 + (WIND_MAX - 0.3) * Math.random();
       this.wind = Math.round(w * 100) / 100 * (Math.random() < 0.5 ? -1 : 1);
-      // The arrow: white in a breath of it, through yellow and orange to red
-      // in the strongest.
       const at = (Math.abs(this.wind) / WIND_MAX) * (WIND_COLORS.length - 1);
       const i = Math.min(WIND_COLORS.length - 2, Math.floor(at));
       const rgb = WIND_COLORS[i].map((c, k) => Math.round(c + (WIND_COLORS[i + 1][k] - c) * (at - i)));
@@ -717,8 +687,6 @@
       this._hud();
     }
 
-    // Falling: stretched the faster it goes. Landed: squashed flat, its feet
-    // kept on the stump, easing back to round.
     _drop(dt) {
       const d = this.drop;
       const step = d.update(dt);
@@ -732,9 +700,7 @@
       this.holder.scaling.set(wide, d.tall, wide);
     }
 
-    // The opening (logo.js Intro): the camera swung up to the sky, coming
-    // down as the logo's apple falls onto the stump; there, ours takes over
-    // with the landing.
+    // The opening (logo.js Intro); when the logo's apple lands, ours takes over.
     _intro(dt) {
       const cam = this.camera;
       cam.position.copyFrom(this.camBase.position);
@@ -791,9 +757,8 @@
       return { x: s.x * k, y: s.y * k };
     }
 
-    // Throw along the flick: with no wind the apple comes down where the
-    // flick's line, carried on up the screen, crosses the bucket's middle at
-    // the height of its rim.
+    // With no wind the apple comes down where the flick's line, carried on up
+    // the screen, crosses the bucket's middle at rim height.
     _throw(slope) {
       const d = DISTS[this.distIdx];
       slope = Math.max(-MAX_SLOPE, Math.min(MAX_SLOPE, slope));
@@ -803,17 +768,16 @@
       const pxPerUnit = this._screen(new V3(1, BUCKET_H, d.z)).x - b.x;
       const aimX = (slope * (a.y - b.y)) / pxPerUnit;
       this.vel.set(aimX / d.time, (BUCKET_H - this.start.y + 0.5 * GRAVITY * d.time * d.time) / d.time, (d.z - d.stumpZ) / d.time);
-      this.spin.set(7, 0, 0); // tumbling forward
+      this.spin.set(7, 0, 0);
       this._takeHull();
       this.state = "fly";
       this.t = 0;
       this.face.set("o");
     }
 
-    // The apple's vertices as it stands now, about its centre: what it
-    // collides with until it's back on the stump (the idle pauses meanwhile,
-    // so the model keeps that pose). Vertices sharing a small cell count once,
-    // the one farthest out kept.
+    // The apple's vertices about its centre, what it collides with in flight
+    // (the idle pauses, so the model keeps that pose). One per small cell,
+    // the farthest out.
     _takeHull() {
       if (this.idle) this.idle.pause();
       this.holder.scaling.setAll(1);
@@ -859,7 +823,6 @@
           this._reset();
         }
       }
-      // The camera as it stands, but for the shake of a lost run of buckets.
       if (this.state !== "intro") this.camera.rotation.copyFrom(this.camBase.rotation);
       this.jolt.update(dt, this.camera);
       this.holder.position.copyFrom(p);
@@ -873,9 +836,7 @@
       this.shadow.scaling.setAll(overBucket ? 0 : Math.max(0.3, 1 - above / 14) * this.holder.scaling.x);
     }
 
-    // A small step of the thrown apple: the wind (out in the open), gravity,
-    // the spin; then pushed out of whatever it has sunk into, bounced off it
-    // and rubbed along it.
+    // A physics step: wind (out in the open), gravity, spin, then contacts.
     _step(h) {
       const p = this.pos;
       const v = this.vel;
@@ -886,7 +847,6 @@
       p.addInPlace(v.scale(h));
       const wl = w.length();
       if (wl > 1e-6) this.quat = BABYLON.Quaternion.RotationAxis(w.scale(1 / wl), wl * h).multiply(this.quat).normalize();
-      // Nothing to touch while the whole apple is clear of the ground and the bucket.
       const R = this.hullR;
       if (p.y > R && (Math.hypot(p.x - b.x, p.z - b.z) > BUCKET_RT + HOOP_T + R || p.y > BUCKET_H + 0.05 + R) && !this._nearTree(p, R)) return;
       const rot = new BABYLON.Matrix();
@@ -907,7 +867,7 @@
         p.addInPlace(deepest.n.scale(deepest.depth));
         for (const c of hits) this._impulse(c);
         if (pass === 0) {
-          w.scaleInPlace(1 - 2 * h); // rolling slows
+          w.scaleInPlace(1 - 2 * h);
           if (this.state === "fly" && !this.touched) {
             this.touched = true;
             if (deepest.rim) this.face.set("grimace");
@@ -916,8 +876,8 @@
       }
     }
 
-    // The deepest that a ball of radius s at q sinks into the ground, a tree
-    // or the bucket, and the way out.
+    // The deepest a ball of radius s at q sinks into the ground, a tree or
+    // the bucket, and the way out.
     _contact(q, s) {
       let best = q.y < s ? { depth: s - q.y, n: new V3(0, 1, 0), ground: true } : null;
       best = this._treeContact(q, s, best);
@@ -935,7 +895,6 @@
       return best;
     }
 
-    // Whether a ball of radius R at p is near enough a tree to touch it.
     _nearTree(p, R) {
       return this.treeShapes.some(
         (t) => Math.abs(p.x - t.c.x) < t.r.x + R && Math.abs(p.z - t.c.z) < t.r.z + R && p.y < t.c.y + t.r.y + R,
@@ -988,8 +947,7 @@
       w.subtractInPlace(ot.scale(jt / APPLE_I));
     }
 
-    // A miss: the apple bursts into slices where it hits the ground; they
-    // fall back into the grass and are gone.
+    // A miss: the apple bursts where it hits the ground.
     _splat() {
       this.holder.setEnabled(false);
       this.sliceBurst.burst({
@@ -1011,7 +969,7 @@
       this._hud();
     }
 
-    // The apple has come to rest (or taken too long): in the bucket, or not.
+    // At rest (or taken too long): in the bucket, or not.
     _settle() {
       const p = this.pos;
       const b = this.bucket.position;
@@ -1032,8 +990,7 @@
     }
 
     _blowLeaves(dt) {
-      // As many as the wind is strong, the rest shrunk away to nothing (and
-      // growing back when it picks up).
+      // As many as the wind is strong, the rest shrunk away.
       const out = (Math.abs(this.wind) / WIND_MAX) * this.leafCount;
       this.leaves.forEach((l, i) => {
         const m = l.mesh;
@@ -1042,13 +999,12 @@
         m.scaling.setAll(0.3 * l.size);
         if (!l.size) return;
         l.phase += dt;
-        m.position.x += this.grass.wind * 1.4 * dt; // the wind as the grass feels it, easing round
+        m.position.x += this.grass.wind * 1.4 * dt; // the grass's eased wind
         m.position.y += (0.5 * Math.sin(l.phase * 1.7) - 0.25) * dt;
         m.rotation.x += l.spin * dt;
         m.rotation.z += 0.6 * l.spin * dt;
-        // Out of one side of the view, back in at the other; and one that
-        // comes down into the grass (right under, out of sight), back in
-        // upwind, at any height.
+        // Out of one side, back in at the other; one down in the grass, back
+        // in upwind.
         const reach = this._leafReach(m.position);
         if (m.position.y < -0.6) {
           m.position.y = 1 + (this.leafTop - 1) * Math.random();

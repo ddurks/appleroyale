@@ -1,11 +1,7 @@
-// Apple Flight: the helicopter apple (Apple Copter's) flies on by itself,
-// low over the grass, through an orchard without end: rows of Apple Toss's
-// tree, small, each crown a thing to fly between. You only steer, left and
-// right: tilt the phone (if tilt's chosen), drag, or the arrow keys. It
-// gets faster and the rows closer the farther you go; touch a tree and the
-// run's over. The score is how far, and a little more for each crown
-// brushed past. Seen from behind and above: the apple looks back over its
-// shoulder at you after a close one, and turns to face you when it's hit.
+// Apple Flight: the helicopter apple flies on by itself through an endless
+// orchard of rows of small Apple Toss trees. You only steer (tilt if
+// chosen, drag, or arrows); touch a tree and the run's over. Faster and
+// denser with distance. Score: distance, plus a bonus per crown brushed past.
 
 // Needs common.js, logo.js, grass.js, sliceBurst.js, arena3d.js (Tilt), and
 // isTouch from royale.js.
@@ -13,13 +9,11 @@
 (function () {
   "use strict";
 
-  // It flies along x; z is across (the screen's right is −z); the ground
-  // is y = 0.
+  // It flies along x; z is across (the screen's right is −z); ground y = 0.
 
-  // The view from behind: so far back from the apple and up from the
-  // ground, looking down enough to put the apple APPLE_DOWN of the way from
-  // mid-screen to the bottom. On a tall screen it's wider up and down, so
-  // that there's still VIEW_SIDE (a tangent) to see either side.
+  // The camera behind, looking down enough to put the apple APPLE_DOWN of
+  // the way from mid-screen to the bottom. On a tall screen the fov widens
+  // to keep VIEW_SIDE (a tangent) either side.
   const FOV = 0.8;
   const VIEW_SIDE = 0.36;
   const CAM_BACK = 10.5;
@@ -29,8 +23,7 @@
   const CAM_ACROSS = 5; // 1/s: and follows it across, so the apple leads into a turn
   const CAM_ROLL = 0.1; // banked with the apple, at full turn (radians)
 
-  // Flying: so high (its middle), always on; steering sets how fast it goes
-  // across, eased, and it banks as it does.
+  // Steering sets the eased speed across, and it banks with it.
   const FLY_Y = 2.4;
   const STEER_EASE = 0.09; // seconds
   const BANK = 0.5; // radians, at full turn
@@ -40,15 +33,12 @@
   const HIT_R = 0.72; // round the body's middle, what can touch things (a little inside the skin)
   const GRAVITY = 30; // once it's knocked
 
-  // The course: rows of trees across the way, every so far along, each
-  // tree in its own stretch of its row (or none there), not quite in line.
-  // It gets harder the farther you've flown (hardness, 0 easiest to 1):
-  // faster, the rows closer, more trees to a row, smaller gaps. Each pair
-  // below is easiest, hardest. What keeps it fair: no two trees of a row
-  // are ever nearer than GAP (between where they can be touched), so every
-  // gap can be flown; and rows are far enough apart, for the speed, to get
-  // from a gap of one to a gap of the next (checked headless, the README
-  // says how it came out: change these and check again).
+  // The course: rows of trees across the way, each tree in its own stretch
+  // of its row (or none there), not quite in line. hardness (0 to 1) makes
+  // it faster and denser; each pair below is [easiest, hardest]. Fairness:
+  // no two trees of a row are nearer than GAP (between touchable edges), and
+  // rows are far enough apart, for the speed, to get from a gap of one to a
+  // gap of the next (checked headless, see README: change these and recheck).
   const HARD_AT = 900; // by here it's two thirds of the way to its hardest
   const hardness = (far) => 1 - Math.exp(-far / HARD_AT);
   const SPEED = [14, 30];
@@ -59,11 +49,9 @@
   const GAP = [5.5, 3.6];
   const ROW_LOOSE = 2.5; // how far before or behind its row a tree may stand
   const FIRST = 45; // the first row, this far ahead
-  // A tree: Apple Toss's (assets/tosstree.glb), small. Its canopy is a ball
-  // CROWN_R round (as modelled: 9.6 round, its middle 17.4 up, the trunk to
-  // 12 of its 27), which at these sizes comes down to the apple: the crown
-  // is what's flown between, and what's touched, CROWN_HIT of the way out
-  // (the leaves beyond can be brushed through).
+  // A tree: assets/tosstree.glb, scaled by TREE_SIZE. Its crown, a ball
+  // CROWN_R round as modelled, is what's flown between; it's touched
+  // CROWN_HIT of the way out (the leaves beyond can be brushed through).
   const TREE_SIZE = [0.2, 0.26];
   const CROWN_MID = 17.4;
   const CROWN_R = 9.6;
@@ -76,7 +64,7 @@
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const ramp = ([from, to], v) => clamp((v - from) / (to - from), 0, 1);
 
-  // A number from 0 to 1, the same every time for the same whole numbers.
+  // A deterministic hash of four integers, 0 to 1.
   function chance(a, b, c, d) {
     let h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b + 0x632be5ab, 0x85ebca6b) ^ Math.imul(c + 0x1b873593, 0xc2b2ae35) ^ Math.imul(d + 1, 0x27d4eb2f);
     h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
@@ -84,9 +72,8 @@
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
   }
 
-  // A course from `from` on, the same for the same `seed`: its rows, made
-  // as far as they're asked for, and each row's trees, to either side
-  // without end.
+  // A course from `from` on, the same for the same `seed`, its rows and
+  // trees made lazily as asked for.
   class Course {
     constructor(seed, from) {
       this.seed = seed;
@@ -95,7 +82,6 @@
       this.at = 0; // the first row not yet well behind where nearest() was last asked
     }
 
-    // How fast the apple flies, and can go across, `far` into a course.
     static speed(far) {
       return lerp(SPEED[0], SPEED[1], hardness(far));
     }
@@ -104,7 +90,6 @@
       return lerp(STEER[0], STEER[1], hardness(far));
     }
 
-    // Rows out to x.
     grow(x) {
       for (;;) {
         const last = this.rows[this.rows.length - 1];
@@ -117,7 +102,6 @@
       }
     }
 
-    // Which stretch of `row` z is in.
     cell(row, z) {
       return Math.floor(z / row.pitch - row.shift);
     }
@@ -161,12 +145,10 @@
     }
   }
 
-  // The trees, drawn: the same few meshes at every tree in sight (thin
-  // instances), in three makes by how far off. All but a few thousand of
-  // a tree's 137,000 triangles are its 813 leaves, 158 each, so: near, the
-  // leaves themselves; farther, each leaf a kite of two triangles (its tip,
-  // its stalk and its two sides); far off, in the haze, those without the
-  // apples, over a plainer ball. Leaves round the back are in none.
+  // The trees are thin instances in three makes by distance. Nearly all of
+  // a tree's 137,000 triangles are its 813 leaves, so: near, the leaves;
+  // farther, each leaf a two-triangle kite; far off, kites over a plain ball
+  // without the apples. Leaves round the back are in none.
   const TREE_NEAR = 20;
   const TREE_MID = 58;
   const TREES_MOST = [24, 70, 200]; // of each make at once
@@ -177,26 +159,22 @@
   const SEE_EDGE = 6; // …and this far past the screen's edge
   const SHADE_Y = 0.75; // the shadows lie on the grass, not under it
   const SHADE = 0.3;
-  // A tree gone by shrinks from between the camera and the apple: not at
-  // all till it's DUCK_BEHIND[0] behind the apple, as far as it's going to
-  // by DUCK_BEHIND[1]; to nothing within DUCK_OFF[0] crown radii of the
-  // line between them, not at all from DUCK_OFF[1].
+  // A tree gone by shrinks out from between the camera and the apple, ramped
+  // over DUCK_BEHIND (distance behind the apple) and DUCK_OFF (crown radii
+  // from the line between them).
   const DUCK_BEHIND = [0, 3];
   const DUCK_OFF = [0.5, 1.5];
 
-  // The haze: everything fades into the sky's colour from HAZE[0] off to
-  // HAZE[1], where the trees come out of it.
+  // Everything fades into the sky's colour from HAZE[0] to HAZE[1].
   const HAZE = [42, 120];
   const HAZE_Y = 1.3; // the ground's haze, a sheet just over the grass
   const CLOUD_Z = 400;
   const CLOUD_W = [0.05, 0.17]; // as Apple Toss's
   const CLOUD_SPEED = [0.01, 0.02];
 
-  // The grass (grass.js), in three sowings: each a square of blades, drawn
-  // again and again wherever the camera sees ground, so many of its blades
-  // by how far off it is: the thick near sowing all there to `out[0]` and
-  // none by `out[1]`, the sparser ones coming in over `in` as it goes.
-  // (`most`: squares of it at once.)
+  // The grass (grass.js) in three sowings: each a tile of blades repeated
+  // wherever the camera sees ground, fading in over `in` and out over `out`
+  // (distances). `most`: tiles at once.
   const GRASS = [
     { tile: 8, blades: 1900, levels: 3, wide: [0.16, 0.26], in: [-2, -1], out: [12, 30], most: 30 },
     { tile: 16, blades: 2300, levels: 2, wide: [0.22, 0.34], in: [8, 20], out: [40, 70], most: 34 },
@@ -205,8 +183,7 @@
   const GRASS_TALL = [0.5, 1];
   const DOWNWASH = 2.4; // the rotor's wind flattens the grass, this far round under it
 
-  // The apple: its rotor (the leaves), and how it turns to look.
-  const ROTOR_SIZE = 1.5; // the leaves, bigger than the model's, to be a rotor
+  const ROTOR_SIZE = 1.5; // the leaves, scaled up to be a rotor
   const ROTOR_IDLE = 11; // rad/s
   const ROTOR_FLY = 24;
   const ROTOR_FAST = 38; // as it sets off, easing back
@@ -224,7 +201,7 @@
   const Y = new V3(0, 1, 0);
 
   class Flight {
-    static Course = Course; // (to be checked on its own, without a screen)
+    static Course = Course; // for checking headless
 
     static async create(engine, canvas) {
       const flight = new Flight(engine, canvas);
@@ -245,8 +222,8 @@
       this.clock = 0;
       this.keys = new Set();
       this.drag = null; // a finger steering: where its stick's middle is, and where it is
-      this.grassShare = 1; // of the blades drawn (Quality)
-      this.treeNear = TREE_NEAR; // (likewise)
+      this.grassShare = 1; // (Quality)
+      this.treeNear = TREE_NEAR; // (Quality)
       this.jolt = new Jolt();
     }
 
@@ -255,8 +232,8 @@
       this.camera = new BABYLON.FreeCamera("cam", V3.Zero(), scene);
       this.camera.minZ = 0.1;
       this._fit();
-      // The clouds, far ahead: common.js's drift across x and face z, so
-      // they hang off a holder turned the way the camera looks.
+      // common.js's clouds drift across x and face z, so they hang off a
+      // holder turned the way the camera looks.
       this.sky = new BABYLON.TransformNode("sky", scene);
       this.sky.rotation.y = Math.PI / 2;
       this.clouds = new Clouds(scene, { band: () => this._skyBand(), z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED });
@@ -278,15 +255,13 @@
 
       this.intro = await Intro.create(this);
       this._bindInput();
-      // On a device struggling to keep up: less grass, then kites for
-      // leaves from half as far, then fewer pixels.
+      // Cheaper steps for a struggling device, mildest first.
       this.quality = new Quality([() => (this.grassShare = 0.5), () => (this.treeNear = TREE_NEAR / 2), () => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
       window.flight = this; // handy for debugging in the console
     }
 
-    // In from the title: the logo's apple (fitted in `band`) falls to where
-    // ours hovers, waiting for the first tap.
+    // In from the title, the logo's apple (fitted in `band`) falling in.
     enter(band) {
       this.active = true;
       paintApple(this.body, appleColour());
@@ -309,14 +284,13 @@
       this._msg("");
     }
 
-    // A frame while leaving (not drawn here: royale.js takes its picture):
-    // the camera swung up the sky, f (0 to 1) of the way.
+    // A frame while leaving (royale.js renders it): the camera swung up, f
+    // (0 to 1) of the way.
     out(dt, f) {
       this._update(dt);
       this.camera.rotation.x -= INTRO_PITCH * fallEase(f);
     }
 
-    // A frame: the game, then what's drawn over it (`over`), then the logo.
     frame(dt, over) {
       this._update(dt);
       this.scene.render();
@@ -324,8 +298,8 @@
       this.intro.render();
     }
 
-    // The camera's angle for the screen's shape, how far down it looks,
-    // and how far to each side it sees of what's a unit ahead.
+    // The camera's fov and pitch for the screen's shape, and seeSide: how
+    // far to each side it sees of what's a unit ahead.
     _fit() {
       const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
       const up = Math.max(Math.tan(FOV / 2), VIEW_SIDE / aspect);
@@ -334,8 +308,7 @@
       this.seeSide = up * aspect;
     }
 
-    // The sky the clouds keep to, as their holder has it: across, and up
-    // from the haze.
+    // The sky the clouds keep to, in their holder's frame.
     _skyBand() {
       const viewH = 2 * CLOUD_Z * Math.tan(this.camera.fov / 2);
       const halfW = 1.3 * CLOUD_Z * this.seeSide;
@@ -344,10 +317,9 @@
 
     // ─── Building ──────────────────────────────────────────────────────
 
-    // Your apple: holder (where it is, banked and leaning) ← body (turned
-    // to face ahead, or you; about its middle) ← the model, origin at its
-    // feet. Its leaves are the rotor: they hang off two bones (named for
-    // eyebrows), turned together about the stem, as Apple Copter's.
+    // holder (position, bank, lean) ← body (facing) ← the model, origin at
+    // its feet. The leaves are the rotor: two bones (named for eyebrows)
+    // turned together about the stem, as in Apple Copter.
     _addApple(container) {
       const scene = this.scene;
       this.holder = new BABYLON.TransformNode("appleHolder", scene);
@@ -375,17 +347,16 @@
     }
 
     // The ground, kept under the camera; its grass; and its haze, a sheet
-    // just over the grass, clear out to HAZE[0] round the camera and all
-    // sky from HAZE[1] on (grass.js's blades and soil don't take the
-    // scene's fog).
+    // just over the grass, clear to HAZE[0] and all sky from HAZE[1]
+    // (grass.js's blades and soil don't take the scene's fog).
     _buildField() {
       const scene = this.scene;
       this.field = BABYLON.MeshBuilder.CreateGround("field", { width: 2 * HAZE[1] + 40, height: 2 * HAZE[1] + 40 }, scene);
       this.field.material = Grass.soil(scene);
       this.field.isPickable = false;
 
-      // Each sowing: its blades over one square, and the meshes that draw
-      // it (the first of all is the Grass's own).
+      // Each sowing: its blades over one tile, and the meshes that draw it
+      // (the first of all is the Grass's own).
       this.sowings = GRASS.map((g) => {
         const blades = new Float32Array(16 * g.blades);
         for (let i = 0; i < g.blades; i++) {
@@ -394,8 +365,7 @@
         const mesh = () => (this.grass ? this.grass.addLayer(blades, g.levels) : (this.grass = new Grass(scene, blades, { levels: g.levels })).mesh);
         return { ...g, meshes: Array.from({ length: g.most }, mesh) };
       });
-      // They're moved about every frame: the engine isn't to measure every
-      // blade of one again each time it is (33 ms a frame, when it did).
+      // Moved every frame: recomputing bounds over every blade cost 33 ms.
       for (const m of this.grass.meshes) m.doNotSyncBoundingInfo = true;
 
       const sides = 48;
@@ -426,9 +396,8 @@
       this.haze.isPickable = false;
     }
 
-    // The trees' meshes (see TREE_NEAR): bark, canopy ball, apples and
-    // leaves, each drawn wherever `spots` (16 numbers a tree) says, and
-    // their shadows.
+    // The trees' meshes (see TREE_NEAR), each drawn wherever `spots` (a
+    // matrix a tree) says, and their shadows.
     _buildTrees(container) {
       const scene = this.scene;
       const root = container.instantiateModelsToScene((n) => `tree_${n}`, false).rootNodes[0];
@@ -447,10 +416,9 @@
       ball.material = canopy.material.clone("tt_ball");
       ball.material.albedoColor = BABYLON.Color3.FromArray(BALL_GREEN);
 
-      // The leaves, each a piece of the mesh on its own (triangles sharing
-      // corners), those round the back left out; and a kite for each: its
-      // two corners farthest apart, and the farthest out to either side of
-      // the line between them.
+      // The leaves (connected pieces of the mesh), those round the back left
+      // out; and a kite for each: its two corners farthest apart, and the
+      // farthest out either side of the line between them.
       const corners = leaves.getIndices();
       const [at, uv, colour] = ["position", "uv", "color"].map((kind) => leaves.getVerticesData(kind));
       const leafOf = Array.from({ length: at.length / 3 }, (_, i) => i);
@@ -504,7 +472,7 @@
       shade.material.fogEnabled = false; // (the ground's haze is over them)
       shade.alphaIndex = 0;
 
-      // (A copy of its own each: where it's drawn is kept with the shape.)
+      // A copy each: thin instances are kept with the geometry.
       const own = (m) => {
         const c = m.clone(m.name);
         c.makeGeometryUnique();
@@ -528,10 +496,6 @@
     }
 
     // ─── Input ─────────────────────────────────────────────────────────
-    // A tap anywhere (or Space, Enter) to set off and to go again;
-    // steering by a finger dragged left or right from wherever it went
-    // down, the arrows or A and D, or the phone's lean (arena3d.js Tilt,
-    // when it's chosen).
 
     _bindInput() {
       const steer = { ArrowLeft: 1, ArrowRight: 1, KeyA: 1, KeyD: 1 };
@@ -563,8 +527,7 @@
       }
     }
 
-    // Which way to steer, −1 (left) to 1 (right): a finger dragging, else
-    // the keys, else the phone's lean.
+    // −1 (left) to 1 (right): a drag, else the keys, else the tilt.
     _steer() {
       const k = this.keys;
       if (this.drag && this.drag.x !== this.drag.x0) return (this.drag.x - this.drag.x0) / DRAG_PX;
@@ -593,8 +556,6 @@
       return +store.get("flight.best", 0);
     }
 
-    // The score: how far, and what brushing past crowns has earned; under
-    // it, the last of those for a moment.
     _score() {
       return Math.floor(this.far) + this.bonus;
     }
@@ -608,7 +569,6 @@
 
     // ─── A run ─────────────────────────────────────────────────────────
 
-    // A new course from where the apple is, the apple still.
     _clear() {
       this.course = new Course(Math.floor(2 ** 31 * Math.random()), this.x);
       this.far = 0; // how far it's flown
@@ -631,7 +591,6 @@
       this._hud();
     }
 
-    // Again, at once: a new apple flies down into place to wait for a tap.
     _restart() {
       this._clear();
       this.enterT = 0;
@@ -649,8 +608,7 @@
 
       const { tree, clear } = this.course.nearest(this.x, this.z);
       if (clear < 0) return this._crash(tree);
-      // Past a crown, close by it: a near miss, and a look back at you over
-      // the shoulder it went by.
+      // A near miss: a look back over the shoulder it went by.
       if (clear < BRUSH && this.x > tree.x && !tree.brushed) {
         tree.brushed = true;
         this.bonus += BRUSH_SCORE;
@@ -674,7 +632,6 @@
       this.happy = happy;
     }
 
-    // Into a tree: knocked back off it and aside, tumbling, turned to face you.
     _crash(tree) {
       this.state = "dead";
       this.jolt.start();
@@ -689,7 +646,6 @@
       this._hud();
     }
 
-    // Knocked: falling, tumbling, to the ground, and there in slices.
     _fall(dt) {
       this.x += this.vx * dt;
       this.z += this.vz * dt;
@@ -714,7 +670,6 @@
       this.clock += dt;
       this._fit();
       if (this.state === "ready") {
-        // Flying down into place (after a restart), then hovering.
         this.enterT = Math.min(ENTER_TIME, this.enterT + dt);
         const f = 1 - (1 - this.enterT / ENTER_TIME) ** 3;
         this.y = lerp(FLY_Y + 9, FLY_Y, f) + HOVER * Math.sin(3 * this.clock) * f;
@@ -740,8 +695,6 @@
       this.sky.position.set(this.camX, CAM_UP, this.camZ);
       this.clouds.update(dt, -1);
 
-      // The rotor: whirring as it sets off, steady in flight; winding down
-      // after a knock.
       const idle = knocked ? 0 : flying ? ROTOR_FLY : ROTOR_IDLE;
       this.rotorV += (idle - this.rotorV) * (1 - Math.exp(-(knocked ? 1 : ROTOR_EASE) * dt));
       this.rotorA += this.rotorV * dt;
@@ -751,9 +704,6 @@
         b.node.rotationQuaternion = turn.multiply(b.rot);
       }
 
-      // The apple: banked into its turn and tipped forward, facing ahead;
-      // looking back at you for a moment; knocked, facing you, turning
-      // cartwheels.
       this.glance = Math.max(0, this.glance - dt);
       if (knocked) this.bank += this.tumble * dt;
       const facing = !flying ? YOU : this.glance > 0 ? AHEAD + this.glanceSide * GLANCE : AHEAD;
@@ -767,7 +717,6 @@
       this.shadow.scaling.setAll(Math.max(0.4, 1.3 - 0.1 * this.y));
       this.face.set(knocked ? "grimace" : this.state === "ready" && this.enterT < ENTER_TIME ? "woah" : this.glance > 0 ? (this.happy ? "elated" : "woah") : null);
       if (knocked) {
-        // The eyes rolling round in a daze.
         const a = DAZE * this.clock;
         this.eyes.forEach((e, i) => {
           const gaze = BABYLON.Quaternion.FromEulerAngles(0.22 * Math.sin(a), (i ? -1 : 1) * 0.3 * Math.cos(a), 0);
@@ -789,8 +738,6 @@
       this._showGrass(dt);
     }
 
-    // The trees in sight, each in the make for how far off it is, and
-    // their shadows.
     _showTrees() {
       const cam = this.camera.position;
       const course = this.course;
@@ -801,9 +748,7 @@
         if (16 * to.n === to.spots.length) return;
         to.spots.set([size, 0, 0, 0, 0, size, 0, 0, 0, 0, flip ? -size : size, 0, t.x, y, t.z, 1], 16 * to.n++);
       };
-      // A tree the apple's gone by that would come between it and the
-      // camera shrinks out of the way (its shadow stays): by how far it is
-      // behind the apple, and from the line between the two.
+      // (See DUCK_BEHIND; its shadow stays.)
       const [ax, az] = [this.x - cam.x, this.z - cam.z];
       const shrunk = (t) => {
         const f = clamp(((t.x - cam.x) * ax + (t.z - cam.z) * az) / (ax * ax + az * az), 0, 1);
@@ -830,9 +775,8 @@
       }
     }
 
-    // The grass: each sowing's squares wherever the camera sees ground
-    // within its reach, so many blades of each by how far it is; leaning in
-    // the wind the apple flies into, flattened under the rotor.
+    // Each sowing's tiles in view and in reach, thinned by distance; bent
+    // by the headwind and flattened under the rotor.
     _showGrass(dt) {
       const cam = this.camera;
       const planes = BABYLON.Frustum.GetPlanes(cam.getTransformationMatrix());

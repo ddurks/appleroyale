@@ -1,8 +1,6 @@
-// Apple Maze: your apple in a wooden box, a maze of low walls with holes in
-// the floor. Tilt the phone to roll it into the basket without it dropping
-// down a hole (arrow keys or WASD, or drag on the screen, without a tilt
-// sensor). A handful of levels, easy to hard, then mazes made up as you go,
-// bigger and with more holes.
+// Apple Maze: tilt the phone (or arrows / WASD, or drag) to roll the apple
+// through a boxed maze into the basket, past holes in the floor. Hand-made
+// levels, then generated ones, bigger and with more holes.
 
 // Needs common.js, logo.js, grass.js, arena3d.js (Tilt), and isTouch from royale.js.
 
@@ -10,9 +8,8 @@
   "use strict";
 
   // The levels, top of the screen first, a character a unit square: # a
-  // wall, o a hole (round the square's middle), S where the apple starts,
-  // G the basket, anything else floor. The edge is the box's own wall.
-  // Portrait-shaped; on a screen held sideways the box is turned to fit.
+  // wall, o a hole, S the start, G the basket, anything else floor. The
+  // edge is the box's own wall. Portrait; turned to fit a landscape screen.
   const LEVELS = [
     [
       "#############",
@@ -151,8 +148,7 @@
     ],
   ];
 
-  // The box and what's in it, in world units (the apple's body is APPLE_R
-  // round, as in the other games).
+  // In world units.
   const WALL_H = 0.8; // the maze's walls, above the floor
   const RIM_H = 1.3; // the box's own
   const BOX_DEPTH = 1; // the box's sides, below the floor
@@ -171,8 +167,8 @@
   const WALL_GRIP = 0.12; // speed along a wall lost on hitting it, a share
   const BUMP = 2.5; // a hit this hard (units/s) buzzes the phone
 
-  // The tilt (arena3d.js Tilt, measured from how the phone was held when
-  // the level started), the keys or a drag, eased over TILT_EASE seconds.
+  // The tilt (arena3d.js Tilt, relative to how the phone was held at the
+  // level's start), the keys or a drag, eased over TILT_EASE seconds.
   const TILT_EASE = 0.1;
   const DRAG_PX = 70; // a drag this far tilts it all the way
   const BOARD_TILT = 0.1; // how far the box is seen to tilt, radians
@@ -208,9 +204,9 @@
     return lv;
   }
 
-  // The k-th made-up maze (0 the first): rooms three squares across, joined
-  // by a winding way with no loops; the basket in the room farthest from the
-  // start, holes in the dead ends, and more and more holes beside the way.
+  // The k-th generated maze: 3×3 rooms joined as a spanning tree; the
+  // basket in the room farthest from the start, holes in dead ends and,
+  // more with k, beside the way.
   function generate(k) {
     const cw = k < 3 ? 3 : 4;
     const ch = Math.min(8, 6 + Math.floor(k / 2));
@@ -271,14 +267,13 @@
 
   // ─── Pictures, drawn in code ─────────────────────────────────────────
 
-  // The box's floor: pale boards, with the holes and the basket drawn in.
+  // The box's floor, with the holes and the basket drawn in.
   function floorTexture(scene, lv) {
     const tex = new BABYLON.DynamicTexture("mazeFloor", { width: lv.w * FLOOR_PX, height: lv.h * FLOOR_PX }, scene, true);
     const ctx = tex.getContext();
     const W = lv.w * FLOOR_PX;
     const H = lv.h * FLOOR_PX;
     const px = (p) => [(p.x + lv.w / 2) * FLOOR_PX, (lv.h / 2 - p.z) * FLOOR_PX];
-    // Boards across, each its own shade, with grain.
     const board = 1.6 * FLOOR_PX;
     for (let y = 0, i = 0; y < H; y += board, i++) {
       const l = 70 + 6 * Math.sin(i * 2.3);
@@ -295,7 +290,6 @@
       ctx.fillStyle = "rgba(80, 45, 15, 0.45)";
       ctx.fillRect(0, y, W, 2);
     }
-    // A hole: dark all the way down, its edge worn lighter.
     for (const h of lv.holes) {
       const [x, y] = px(h);
       const r = HOLE_R * FLOOR_PX;
@@ -313,7 +307,6 @@
       ctx.arc(x, y, r + 1, 0.15 * Math.PI, 0.85 * Math.PI); // lit on the near side
       ctx.stroke();
     }
-    // The basket's inside: woven rings round a dark middle.
     const [gx, gy] = px(lv.goal);
     const gr = GOAL_R * FLOOR_PX;
     ctx.fillStyle = "#3a2410";
@@ -333,7 +326,6 @@
     return tex;
   }
 
-  // Wicker, for the basket's rim: strands over and under.
   function wickerTexture(scene) {
     const tex = new BABYLON.DynamicTexture("wicker", { width: 256, height: 64 }, scene, true);
     const ctx = tex.getContext();
@@ -350,8 +342,8 @@
     return tex;
   }
 
-  // Boxes (no bottoms) into one mesh's data, each face's picture in world
-  // units so the bark keeps its size along a long wall.
+  // A box (no bottom) into mesh data, UVs in world units so the bark keeps
+  // its size along a long wall.
   function addBox(d, x0, x1, y0, y1, z0, z1) {
     const faces = [
       [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0]],
@@ -381,7 +373,6 @@
       return maze;
     }
 
-    // Level n (0 the first): a hand-made one, then made-up ones.
     static level(n) {
       return parse(n < LEVELS.length ? LEVELS[n] : generate(n - LEVELS.length));
     }
@@ -447,8 +438,7 @@
       window.maze = this; // handy for debugging in the console
     }
 
-    // In from the title: the logo's apple (fitted in `band`) falls onto the
-    // start.
+    // In from the title, the logo's apple (fitted in `band`) falling in.
     enter(band) {
       this.active = true;
       paintApple(this.holder, appleColour());
@@ -469,14 +459,13 @@
       this._msg("");
     }
 
-    // A frame while leaving (not drawn here: royale.js takes its picture):
-    // the camera swung up to the sky, f (0 to 1) of the way.
+    // A frame while leaving (royale.js renders it): the camera swung up, f
+    // (0 to 1) of the way.
     out(dt, f) {
       this._update(dt);
       this.camera.rotation.x -= INTRO_PITCH * fallEase(f);
     }
 
-    // A frame: the game, then what's drawn over it (`over`), then the logo.
     frame(dt, over) {
       this._update(dt);
       this.scene.render();
@@ -485,7 +474,7 @@
     }
 
     _addApple(container) {
-      // holder at the body's middle (so it rolls about it) ← model at its feet
+      // holder at the body's middle (it rolls about it) ← model at its feet
       this.holder = new BABYLON.TransformNode("apple", this.scene);
       this.holder.parent = this.board;
       const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
@@ -501,7 +490,6 @@
 
     // ─── The level ─────────────────────────────────────────────────────
 
-    // Level this.n, built: its box, and the grass round it.
     _load() {
       for (const o of this.made) o.dispose();
       this.made = [];
@@ -524,7 +512,6 @@
             c++;
             continue;
           }
-          // A run of wall along the row, the box's edge or the maze's.
           const outer = edge(c, r);
           let e = c + 1;
           while (e < lv.w && lv.wall(e, r) && edge(e, r) === outer) e++;
@@ -550,7 +537,7 @@
       this.made.push(floor, tex, basket);
 
       this.under.scaling.set(lv.w + 1, 1, lv.h + 1);
-      // Grass all round, sown again when the box's size changes.
+      // Grass sown again when the box's size changes.
       if (!this.grass || this.grassFor !== `${lv.w}x${lv.h}`) {
         if (this.grass) this.grass.dispose();
         this.grassFor = `${lv.w}x${lv.h}`;
@@ -560,7 +547,6 @@
       this._fresh();
     }
 
-    // The apple back at the start, still, the clock at nought.
     _fresh() {
       this.pos = { ...this.lv.start };
       this.vel = { x: 0, z: 0 };
@@ -574,14 +560,12 @@
       this.buzzT = 0;
     }
 
-    // Rolling from here: the tilt measured from how the phone's held now.
     _play() {
       this.state = "play";
       Tilt.calibrate();
       this.acc = 0;
     }
 
-    // The next level, the apple dropping in at its start.
     _next() {
       this.n++;
       this._load();
@@ -643,9 +627,7 @@
       if (this.t > WON_WAIT) this._next();
     }
 
-    // Which way the box is tipped, on the screen (x right, y up, each −1…1
-    // and no more than 1 all told): a finger dragging, else the keys, else
-    // the phone's tilt.
+    // The wanted tilt (length ≤ 1): a drag, else the keys, else the phone.
     _wanted() {
       let x = 0;
       let y = 0;
@@ -662,7 +644,7 @@
       }
       const len = Math.hypot(x, y);
       if (len > 1) [x, y] = [x / len, y / len];
-      // The screen's way into the box's (turned on a screen held sideways).
+      // Screen to box directions (turned on a landscape screen).
       return this.turned ? { x: -y, z: x } : { x, z: y };
     }
 
@@ -675,7 +657,6 @@
       const ease = 1 - Math.exp(-dt / TILT_EASE);
       this.tilt.x += (want.x - this.tilt.x) * ease;
       this.tilt.z += (want.z - this.tilt.z) * ease;
-      // The box is seen to tip the way the apple's to roll.
       this.board.rotation.x = BOARD_TILT * this.tilt.z;
       this.board.rotation.z = -BOARD_TILT * this.tilt.x;
 
@@ -708,8 +689,6 @@
       if (this.active) this._hud();
     }
 
-    // One fixed step of rolling: the tilt pushes, the floor and the air
-    // hold back, the walls bounce it; a hole or the basket takes it.
     _step(dt) {
       const v = this.vel;
       v.x += ACCEL * this.tilt.x * dt;
@@ -729,7 +708,6 @@
       if (Math.hypot(p.x - g.x, p.z - g.z) < GOAL_R) this._won();
     }
 
-    // Pushed out of any wall square it's in, bouncing off softly.
     _walls() {
       const { lv, pos: p, vel: v } = this;
       const c0 = Math.floor(p.x + lv.w / 2);
@@ -798,8 +776,7 @@
       this._msg(`Level ${this.n + 1} done!\n${this.time.toFixed(1)} s${news}${then}\n\nTap for the next`);
     }
 
-    // Into a hole (down and gone, then a new apple at the start) or the
-    // basket (down into it, and there it stays).
+    // Into a hole (then a new apple at the start) or the basket (stays).
     _sink(dt) {
       this.t += dt;
       const o = this.into;
@@ -815,7 +792,6 @@
       }
     }
 
-    // The apple where it is: rolling as it goes, dropping in, or sinking.
     _place(dt) {
       const h = this.holder;
       let y = APPLE_R;
@@ -829,8 +805,7 @@
       }
       const s = Math.hypot(this.vel.x, this.vel.z);
       if (s > 1e-3 && this.state !== "drop") {
-        // Rolling without slipping: about the level line across the way
-        // it's going, its distance over its radius.
+        // Rolling without slipping.
         const axis = new V3(this.vel.z / s, 0, -this.vel.x / s);
         const turn = BABYLON.Quaternion.RotationAxis(axis, (s * dt) / APPLE_R);
         h.rotationQuaternion = turn.multiply(h.rotationQuaternion);
@@ -840,11 +815,9 @@
       this.shadow.position.set(this.pos.x, 0.01, this.pos.z);
     }
 
-    // The camera above the box, tipped a little towards it, near enough to
-    // fill the screen with it: upright on a portrait screen, turned a
-    // quarter on a screen held sideways (so the box's long side runs along
-    // the screen's). Room left at the top of a portrait one for Menu and
-    // the time.
+    // The camera fitting the box to the screen, turned a quarter on a
+    // landscape screen so the box's long side runs along it; room left at
+    // the top of a portrait one for the HUD.
     _fit() {
       const lv = this.lv;
       const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
