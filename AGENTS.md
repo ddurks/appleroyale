@@ -80,8 +80,8 @@ when changing a shared contract.
 | One party game | Rules and bots: `modes/<m>.js` (all the server copies; also its online STATES/ME lists). Drawing: `modes/<m>-view.js`. Online adapter and registration: `modes/<m>-online.js`. Files: sumo (Stump Sumo), timber, snatch, vine, bunch, sling. | Visuals: practice it vs bots. Rules or lists: the fingerprint (`node -e 'console.log(require("./modes/digest.js")("<id>", require("./modes/<m>.js")))'`), then the server's sync script and tests. Gestures: `node tools/gesture-check.js`. |
 | Shared gestures | `arena3d.js` and the mode's `new Stick` options | Try the changed gesture and normal movement with the relevant pointer type. |
 | Room controls and vote cards | `room-panels.js` and `#room` / `#vote` styles in `index.css` | Open a private room and vote in a public room. |
-| Lobby lifecycle and physics | Online section of `royale.js`, `modes/clouds.js`, server `engine.ts` in `worldserver/src/games/appleroyale` | Server `appleroyale.clouds.test.ts` and `node tools/online-check.js public` or the private mode ID. |
-| Prediction, reconnects, or wire | `net.js`, `online3d.js`, server `protocol.ts` and the affected `sims/` adapter | Matching server tests and `node tools/online-check.js <id> 100`. |
+| Lobby lifecycle and physics | `royale-online.js` (rooms, the clouds, Branch Climber's snapshots), `modes/clouds.js`, server `engine.ts` in `worldserver/src/games/appleroyale` | Server `appleroyale.clouds.test.ts` and `node tools/online-check.js public` or the private mode ID. |
+| Prediction, reconnects, or wire | `net.js`, `online3d.js` (party games), `royale-online.js` (Branch Climber), server `protocol.ts` and the affected `sims/` adapter | Matching server tests and `node tools/online-check.js <id> 100`. |
 
 `README.md` sections “Online” and “Putting a game online” cover the matching
 server, sync script, and browser runner. Rules and wire changes need both repos.

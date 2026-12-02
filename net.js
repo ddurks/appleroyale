@@ -157,4 +157,49 @@
   }
 
   window.AppleNet = Net;
+
+  // The snapshot clock the online views share (royale-online.js: the clouds
+  // and Branch Climber; online3d.js: the 3D games). `c` holds `snaps`, the
+  // recent snapshots oldest first, and `renderK`, the (fractional) server
+  // step everyone else is drawn at: INTERP steps behind the newest (67 ms:
+  // two snapshot gaps), so there's always one to blend toward. Prediction
+  // and reconciliation stay with each caller.
+  const INTERP = 4;
+  const DT = 1 / 60; // one server step (core.js C.DT)
+  window.SnapClock = {
+    // Start again (a new match, or the clouds) from step k's snapshot.
+    reset(c, k) {
+      c.snaps = [];
+      c.renderK = k - INTERP;
+    },
+
+    // A snapshot in; the last 40 are kept.
+    push(c, s) {
+      c.snaps.push(s);
+      if (c.snaps.length > 40) c.snaps.shift();
+    },
+
+    // A frame dt seconds on: renderK runs at real time, eased toward INTERP
+    // behind the newest snapshot (or put there, if it's over 30 steps off).
+    // The two snapshots round it, and f, how far it is from s0 to s1.
+    advance(c, dt) {
+      const snaps = c.snaps;
+      const newest = snaps[snaps.length - 1];
+      const target = newest.k - INTERP;
+      c.renderK += dt / DT;
+      if (Math.abs(target - c.renderK) > 30) c.renderK = target;
+      else c.renderK += (target - c.renderK) * 0.05;
+      let s0 = snaps[0];
+      let s1 = newest;
+      for (let i = snaps.length - 1; i > 0; i--) {
+        if (snaps[i - 1].k <= c.renderK) {
+          s0 = snaps[i - 1];
+          s1 = snaps[i];
+          break;
+        }
+      }
+      const f = s1.k > s0.k ? Math.max(0, Math.min(1, (c.renderK - s0.k) / (s1.k - s0.k))) : 1;
+      return { s0, s1, f };
+    },
+  };
 })();
