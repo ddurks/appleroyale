@@ -151,7 +151,7 @@ play again). Drag, tilt, or use WASD/arrows to move. Each game explains its acti
 Babylon, in fixed steps, and were tuned by playing bots against exploit
 bots.
 
-- **stump sumo** (`sumo.js`): swipe with a finger or mouse to lunge in that
+- **stump sumo** (`sumo.js` rules, `sumo-view.js` drawing, `sumo-online.js`): swipe with a finger or mouse to lunge in that
   direction. A longer swipe hits harder and takes longer to wind up. Knock
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
