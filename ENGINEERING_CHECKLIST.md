@@ -56,9 +56,12 @@
   server tests, `check-release-pair.sh`, and `online-check.js <id> 100`.
 - [x] Move the inline CSS out of `index.html` into `index.css`. Computed
   styles on the title and multiplayer screens were unchanged.
-- [ ] Split `royale.js` (2,780 lines) into views, core game, menu, online and
-  HUD files, with methods attached to `Game.prototype`. Do the online part
-  first. No server resync is needed.
+- [x] Split `royale.js` (2,780 lines) into views, core game, menu, online and
+  HUD files, with methods attached to `Game.prototype`. No server resync is
+  needed. `royale-views.js` loads first, then `royale.js` (constants, input,
+  constructor, lobby, round, loop, camera), then `royale-menu.js`,
+  `royale-online.js` and `royale-hud.js`. The no-undef set over the
+  concatenated scripts is unchanged.
 - [x] Have `CLAUDE.md` load `AGENTS.md`, so Claude sessions get the change map
   without a second copy of the generic guidance.
 - [x] Cut cruft, dead code and restating comments across the page. Done in
