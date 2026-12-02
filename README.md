@@ -413,7 +413,10 @@ of the next row only) flew it about as far as the orchard before: medians
 The camera keeps under the lowest crown, 8 behind the apple and 4.2 up,
 and a tree the apple's gone by that would come between the two fades out
 of the way (dithered, as below); trees behind the camera are drawn while
-their crowns can still reach over it. So the apple's face is turned from you as it flies: it looks
+their crowns can still reach over it. The trees cast no shadows, and there
+are no clouds (they'd only show as specks between the trunks); the ball
+inside each crown is the same green near and far, glowing a little so it's
+not black from underneath. So the apple's face is turned from you as it flies: it looks
 back over its shoulder at you after a near miss ("woah") and every 250
 along (elated), turns to face you, grimacing, eyes rolling, when it's
 knocked, and faces you while it waits to set off.
