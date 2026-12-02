@@ -34,37 +34,94 @@
   const FOOT = C.APPLE_FOOT;
 
   // The stage, as Branch Climber's lobby: the grass at the foot of the
-  // tree, and rows of its bark branches over it, GAP apart (a part charge
-  // up from one to the next; a tap doesn't quite) up to the canopy (CEIL:
+  // tree, and ROWS rows of its bark branches over it, GAP apart (a part
+  // charge up from one to the next; a tap doesn't), up to the canopy (CEIL:
   // no apple's leaves go higher). Every branch grows out of a trunk: the
-  // tree's in the middle (from TRUNK out), or the trees' at the sides (out
-  // from SIDE), short ones and long ones by turns, so each overlaps some
-  // under it and there's a way up from every branch. STAGE's index is a
-  // floor's number.
-  const GAP = 3.6;
+  // tree's in the middle (from TRUNK out), or the trees' at the sides (in
+  // from SIDE). Each round has its own (stageOf, from its seed): each side
+  // of each row has a branch from its side's trunk, one from the middle,
+  // or one of each, of lengths of their own; every branch under a row has
+  // one of that row's over it or just aside (REACH), so there's a way up
+  // from every branch.
+  const ROWS = 4;
+  const GAP = 4.8;
   const TRUNK = 0.9; // the middle trunk's branches, from here out
   const SIDE = XL + 1.2; // the side trunks' branches, from here in
-  const ROWS = [[3, 6], [6, 2.8], [3.2, 5.6], [5.6, 3], [2.8, 6.2]]; // each row's branches' lengths: from the side, from the middle
-  const STAGE = [{ x: 0, top: 0, w: 2 * XL + 1, ground: true, level: 0 }];
-  ROWS.forEach(([side, mid], k) => {
-    for (const dir of [-1, 1]) {
-      STAGE.push({ x: dir * (SIDE - side / 2), top: (k + 1) * GAP, w: side, level: k + 1 });
-      STAGE.push({ x: dir * (TRUNK + mid / 2), top: (k + 1) * GAP, w: mid, level: k + 1 });
-    }
-  });
-  const TOP_F = STAGE.findIndex((s) => s.level === ROWS.length && s.x < 0 && s.x > -SIDE / 2); // where the Big Apple waits: the top, by the trunk
+  const ROOM = SIDE - TRUNK; // a side of a row, trunk to trunk
+  const REACH = 1;
   const CEIL = 24; // the canopy's bottom
-  const SPAWN = [-10, -8, -6, -4, -2, 2, 4, 6, 8, 10]; // (on the grass; apple i at SPAWN[ORDER[i]])
-  const ORDER = [4, 5, 3, 6, 2, 7, 1, 8, 0, 9];
   // Where an apple's middle (or the Big Apple's) is over a floor.
   const span = (s) => (s.ground ? [-XL, XL] : [s.x - s.w / 2, s.x + s.w / 2]);
 
+  // A round's stage: its floors by number (the grass is 0: { x, top, w,
+  // level (its row), ground }), with `wait` (the floor the Big Apple waits
+  // on: one at the top 3 or more long, nearest the middle), `starts` (where the apples
+  // start: { x, y, f } each, see below), and the bots' `ways` and `spots`.
+  function stageOf(seed) {
+    const rng = CORE.mulberry32((seed ^ 0x51ed270b) >>> 0); // (its own dice: the Big Apple's and the bots' aren't touched)
+    const tenth = (lo, hi) => Math.round((lo + rng() * (hi - lo)) * 10) / 10;
+    const at = (x) => Math.round(x * 100) / 100;
+    let S;
+    do {
+      S = [{ x: 0, top: 0, w: 2 * XL + 1, ground: true, level: 0 }];
+      for (let k = 1; k <= ROWS; k++) {
+        for (const dir of [-1, 1]) {
+          const r = rng();
+          const side = r < 0.35 ? tenth(2.4, 4.2) : r < 0.675 ? tenth(3.6, 7) : 0;
+          const mid = r < 0.35 ? tenth(2.6, ROOM - side - 2.4) : r < 0.675 ? 0 : tenth(3.6, 7.5);
+          const row = [];
+          if (side) row.push({ x: at(dir * (SIDE - side / 2)), top: k * GAP, w: side, level: k });
+          if (mid) row.push({ x: at(dir * (TRUNK + mid / 2)), top: k * GAP, w: mid, level: k });
+          S.push(...(dir < 0 ? row : row.reverse()));
+        }
+      }
+    } while (!climbable(S));
+    const tops = S.filter((s) => s.level === ROWS && s.w >= 3);
+    S.wait = S.indexOf(tops.reduce((a, b) => (Math.abs(b.x) - b.w / 2 < Math.abs(a.x) - a.w / 2 - 1e-9 ? b : a)));
+    S.starts = startsOf(S, rng);
+    S.ways = waysOf(S);
+    S.spots = spotsOf(S);
+    return S;
+  }
+
+  // Whether there's a way up from every branch (one over it, or just
+  // aside), and somewhere long enough at the top for the Big Apple.
+  function climbable(S) {
+    const gap = (s, q) => Math.max(span(q)[0] - span(s)[1], span(s)[0] - span(q)[1]);
+    for (const s of S) if (!s.ground && s.level < ROWS && !S.some((q) => q.level === s.level + 1 && gap(s, q) <= REACH)) return false;
+    return S.some((s) => s.level === ROWS && s.w >= 3);
+  }
+
+  // Where the apples start: on the grass or any branch, the grass as likely
+  // as a row, each well apart from the others, none on the Big Apple's
+  // branch or near it (it waits there through the 3-2-1).
+  function startsOf(S, rng) {
+    const out = [];
+    const w = S[S.wait];
+    for (let tries = 0, apart = 3; out.length < N; tries++) {
+      if (tries > 100) (apart -= 0.25), (tries = 0);
+      const lv = Math.floor(rng() * (ROWS + 1));
+      const row = S.filter((s) => s.level === lv);
+      const s = row[Math.floor(rng() * row.length)];
+      const f = S.indexOf(s);
+      const [lo, hi] = span(s);
+      const x = Math.round(lerp(Math.max(lo, -XL) + 0.5, Math.min(hi, XL) - 0.5, rng()) * 100) / 100;
+      const y = s.top + FOOT;
+      if (f === S.wait || Math.hypot(x - w.x, y - Y(S, S.wait)) < CR + 3) continue;
+      if (out.some((p) => Math.hypot(p.x - x, p.y - y) < apart)) continue;
+      out.push({ x, y, f });
+    }
+    return out;
+  }
+
   // The Big Apple: a circle BR across its middle (BR over a branch it's on).
   // An apple whose middle comes within CR of its middle is crushed while it
-  // comes down on it or rolls, pushed aside otherwise.
-  const BR = 1.8;
+  // comes down on it or rolls, pushed aside otherwise. Drawn, its leaves
+  // stand 2.88 BR over its feet: under the branches of the row over it
+  // (their bark PLATFORM_D thick) on any branch, rolling too.
+  const BR = 1.4;
   const CR = BR + 0.45;
-  const Y = (f) => STAGE[f].top + BR; // its middle, on floor f
+  const Y = (S, f) => S[f].top + BR; // its middle, on floor f
   const EDGE = XL - BR + 0.3; // how far out it goes (so the side isn't safe)
   const LEAP = 4.6; // a pounce: up to this over its mark…
   const RISE = 0.45; // …in this long, hanging there through its telegraph…
@@ -88,8 +145,8 @@
   // and the waves' speeds, how many waves a stomp makes, a roll there and
   // back along the bottom, pounces that send out waves.
   const teleAt = (t) => Math.max(0.7, 1.15 - 0.007 * t);
-  const restAt = (t) => Math.max(0.3, 1.2 - 0.014 * t);
-  const rollV = (t) => Math.min(12, 7.5 + 0.06 * t);
+  const restAt = (t) => Math.max(0.35, 1.55 - 0.015 * t);
+  const rollV = (t) => Math.min(11, 7 + 0.05 * t);
   const waveV = (t) => Math.min(11, 8 + 0.04 * t);
   const stomps = (t) => 1 + (t > 20) + (t > 45);
   const rollPasses = (t) => (t > 40 ? 2 : 1);
@@ -111,11 +168,11 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   // The highest floor at or under height `top` with x over it.
-  function floorUnder(x, top) {
+  function floorUnder(S, x, top) {
     let best = 0;
-    STAGE.forEach((s, i) => {
+    S.forEach((s, i) => {
       const [lo, hi] = span(s);
-      if (x >= lo && x <= hi && s.top <= top + 1e-9 && s.top > STAGE[best].top) best = i;
+      if (x >= lo && x <= hi && s.top <= top + 1e-9 && s.top > S[best].top) best = i;
     });
     return best;
   }
@@ -126,7 +183,7 @@
   // (roll, fall, pause), t (from the roll's start), d (how long), x0, x1
   // (a roll's ends), f (the floor it's on, or falls to), y0 and vx (a
   // fall's), landed (a roll's, just down from a fall) }.
-  function rollPath(at) {
+  function rollPath(S, at) {
     if (at.path) return at.path;
     const path = [];
     let x = at.x0;
@@ -135,7 +192,7 @@
     let passes = at.n;
     let t = 0;
     for (let guard = 0; guard < 24; guard++) {
-      const s = STAGE[f];
+      const s = S[f];
       const [lo, hi] = span(s);
       const end = dir > 0 ? Math.min(hi, EDGE) : Math.max(lo, -EDGE);
       const d = Math.abs(end - x) / at.v;
@@ -155,15 +212,15 @@
       if (wall) dir = end > 0 ? -1 : 1;
       let g = 0;
       let d2 = Math.sqrt((2 * s.top) / G);
-      for (let k = 1; k < STAGE.length; k++) {
-        const q = STAGE[k];
-        if (q.top >= s.top - 1e-9 || (g && q.top <= STAGE[g].top)) continue;
+      for (let k = 1; k < S.length; k++) {
+        const q = S[k];
+        if (q.top >= s.top - 1e-9 || (g && q.top <= S[g].top)) continue;
         const df = Math.sqrt((2 * (s.top - q.top)) / G);
         const xl = clamp(x + vx * df, -EDGE, EDGE);
         const [ql, qh] = span(q);
         if (xl >= ql && xl <= qh) (g = k), (d2 = df);
       }
-      path.push({ kind: "fall", t, d: d2, x0: x, vx, y0: Y(f), f: g });
+      path.push({ kind: "fall", t, d: d2, x0: x, vx, y0: Y(S, f), f: g });
       t += d2;
       x = clamp(x + vx * d2, -EDGE, EDGE);
       f = g;
@@ -174,40 +231,40 @@
     return path;
   }
 
-  const dropTime = (at) => (at.f1 === at.f0 ? 0 : Math.sqrt((2 * (Y(at.f0) - Y(at.f1))) / G));
+  const dropTime = (S, at) => (at.f1 === at.f0 ? 0 : Math.sqrt((2 * (Y(S, at.f0) - Y(S, at.f1))) / G));
 
   // How long an attack lasts, its rest at the end included.
-  function length(at) {
+  function length(S, at) {
     if (at.kind === "slam") return at.tele + FALL + at.rest;
-    if (at.kind === "roll") return at.tele + rollPath(at).time + at.rest;
-    if (at.kind === "stomp") return at.tele + (at.n - 1) * STOMP_GAP + dropTime(at) + at.rest;
+    if (at.kind === "roll") return at.tele + rollPath(S, at).time + at.rest;
+    if (at.kind === "stomp") return at.tele + (at.n - 1) * STOMP_GAP + dropTime(S, at) + at.rest;
     return at.rest;
   }
 
   // Where an attack leaves the Big Apple: { x, f }.
-  function endOf(at) {
+  function endOf(S, at) {
     if (at.kind === "slam") return { x: at.x1, f: at.f1 };
-    if (at.kind === "roll") return rollPath(at).end;
+    if (at.kind === "roll") return rollPath(S, at).end;
     if (at.kind === "stomp") return { x: at.x0, f: at.f1 };
     return { x: at.x0, f: at.f0 };
   }
 
   // A pounce's height, its middle hung over its mark.
-  const apexOf = (at) => Y(at.f1) + LEAP;
+  const apexOf = (S, at) => Y(S, at.f1) + LEAP;
 
   // Where the Big Apple is, t into the round, in attack `at`: its middle
   // (x, y), the floor it's on or over (f), whether it crushes (harm), and
   // for the drawing: `rolling`, how far through a telegraph it is (`wind`,
   // 0 to 1), `air` (off its branch), `land` (just landed: seconds since).
-  function pose(at, t) {
+  function pose(S, at, t) {
     const s = t - at.t0;
-    const p = { x: at.x0, y: Y(at.f0), f: at.f0, harm: false, rolling: false, wind: 0, air: false, land: Infinity, kind: at.kind };
+    const p = { x: at.x0, y: Y(S, at.f0), f: at.f0, harm: false, rolling: false, wind: 0, air: false, land: Infinity, kind: at.kind };
     if (at.kind === "slam") {
-      const top = apexOf(at);
+      const top = apexOf(S, at);
       if (s < RISE) {
         const u = Math.max(0, s / RISE);
         p.x = lerp(at.x0, at.x1, u);
-        p.y = lerp(Y(at.f0), top, 1 - (1 - u) * (1 - u)) + 2 * Math.sin(Math.PI * u); // (a leap: up and over)
+        p.y = lerp(Y(S, at.f0), top, 1 - (1 - u) * (1 - u)) + 2 * Math.sin(Math.PI * u); // (a leap: up and over)
         p.air = true;
       } else if (s < at.tele + FALL) {
         p.x = at.x1;
@@ -218,7 +275,7 @@
         p.f = at.f1;
       } else {
         p.x = at.x1;
-        p.y = Y(at.f1);
+        p.y = Y(S, at.f1);
         p.f = at.f1;
         p.land = s - at.tele - FALL;
       }
@@ -226,7 +283,7 @@
     } else if (at.kind === "roll") {
       p.wind = clamp(s / at.tele, 0, 1);
       if (s >= at.tele) {
-        const path = rollPath(at);
+        const path = rollPath(S, at);
         const r = s - at.tele;
         let seg = path[0];
         for (const q of path) if (q.t <= r) seg = q;
@@ -239,13 +296,13 @@
             p.air = true;
           } else {
             p.x = lerp(seg.x0, seg.x1, seg.d ? u / seg.d : 1);
-            p.y = Y(seg.f);
+            p.y = Y(S, seg.f);
             if (seg.landed) p.land = r - seg.t;
           }
           p.harm = p.rolling = seg.kind !== "pause";
         } else {
           const e = path.end;
-          [p.x, p.y, p.f] = [e.x, Y(e.f), e.f];
+          [p.x, p.y, p.f] = [e.x, Y(S, e.f), e.f];
         }
       }
     } else if (at.kind === "stomp") {
@@ -259,14 +316,14 @@
         } else {
           // The last: it lands (and through a branch, on down to the next).
           const r = s - at.tele - (at.n - 1) * STOMP_GAP;
-          const d = dropTime(at);
+          const d = dropTime(S, at);
           if (r < d) {
-            p.y = Y(at.f0) - 0.5 * G * r * r;
+            p.y = Y(S, at.f0) - 0.5 * G * r * r;
             p.harm = p.air = true;
             p.f = at.f1;
             if (r < 0.15) p.land = r;
           } else {
-            p.y = Y(at.f1);
+            p.y = Y(S, at.f1);
             p.f = at.f1;
             p.land = r - d;
           }
@@ -279,11 +336,11 @@
 
   // When attack `at` sends out its waves (on the round's clock), and from
   // where: [{ t0, x, lv (the row) }] (each a pair, one each way).
-  function waveTimes(at) {
-    const lv = (f) => STAGE[f].level;
+  function waveTimes(S, at) {
+    const lv = (f) => S[f].level;
     if (at.kind === "stomp") {
       const out = Array.from({ length: at.n }, (_, k) => ({ t0: at.t0 + at.tele + k * STOMP_GAP, x: at.x0, lv: lv(at.f0) }));
-      if (at.f1 !== at.f0) out.push({ t0: at.t0 + at.tele + (at.n - 1) * STOMP_GAP + dropTime(at), x: at.x0, lv: lv(at.f1) });
+      if (at.f1 !== at.f0) out.push({ t0: at.t0 + at.tele + (at.n - 1) * STOMP_GAP + dropTime(S, at), x: at.x0, lv: lv(at.f1) });
       return out;
     }
     if (at.kind === "slam" && at.n) return [{ t0: at.t0 + at.tele + FALL, x: at.x1, lv: lv(at.f1) }];
@@ -295,10 +352,10 @@
 
   // Whether an apple at (x, y) stands on row lv, as a wave sees it: on it,
   // or just over it and not on its way up (vy, from it or up through it).
-  function onRow(x, y, lv, vy = 0) {
+  function onRow(S, x, y, lv, vy = 0) {
     const feet = y - FOOT;
     if (vy > 4) return false;
-    for (const s of STAGE) {
+    for (const s of S) {
       if (s.level !== lv) continue;
       const [lo, hi] = span(s);
       if (x >= lo && x <= hi && feet > s.top - 0.05 && feet < s.top + WAVE_H) return true;
@@ -328,24 +385,26 @@
       this.events = []; // what happened, for the drawing: { type, i, j, ... }
       this.left = N;
       this.core = new CORE.Round({ seed: this.seed }); // (in its lobby phase throughout: apples, platforms and stomps, no more)
-      this.platforms = STAGE.map((s, i) => {
+      const S = (this.S = stageOf(this.seed));
+      this.platforms = S.map((s, i) => {
         const b = this.core._branch(s.x, s.top - C.BRANCH_HALF_THICK, s.w);
         b.solid = b.ground = !!s.ground;
         b.stage = i;
         return b;
       });
       this.apples = levels.map((level, i) => {
-        const a = new CORE.Apple(i, SPAWN[ORDER[i]], FOOT);
+        const at = S.starts[i];
+        const a = new CORE.Apple(i, at.x, S[at.f].top + FOOT);
         a.z = 0; // (online3d.js eases x, y and z)
         a.grounded = true;
-        a.standingBranch = this.platforms[0];
+        a.standingBranch = this.platforms[at.f];
         a.facing = a.x < 0 ? 1 : -1;
         a.bot = level === null ? null : newBot(level, this.botRng);
         a.place = 0;
         this.core.apples.push(a);
         return a;
       });
-      this.attack = { kind: "rest", t0: -LEAD, x0: STAGE[TOP_F].x, f0: TOP_F, x1: 0, f1: TOP_F, n: 0, tele: 0, rest: LEAD + 1, v: 0 };
+      this.attack = { kind: "rest", t0: -LEAD, x0: S[S.wait].x, f0: S.wait, x1: 0, f1: S.wait, n: 0, tele: 0, rest: LEAD + 1, v: 0 };
       this.next = 0; // attacks so far
       this.kinds = []; // the last ones' kinds
       this.waves = []; // { x0, dir, v, t0, lv }
@@ -353,7 +412,7 @@
 
     // The Big Apple now.
     boss() {
-      return pose(this.attack, this.t);
+      return pose(this.S, this.attack, this.t);
     }
 
     // One step of 1/60 s. inputs[i]: { x, z, button } for each apple played
@@ -361,7 +420,7 @@
     step(inputs = []) {
       this.t += DT;
       const t = this.t;
-      if (!this.over && t >= this.attack.t0 + length(this.attack)) this._nextAttack();
+      if (!this.over && t >= this.attack.t0 + length(this.S, this.attack)) this._nextAttack();
       const prev = this.boss();
       const play = t >= 0 && !this.over;
       const ev = this.core.step((a) => {
@@ -374,7 +433,7 @@
       for (const e of ev) if (e.type === "stomp") this.events.push({ type: "stomp", i: e.upper, j: e.lower, pound: e.pound });
       if (this.over) return;
       // Waves sent out this step.
-      for (const w of waveTimes(this.attack)) {
+      for (const w of waveTimes(this.S, this.attack)) {
         if (w.t0 > t - DT && w.t0 <= t) {
           const v = this.attack.v;
           for (const dir of [-1, 1]) this.waves.push({ x0: w.x + dir * (BR - 0.3), dir, v, t0: w.t0, lv: w.lv });
@@ -403,7 +462,7 @@
           const side = dx > 0 || (dx === 0 && a.index % 2) ? 1 : -1;
           a.x = clamp(b.x + side * Math.sqrt(CR * CR - dy * dy), -XL, XL);
           a.bounceVx = side * PUSH_V;
-        } else if (this.waves.some((w) => w.t0 < t && Math.abs(a.x - waveX(w, t)) < WAVE_W && onRow(a.x, a.y, w.lv, a.grounded ? 0 : a.vy))) out.push([a, "wave"]);
+        } else if (this.waves.some((w) => w.t0 < t && Math.abs(a.x - waveX(w, t)) < WAVE_W && onRow(this.S, a.x, a.y, w.lv, a.grounded ? 0 : a.vy))) out.push([a, "wave"]);
       }
       // All at once, so apples crushed together share a place; the last
       // ones crushed together leave the one the Big Apple came to last.
@@ -432,13 +491,14 @@
     // branch). One of each to begin with, then more often what suits where
     // they are (never three alike running), each as hard as the round's got.
     _nextAttack() {
+      const S = this.S;
       const last = this.attack;
-      const t0 = last.t0 + length(last);
+      const t0 = last.t0 + length(S, last);
       const t = Math.max(0, t0);
-      const { x: x0, f: f0 } = endOf(last);
+      const { x: x0, f: f0 } = endOf(S, last);
       const goal = this._target(x0, f0);
-      const lv = STAGE[f0].level;
-      const glv = STAGE[goal.f].level;
+      const lv = S[f0].level;
+      const glv = S[goal.f].level;
       const same = glv === lv && Math.abs(goal.x - x0) > 2;
       const below = glv < lv;
       let kind = FIRST[this.next];
@@ -452,7 +512,7 @@
       }
       const at = { kind, t0, x0, f0, x1: x0, f1: f0, n: 1, tele: teleAt(t), rest: restAt(t), v: 0 };
       if (kind === "slam") {
-        const [lo, hi] = span(STAGE[goal.f]);
+        const [lo, hi] = span(S[goal.f]);
         at.x1 = Math.round(clamp(goal.x + (this.rng() * 2 - 1) * 0.6, Math.max(lo + 0.4, -EDGE), Math.min(hi - 0.4, EDGE)) * 100) / 100;
         at.f1 = goal.f;
         at.n = slamWaves(t) ? 1 : 0;
@@ -464,7 +524,7 @@
       } else {
         at.n = stomps(t);
         at.v = waveV(t);
-        at.f1 = STAGE[f0].ground ? f0 : floorUnder(x0, STAGE[f0].top - 0.1);
+        at.f1 = S[f0].ground ? f0 : floorUnder(S, x0, S[f0].top - 0.1);
       }
       this.attack = at;
       this.next++;
@@ -478,8 +538,8 @@
       let bestScore = -Infinity;
       for (const a of this.apples) {
         if (!a.alive) continue;
-        const f = floorOf(a);
-        const d = Math.hypot(a.x - x0, a.y - FOOT - STAGE[f0].top);
+        const f = floorOf(this.S, a);
+        const d = Math.hypot(a.x - x0, a.y - FOOT - this.S[f0].top);
         let score = -0.15 * d + this.rng() * 2.5;
         for (const o of this.apples) if (o !== a && o.alive && Math.hypot(o.x - a.x, o.y - a.y) < CR + 0.5) score += 0.8;
         if (score > bestScore) (bestScore = score), (best = { x: a.x, f });
@@ -489,7 +549,7 @@
   }
 
   // The floor an apple's on (or over).
-  const floorOf = (a) => (a.grounded && a.standingBranch ? a.standingBranch.stage : floorUnder(a.x, a.y - FOOT));
+  const floorOf = (S, a) => (a.grounded && a.standingBranch ? a.standingBranch.stage : floorUnder(S, a.x, a.y - FOOT));
 
   // ─── Bots ────────────────────────────────────────────────────────────
   // A bot keeps away from the Big Apple, round the tree: now and then (its
@@ -505,7 +565,7 @@
   // misses hops; Hard is quick and exact.
 
   const LEVELS = [
-    { think: 0.5, late: 0.4, miss: 0.3, noise: 0.15, fuzz: 3, margin: 0, care: 0.4, over: 0.5 },
+    { think: 0.5, late: 0.4, miss: 0.3, noise: 0.15, fuzz: 3, margin: 0, care: 0.5, over: 0.65 },
     { think: 0.25, late: 0.18, miss: 0.1, noise: 0.08, fuzz: 1.5, margin: 0.2, care: 0.8, over: 0.85 },
     { think: 0.1, late: 0.04, miss: 0.01, noise: 0.03, fuzz: 0.6, margin: 0.35, care: 1, over: 1 },
   ];
@@ -520,7 +580,7 @@
     const t = round.t;
     const at = round.attack;
     const ws = round.waves.filter((w) => w.lv === lv);
-    if (seen) for (const w of waveTimes(at)) if (w.t0 > t && w.lv === lv) for (const dir of [-1, 1]) ws.push({ x0: w.x + dir * (BR - 0.3), dir, v: at.v, t0: w.t0 });
+    if (seen) for (const w of waveTimes(round.S, at)) if (w.t0 > t && w.lv === lv) for (const dir of [-1, 1]) ws.push({ x0: w.x + dir * (BR - 0.3), dir, v: at.v, t0: w.t0 });
     let soon = Infinity;
     for (const w of ws) {
       const gap = (x - waveX(w, Math.max(t, w.t0))) * w.dir;
@@ -537,14 +597,14 @@
     return f > 0 ? C.CHARGE_TAP + f * (C.CHARGE_TIME - C.CHARGE_TAP) + DT : DT;
   }
 
-  // The ways from each floor to others, worked out once: [{ type (climb: a
-  // charge straight up; drop: off its end; hop: across a gap in its row),
-  // to, x (where to set off from), dir (a drop's or hop's way), air (where
-  // to steer to in the air), cost (seconds, besides the walk) }].
-  const WAYS = STAGE.map((s, i) => {
+  // The ways from each floor of a stage to others, worked out once: [{ type
+  // (climb: a charge straight up; drop: off its end; hop: across a gap in
+  // its row), to, x (where to set off from), dir (a drop's or hop's way),
+  // air (where to steer to in the air), cost (seconds, besides the walk) }].
+  const waysOf = (S) => S.map((s, i) => {
     const [lo, hi] = span(s);
     const out = [];
-    STAGE.forEach((q, j) => {
+    S.forEach((q, j) => {
       const [ql, qh] = span(q);
       if (q.level === s.level + 1) {
         // Straight up from where they overlap, or from the end nearest and steering in.
@@ -568,8 +628,8 @@
       for (const dir of [-1, 1]) {
         const e = dir > 0 ? hi : lo;
         if (Math.abs(e) > XL - 0.2) continue; // (no walking off at the side)
-        const j = floorUnder(clamp(e + dir * 0.6, -XL, XL), s.top - 0.1);
-        const [ql, qh] = span(STAGE[j]);
+        const j = floorUnder(S, clamp(e + dir * 0.6, -XL, XL), s.top - 0.1);
+        const [ql, qh] = span(S[j]);
         out.push({ type: "drop", to: j, x: e - dir * 0.3, dir, air: clamp(e + dir * 1.2, ql + 0.5, qh - 0.5), cost: 0.5 });
       }
     }
@@ -577,17 +637,20 @@
   });
 
   // The spots a bot weighs: along each floor, about a unit apart.
-  const SPOTS = [];
-  STAGE.forEach((s, f) => {
-    const [lo, hi] = span(s);
-    const k = Math.max(1, Math.round(hi - lo - 0.8));
-    for (let i = 0; i <= k; i++) SPOTS.push({ x: lerp(lo + 0.4, hi - 0.4, i / k), f, y: s.top + FOOT });
-  });
+  function spotsOf(S) {
+    const out = [];
+    S.forEach((s, f) => {
+      const [lo, hi] = span(s);
+      const k = Math.max(1, Math.round(hi - lo - 0.8));
+      for (let i = 0; i <= k; i++) out.push({ x: lerp(lo + 0.4, hi - 0.4, i / k), f, y: s.top + FOOT });
+    });
+    return out;
+  }
 
   // From floor f at x: how soon each floor can be got to (seconds), where
   // it's arrived at, and the first way there.
-  function routes(f, x) {
-    const n = STAGE.length;
+  function routes(S, f, x) {
+    const n = S.length;
     const time = new Array(n).fill(Infinity);
     const at = new Array(n).fill(x);
     const first = new Array(n).fill(null);
@@ -598,7 +661,7 @@
       for (let k = 0; k < n; k++) if (!done[k] && time[k] < Infinity && (i < 0 || time[k] < time[i])) i = k;
       if (i < 0) break;
       done[i] = true;
-      for (const w of WAYS[i]) {
+      for (const w of S.ways[i]) {
         const tt = time[i] + Math.abs(w.x - at[i]) / C.MOVE_SPEED + w.cost;
         if (tt < time[w.to]) {
           time[w.to] = tt;
@@ -615,7 +678,7 @@
   function track(round, horizon) {
     const out = [];
     for (let s = 0; s <= horizon + 1e-9; s += 0.05) {
-      const p = pose(round.attack, round.t + s);
+      const p = pose(round.S, round.attack, round.t + s);
       if (p.harm) out.push({ t: round.t + s, x: p.x, y: p.y, air: p.air });
     }
     return out;
@@ -671,6 +734,7 @@
   }
 
   function botThink(round, a) {
+    const S = round.S;
     const b = a.bot;
     const p = b.p;
     const at = round.attack;
@@ -682,14 +746,14 @@
     if (b.hold > 0) {
       b.held += DT;
       if (!a.grounded && b.held > 2 * DT) b.hold = 0; // (knocked off meanwhile)
-      else if (b.held < b.hold - 1e-9 && !(a.grounded && b.held > DT && waveIn(round, STAGE[floorOf(a)].level, a.x, b.seen === at, 0.15) < Infinity)) button = true; // (let go early as a wave comes)
+      else if (b.held < b.hold - 1e-9 && !(a.grounded && b.held > DT && waveIn(round, S[floorOf(S, a)].level, a.x, b.seen === at, 0.15) < Infinity)) button = true; // (let go early as a wave comes)
       else (b.hold = 0), (b.cool = 0.15); // let go (and kept off a moment: a release is a step with it up)
     }
     const ready = b.hold <= 0 && b.cool <= 0 && !a.charging;
     if (!a.grounded) b.flew = true;
     else if (b.flew) (b.flew = false), (b.air = null); // (landed)
-    const f = floorOf(a);
-    const lv = STAGE[f].level;
+    const f = floorOf(S, a);
+    const lv = S[f].level;
     // (It sees an attack only once it's been going a moment, and thinks again then.)
     if (b.seen !== at && t - at.t0 >= p.late) {
       b.seen = at;
@@ -701,9 +765,9 @@
     const care = seen && b.careful;
 
     // Waves: a hop as one comes along its row (on it, not already jumping).
-    if (a.grounded && ready && onRow(a.x, a.y, lv)) {
+    if (a.grounded && ready && onRow(S, a.x, a.y, lv)) {
       const soon = round.waves.filter((w) => w.lv === lv);
-      if (seen) for (const w of waveTimes(at)) if (w.t0 > t && w.lv === lv) for (const dir of [-1, 1]) soon.push({ x0: w.x + dir * (BR - 0.3), dir, v: at.v, t0: w.t0, lv });
+      if (seen) for (const w of waveTimes(S, at)) if (w.t0 > t && w.lv === lv) for (const dir of [-1, 1]) soon.push({ x0: w.x + dir * (BR - 0.3), dir, v: at.v, t0: w.t0, lv });
       for (const w of soon) {
         const gap = (a.x - waveX(w, t)) * w.dir; // ahead of it
         if (gap < -WAVE_W) continue;
@@ -741,11 +805,11 @@
         break;
       }
     } else if (goal.f !== f && !button && b.hold <= 0) {
-      const way = routes(f, a.x).first[goal.f];
+      const way = routes(S, f, a.x).first[goal.f];
       if (way) {
-        const to = STAGE[way.to];
+        const to = S[way.to];
         // Not into the Big Apple's way, nor setting off from it; not as a wave comes.
-        const go = way.type === "climb" ? holdFor(to.top - STAGE[f].top + 0.9) : 0;
+        const go = way.type === "climb" ? holdFor(to.top - S[f].top + 0.9) : 0;
         const safe =
           !care || crushIn(tr, t, way.air, to.top + FOOT, 0.5) > 1.2 &&
           crushIn(tr, t, a.x, a.y, 0.4) > go + 0.5 &&
@@ -809,19 +873,20 @@
     const t = round.t;
     const tr = (b.track = track(round, 3));
     const at = round.attack;
-    const r = routes(f, a.x);
-    const end = endOf(at);
-    const ey = Y(end.f);
-    const ahead = seen ? waveTimes(at).filter((w) => w.t0 > t) : [];
+    const S = round.S;
+    const r = routes(S, f, a.x);
+    const end = endOf(S, at);
+    const ey = Y(S, end.f);
+    const ahead = seen ? waveTimes(S, at).filter((w) => w.t0 > t) : [];
     // (Its fancies, for a while: a liking for some spots over others.)
     if (t >= b.whimT) {
       b.whimT = t + 1.5;
-      b.whim = SPOTS.map(() => b.rng());
+      b.whim = S.spots.map(() => b.rng());
     }
     let best = null;
     let bestScore = Infinity;
-    for (let k = 0; k < SPOTS.length; k++) {
-      const s = SPOTS[k];
+    for (let k = 0; k < S.spots.length; k++) {
+      const s = S.spots[k];
       if (r.time[s.f] === Infinity) continue;
       const T = r.time[s.f] + Math.abs(s.x - r.at[s.f]) / C.MOVE_SPEED;
       let score = 0.5 * T;
@@ -832,12 +897,12 @@
         if (hit < Infinity) score += hit > T - 0.3 - p.margin ? 30 : 2;
         // (On the way there, too: where the first way lands.)
         const w = r.first[s.f];
-        if (w && crushIn(tr, t, w.air, STAGE[w.to].top + FOOT, 0.4) < 1.5) score += 10;
+        if (w && crushIn(tr, t, w.air, S[w.to].top + FOOT, 0.4) < 1.5) score += 10;
       }
       // Next, it comes for whoever's nearest where it'll be.
       const d = Math.hypot(s.x - end.x, (s.y - FOOT + BR - ey) * 1.4);
       score += 8 * Math.max(0, 1 - d / 11);
-      const lv = STAGE[s.f].level;
+      const lv = S[s.f].level;
       if (round.waves.some((w) => w.lv === lv) || ahead.some((w) => w.lv === lv)) score += waveIn(round, lv, s.x, seen, T + 0.6) < Infinity ? 6 : 1.5;
       for (const o of round.apples) {
         if (o === a || !o.alive) continue;
@@ -876,7 +941,7 @@
   const ME = ["x", "y", "vx", "vy", "grounded", "coyote", "jumpBuffer", "jumpWindup", "_pendingJump", "bounceVx", "facing", "pounding", "poundHang", "charging", "charge", "dropThrough", "squish", "squishV", "squishHold", "button"];
 
   const Rules = {
-    Round, DT, N, LEAD, STAGE, GAP, TRUNK, SIDE, CEIL, BR, CR, Y, LEAP, FALL, RISE, EDGE, STOMP_GAP, WAVE_H, WAVE_W, WAVE_END, LEVELS,
+    Round, DT, N, LEAD, stageOf, ROWS, GAP, TRUNK, SIDE, CEIL, BR, CR, Y, LEAP, FALL, RISE, EDGE, STOMP_GAP, WAVE_H, WAVE_W, WAVE_END, LEVELS,
     pose, length, endOf, rollPath, apexOf, dropTime, waveTimes, waveX, cap, floorUnder, span, mulberry32: CORE.mulberry32, fingerprint, ME, KINDS, ATTACK, CORE,
   };
   if (node) module.exports = Rules;

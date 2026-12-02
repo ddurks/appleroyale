@@ -25,6 +25,8 @@
 //       #banner); `how` for a game's what-to-do, smaller, in lines
 //   wonWords(who)                           the end of a round, in every game alike:
 //       "<who> wins — tap to play again" (R on a keyboard)
+//   chargeRing(a, camera, at)               a charge jump's charge round your apple,
+//       in every game with one (Branch Climber, its lobby, the clouds, Big Apple)
 //
 // Needs common.js and logo.js.
 
@@ -584,6 +586,33 @@
     el.classList.toggle("how", how);
   }
 
+  // A charge jump's charge, drawn round your apple (index.html #charge): a
+  // ring filling up, gold once full (and the phone ticks). a: your apple
+  // by core.js's rules (null: none shown); at: the middle of its body, in
+  // the world, as `camera` sees it.
+  const RING = 1.5 * 1.7; // its size: half as big again as an apple's body (royale.js APPLE_BODY)
+  let chargeFull = false;
+  function chargeRing(a, camera, at) {
+    const { C } = window.APPLE_CORE;
+    const el = document.getElementById("charge");
+    const f = a && a.alive && a.charging ? Math.max(0, (a.charge - C.CHARGE_TAP) / (C.CHARGE_TIME - C.CHARGE_TAP)) : 0;
+    if (f === 1 && !chargeFull) navigator.vibrate?.(15);
+    chargeFull = f === 1;
+    el.style.display = f > 0 ? "block" : "none";
+    if (!f) return;
+    const canvas = camera.getEngine().getRenderingCanvas();
+    const vp = camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
+    const vpm = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
+    const project = (v) => BABYLON.Vector3.Project(v, BABYLON.Matrix.IdentityReadOnly, vpm, vp);
+    const p = project(at);
+    const unit = Math.abs(project(at.add(new V3(0, 1, 0))).y - p.y); // (a unit there, in pixels)
+    const size = Math.max(56, RING * unit); // never lost under a thumb
+    el.style.width = el.style.height = `${size.toFixed(1)}px`;
+    el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+    el.style.setProperty("--charge", f.toFixed(2));
+    el.classList.toggle("full", f === 1);
+  }
+
   // `who` won ("you win", "<name> wins"), and how to play again.
   function wonWords(who) {
     const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -609,4 +638,5 @@
   window.fitPoints = fitPoints;
   window.showBanner = showBanner;
   window.wonWords = wonWords;
+  window.chargeRing = chargeRing;
 })();

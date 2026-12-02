@@ -70,26 +70,11 @@ Object.assign(Game.prototype, {
 
   // ── UI ───────────────────────────────────────────────────────────
 
-  // A charge jump's charge, drawn round your apple in the world (index.html
-  // #charge): a ring filling up, gold once full (and the phone ticks).
+  // A charge jump's charge, drawn round your apple in the world (arena3d.js
+  // chargeRing).
   _updateCharge() {
-    const el = document.getElementById("charge");
     const v = this.views[this.humanIdx];
-    const a = v && v.core.alive ? v.core : null;
-    const f = a && a.charging ? Math.max(0, (a.charge - C.CHARGE_TAP) / (C.CHARGE_TIME - C.CHARGE_TAP)) : 0;
-    if (f === 1 && !this.chargeFull) navigator.vibrate?.(15);
-    this.chargeFull = f === 1;
-    el.style.display = f > 0 ? "block" : "none";
-    if (!f) return;
-    const canvas = this.engine.getRenderingCanvas();
-    const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
-    const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
-    const p = BABYLON.Vector3.Project(new V3(v.x, v.y - APPLE_FOOT + APPLE_BODY / 2, 0), BABYLON.Matrix.IdentityReadOnly, vpm, vp);
-    const size = Math.max(56, (1.5 * APPLE_BODY * canvas.clientHeight) / (this.camera.orthoTop - this.camera.orthoBottom)); // never lost under a thumb
-    el.style.width = el.style.height = `${size.toFixed(1)}px`;
-    el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
-    el.style.setProperty("--charge", f.toFixed(2));
-    el.classList.toggle("full", f === 1);
+    chargeRing(v && v.core, this.camera, new V3(v ? v.x : 0, v ? v.y - APPLE_FOOT + APPLE_BODY / 2 : 0, 0));
   },
 
   // Your apple in colour i (round the end of APPLE_COLOURS), from now on.

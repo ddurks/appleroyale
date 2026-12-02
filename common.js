@@ -582,9 +582,12 @@ class Clouds {
   update(dt, wind = 1) {
     const { left, right } = this._band();
     for (const c of this.clouds) {
-      c.mesh.position.x += c.speed * wind * dt;
-      if (c.mesh.position.x - c.w / 2 > right) this._spawn(c, null, left, 1);
-      else if (c.mesh.position.x + c.w / 2 < left) this._spawn(c, null, right, -1);
+      const v = c.speed * wind;
+      c.mesh.position.x += v * dt;
+      // Gone off the side it's going to: in again from the other. (Only that
+      // side: one just come in from the other is still off it.)
+      if (v > 0 && c.mesh.position.x - c.w / 2 > right) this._spawn(c, null, left, 1);
+      else if (v < 0 && c.mesh.position.x + c.w / 2 < left) this._spawn(c, null, right, -1);
     }
   }
 

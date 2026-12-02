@@ -89,7 +89,7 @@ const LOOK = {
       await later(500);
     })()`,
   },
-  // The Big Apple on the ground among them, winding up its first stomp.
+  // The Big Apple among them, winding up its first stomp.
   bigapple: {
     wait: 1,
     crop: [0, 0, 1],

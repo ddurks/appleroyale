@@ -849,8 +849,9 @@ body.cloud-lobby .tapDot {
     scale: 1.3;
   }
 }
-/* Royale's charge jump, round your apple (royale.js _updateCharge;
-   --charge 0..1): a ring filling, gold and glowing once full. */
+/* A charge jump, round your apple (arena3d.js chargeRing: Royale, its
+   lobby, the clouds, Big Apple; --charge 0..1): a ring filling, gold and
+   glowing once full. */
 #charge {
   display: none;
   position: absolute;
@@ -866,7 +867,7 @@ body.cloud-lobby .tapDot {
   background: #ffd23f;
   filter: drop-shadow(0 0 6px #ffd23f);
 }
-body:not(.royale) #charge {
+body:not(.royale):not(.solo-bigapple) #charge {
   display: none !important;
 }
 /* Toss, down from the top, clear of where the apple flies: the distances,
