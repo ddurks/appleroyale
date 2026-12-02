@@ -67,6 +67,29 @@
 - [ ] Update the change map as files move. A texture edit should have a rendering
   entry point and a visual check.
 
+## Consolidating shared code
+
+A review found about 13% of code lines duplicated verbatim, mostly in the
+party modes' drawing code. Each step below keeps the eight fingerprints at
+their baselines and adds no script file.
+
+- [ ] Split each mode first (see above). Until it's split, even drawing-only
+  edits change the file the server copies. Export each mode's STATES/ME lists
+  from its rules file in the same resync.
+- [ ] Move small shared helpers and constants into common.js, grass.js and
+  arena3d.js: `sources`, the grass ring, the burst settings, LOBBY_TIME and
+  OVER_WAIT.
+- [ ] Add a `Puffs` class (in 4 modes, about −90 lines) and a `CamFx` helper
+  for the fall-in, shake and jolt (about −40).
+- [ ] Share the two camera-framing algorithms (5 copies, about −100).
+- [ ] Add `rigApple` and `youCone` to common.js (6 modes, about −120).
+- [ ] Move the snapshot clock and reconcile code into a `SnapClock` in net.js.
+  It's in online3d.js and twice in royale.js today (about −70, medium
+  risk). Check with `online-check royale/public/stump 100`.
+- [ ] Server sim base classes (`CountSim`, `SeatSim`, `meRow`, about −60).
+- [ ] Leave the rules-side duplicates alone: `mulberry32`, `wander`, and
+  the one-line math helpers.
+
 ## Browser coverage and recovery
 
 - [ ] Add real mouse and touch input to a short gesture smoke test. Cover a
