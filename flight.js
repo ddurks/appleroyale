@@ -1,7 +1,8 @@
 // Apple Flight: the helicopter apple flies on by itself through an endless
-// orchard of rows of small Apple Toss trees. You only steer (tilt if
-// chosen, drag, or arrows); touch a tree and the run's over. Faster and
-// denser with distance. Score: distance, plus a bonus per crown brushed past.
+// wood of rows of big Apple Toss trees, low between their trunks under the
+// crowns. You only steer (tilt if chosen, drag, or arrows); touch a trunk
+// and the run's over. Faster and denser with distance. Score: distance,
+// plus a bonus per trunk brushed past.
 
 // Needs common.js, logo.js, grass.js, sliceBurst.js, arena3d.js (Tilt), and
 // isTouch from royale.js.
@@ -16,8 +17,8 @@
   // to keep VIEW_SIDE (a tangent) either side.
   const FOV = 0.8;
   const VIEW_SIDE = 0.36;
-  const CAM_BACK = 10.5;
-  const CAM_UP = 7.4; // (over the tallest tree's top, so it never flies through a crown)
+  const CAM_BACK = 8;
+  const CAM_UP = 4.2; // (under the lowest crown's leaves)
   const APPLE_DOWN = 0.38;
   const CAM_KEEP_UP = 8; // 1/s: it falls behind a little, the faster the apple goes
   const CAM_ACROSS = 5; // 1/s: and follows it across, so the apple leads into a turn
@@ -44,19 +45,19 @@
   const SPEED = [14, 30];
   const STEER = [11, 17]; // across, at full turn
   const ROW_GAP = [22, 19]; // from one row to the next
-  const PITCH = [11, 7.6]; // a tree's stretch of its row
+  const PITCH = [12, 9]; // a tree's stretch of its row
   const EMPTY = [0.4, 0.12]; // the share of stretches with no tree
   const GAP = [5.5, 3.6];
   const ROW_LOOSE = 2.5; // how far before or behind its row a tree may stand
   const FIRST = 45; // the first row, this far ahead
-  // A tree: assets/tosstree.glb, scaled by TREE_SIZE. Its crown, a ball
-  // CROWN_R round as modelled, is what's flown between; it's touched
-  // CROWN_HIT of the way out (the leaves beyond can be brushed through).
-  const TREE_SIZE = [0.2, 0.26];
+  // A tree: assets/tosstree.glb, scaled by TREE_SIZE, its crown (a ball
+  // CROWN_R round as modelled) well over the apple. Its trunk, TRUNK_R round
+  // as modelled at the apple's height, is what's flown between.
+  const TREE_SIZE = [1.3, 1.7];
   const CROWN_MID = 17.4;
   const CROWN_R = 9.6;
-  const CROWN_HIT = 0.8;
-  const BRUSH = 0.45; // passing a crown this close is a near miss…
+  const TRUNK_R = 1.45;
+  const BRUSH = 0.45; // passing a trunk this close is a near miss…
   const BRUSH_SCORE = 5; // …worth this
   const MILESTONE = 250; // every this far, elated
 
@@ -115,7 +116,7 @@
       t = null;
       if (rnd(1) >= row.empty) {
         const size = lerp(TREE_SIZE[0], TREE_SIZE[1], rnd(2));
-        const hit = CROWN_HIT * CROWN_R * size;
+        const hit = TRUNK_R * size;
         const loose = Math.max(0, (row.pitch - row.gap) / 2 - hit); // as far from its stretch's middle as keeps the gaps
         t = { x: row.x + ROW_LOOSE * (2 * rnd(3) - 1), z: (i + 0.5 + row.shift) * row.pitch + loose * (2 * rnd(4) - 1), size, hit, flip: rnd(5) < 0.5 };
       }
@@ -127,7 +128,7 @@
     // it (`clear`: below 0, it has). Asked for places further and further
     // along.
     nearest(x, z) {
-      const reach = ROW_LOOSE + CROWN_HIT * CROWN_R * TREE_SIZE[1] + HIT_R + BRUSH;
+      const reach = ROW_LOOSE + TRUNK_R * TREE_SIZE[1] + HIT_R + BRUSH;
       this.grow(x + reach);
       while (this.at < this.rows.length && this.rows[this.at].x < x - reach) this.at++;
       let best = { tree: null, clear: Infinity };
@@ -149,25 +150,25 @@
   // a tree's 137,000 triangles are its 813 leaves, so: near, the leaves;
   // farther, each leaf a two-triangle kite; far off, kites over a plain ball
   // without the apples. Leaves round the back are in none.
-  const TREE_NEAR = 20;
-  const TREE_MID = 58;
-  const TREES_MOST = [24, 70, 200]; // of each make at once
+  const TREE_NEAR = 30;
+  const TREE_MID = 70;
+  const TREES_MOST = [40, 80, 200]; // of each make at once
   // Each way from where one make takes over from the next, a tree is drawn
   // in both, dithered from one to the other, so none changes at once.
-  const TREE_BLEND = [3, 8];
-  const BLENDS_MOST = 24; // of each make at once
+  const TREE_BLEND = [4, 8];
+  const BLENDS_MOST = 32; // of each make at once
   const LEAF_BACK = 0.45; // leaves this far round the back (of the crown's radius) aren't made
   const KITE = 1.3; // a kite, against its leaf: bigger, to cover as much
   const BALL_GREEN = [0.04, 0.13, 0.025]; // the ball under the kites, where it shows between them
   const SEE = 128; // trees from this far ahead (they're all haze by HAZE[1])
-  const SEE_EDGE = 6; // …and this far past the screen's edge
+  const SEE_EDGE = 6 + CROWN_R * TREE_SIZE[1]; // …and this far past the screen's edge (a crown reaches in)
   const SHADE_Y = 0.75; // the shadows lie on the grass, not under it
   const SHADE = 0.3;
-  // A tree gone by shrinks out from between the camera and the apple, ramped
-  // over DUCK_BEHIND (distance behind the apple) and DUCK_OFF (crown radii
+  // A tree gone by fades out from between the camera and the apple, ramped
+  // over DUCK_BEHIND (distance behind the apple) and DUCK_OFF (trunk radii
   // from the line between them).
   const DUCK_BEHIND = [0, 3];
-  const DUCK_OFF = [0.5, 1.5];
+  const DUCK_OFF = [1, 2.5];
 
   // Everything fades into the sky's colour from HAZE[0] to HAZE[1].
   const HAZE = [42, 120];
@@ -827,23 +828,27 @@
       };
       // (See DUCK_BEHIND; its shadow stays.)
       const [ax, az] = [this.x - cam.x, this.z - cam.z];
-      const shrunk = (t) => {
+      const shown = (t) => {
         const f = clamp(((t.x - cam.x) * ax + (t.z - cam.z) * az) / (ax * ax + az * az), 0, 1);
-        const off = Math.hypot(t.x - cam.x - f * ax, t.z - cam.z - f * az) / (CROWN_R * t.size);
+        const off = Math.hypot(t.x - cam.x - f * ax, t.z - cam.z - f * az) / t.hit;
         return 1 - ramp(DUCK_BEHIND, this.x - t.x) * (1 - ramp(DUCK_OFF, off));
       };
-      for (let k = Math.max(0, course.at - 1); k < course.rows.length && course.rows[k].x < cam.x + SEE; k++) {
+      // From the rows behind the camera whose crowns still reach over it.
+      let first = course.at;
+      while (first > 0 && course.rows[first - 1].x > cam.x - CROWN_R * TREE_SIZE[1]) first--;
+      for (let k = first; k < course.rows.length && course.rows[k].x < cam.x + SEE; k++) {
         const row = course.rows[k];
         const reach = Math.max(0, row.x - cam.x) * 1.3 * this.seeSide + SEE_EDGE; // (the camera banks)
         for (let i = course.cell(row, cam.z - reach); i <= course.cell(row, cam.z + reach); i++) {
           const t = course.tree(row, i);
           if (!t) continue;
           const { n, k } = make(Math.hypot(t.x - cam.x, t.z - cam.z));
-          const size = t.size * shrunk(t);
-          if (k === 1) spot(this.makes[n], t, size, 0, t.flip);
+          const fade = shown(t);
+          if (fade < 1) spot(this.blends[n], t, t.size, 0, t.flip, fade);
+          else if (k === 1) spot(this.makes[n], t, t.size, 0, t.flip);
           else {
-            spot(this.blends[n], t, size, 0, t.flip, k);
-            spot(this.blends[n + 1], t, size, 0, t.flip, 2 + k);
+            spot(this.blends[n], t, t.size, 0, t.flip, k);
+            spot(this.blends[n + 1], t, t.size, 0, t.flip, 2 + k);
           }
           spot(this.shades, t, t.size, SHADE_Y, false);
         }
