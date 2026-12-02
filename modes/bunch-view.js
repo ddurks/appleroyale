@@ -14,7 +14,7 @@
 
   const NAME = "one of the bunch";
   const HOW_TO = "which one is you? move and see\nwalk as the windfalls do\ntap to lunge at a player\nhit a windfall and you're shown";
-  const LOBBY_TIME = 8; // seconds in the pen as yourselves, before the bunch is tipped in (royale.js's)
+  const { LOBBY_TIME, FALL_IN, OVER_WAIT } = PARTY3D.T;
   const FIND_T = 1.5; // "which one is you?" up this long into a round
   const NOTE_T = 2.5; // a word to you alone (top right) stays this long
   const WARN = 1.2; // you're warned this long before standing or walking on gives you away
@@ -25,8 +25,6 @@
   const VIEW_SIDE = 0.95;
   const WIDE = 1.15; // a screen wider than this, against its height: the camera turned a quarter round, the pen lying across it
   const ZOOM = 1.5; // 1/s, the camera easing in as the pen closes, and onto the winner
-  const FALL_IN = 1.1; // seconds of the camera tipping down from the sky, coming in
-  const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping into the pen, in the lobby
   const TUMBLE = 0.85; // seconds over which the bunch starts to fall, as it's tipped in (all down within LEAD)
   const PICK_T = 0.5; // a windfall picked: up and away, this long
@@ -34,17 +32,6 @@
   const LOG_R = 0.45; // the pen's logs
   const lerp = (a, b, t) => a + (b - a) * t;
   const buzz = (ms) => navigator.vibrate && navigator.vibrate(ms);
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   class Bunch {
     static async create(engine, canvas) {
@@ -129,18 +116,8 @@
       ground.isPickable = false;
       const edge = Math.hypot(PEN_X, PEN_Z) + 1.5;
       this.grass = Grass.field(scene, { r1: edge, tall: [0.25, 0.45] });
-      const ring = (r0, r1, per, tall, wide, levels) => {
-        const n = Math.round(per * Math.PI * (r1 * r1 - r0 * r0));
-        const m = new Float32Array(16 * n);
-        for (let i = 0; i < n; i++) {
-          const r = Math.sqrt(lerp(r0 * r0, r1 * r1, Math.random()));
-          const a = TAU * Math.random();
-          Grass.blade(m, i, r * Math.cos(a), 0, r * Math.sin(a), lerp(wide[0], wide[1], Math.random()), lerp(tall[0], tall[1], Math.random()));
-        }
-        this.grass.addLayer(m, levels);
-      };
-      ring(edge, 36, 2, [0.5, 0.9], [0.16, 0.24], 2);
-      ring(36, 100, 0.25, [0.5, 0.9], [0.2, 0.3], 1);
+      this.grass.ring(edge, 36, 2, [0.5, 0.9], [0.16, 0.24], 2);
+      this.grass.ring(36, 100, 0.25, [0.5, 0.9], [0.2, 0.3], 1);
 
       const places = [];
       const row = (n, from, to, spread) => {
@@ -157,7 +134,7 @@
       row(5, [PEN_X + 22, -30], [PEN_X + 22, 30], 3);
       row(6, [PEN_X + 36, -44], [PEN_X + 36, 44], 4);
       row(7, [PEN_X + 54, -60], [PEN_X + 54, 60], 8);
-      const meshes = sources(tree);
+      const meshes = meshSources(tree);
       places.forEach(({ size, yaw, at }, k) => {
         const node = new BABYLON.TransformNode(`tree${k}`, scene);
         node.position.copyFrom(at);
@@ -173,7 +150,7 @@
       // Stumps on the near sides, where trees once stood, and a couple
       // just past the far end and the right side (all a steep camera sees
       // of the orchard beyond the logs).
-      const stumps = sources(stump);
+      const stumps = meshSources(stump);
       [[-PEN_X - 9, -12], [-PEN_X - 12, 6], [-PEN_X - 8, 17], [-4, -PEN_Z - 9], [7, -PEN_Z - 12], [-13, -PEN_Z - 7], [-4, PEN_Z + 5], [5, PEN_Z + 7], [PEN_X + 5, -9], [PEN_X + 7, 8]].forEach(([x, z], k) => {
         const node = new BABYLON.TransformNode(`stump${k}`, scene);
         node.position.set(x, 0, z);
@@ -341,13 +318,8 @@
       this.note = null;
       this.outTags = [];
       this.stick.enable(false);
-      // Colours: yours as picked on the title, the bots' as in Royale.
-      const yours = appleColour();
-      this.stars.forEach((star, k) => {
-        star.colour = k === 0 ? yours : otherColour(k - 1, yours);
-        star.body.material = appleSkin(star.red, star.colour);
-        star.face.set(null);
-      });
+      paintOffline(this.stars);
+      for (const star of this.stars) star.face.set(null);
       for (const v of this.slots) {
         const a = r.apples[v.s];
         this._place(v, a);
@@ -526,16 +498,7 @@
     }
 
     _burst(star, x, y, z) {
-      this.burst.burst({
-        center: new V3(x, y, z),
-        colour: star.colour,
-        lifetimeMs: 1800,
-        radialMin: 0.6,
-        radialMax: 1.6,
-        upMin: 3.5,
-        upMax: 5.5,
-        gravity: -26,
-      });
+      this.burst.burst({ center: new V3(x, y, z), colour: star.colour, ...PARTY3D.BURST });
     }
 
     // Every slot's apple: where it is and how it stands, from what the

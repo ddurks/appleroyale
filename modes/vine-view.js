@@ -17,10 +17,9 @@
   const NAME = "Vine Line";
   const HOW_TO = "Steer: you can't stop, and a vine grows behind you\nTouch a vine or the edge and you're out\nSlip through the gaps, or tap to hop one";
   const LEVEL_KEY = "appleRoyale.difficulty";
-  const LOBBY_TIME = 8; // seconds walking about the clearing before the round (as royale.js)
-  const GO_TIME = 0.6; // "GO!" stays up this long (royale.js GO_BANNER_TIME)
-  const DESCEND = 1.1; // seconds coming down from the sky as you come in
-  const OVER_WAIT = 1; // before a tap starts again
+  // Walking about the clearing LOBBY_TIME before the round; "GO!" up
+  // GO_TIME; DESCEND coming down from the sky as you come in.
+  const { LOBBY_TIME, GO_T: GO_TIME, FALL_IN: DESCEND, OVER_WAIT } = PARTY3D.T;
 
   // The camera: high over the clearing and tipped steeply down, back as far
   // as it must be to see all of it (below the HUD); on a screen wider than
@@ -60,17 +59,6 @@
   ];
 
   const HOP_SEGS = 28; // the ring round your feet: how near your next hop is
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   // ─── A vine, drawn ───────────────────────────────────────────────────
 
@@ -367,7 +355,7 @@
     // Apple Toss's tree round the clearing, far enough out that its crown
     // doesn't hide the edge; one tree drawn many times (instances).
     _addTrees(container) {
-      const meshes = sources(container);
+      const meshes = meshSources(container);
       for (let i = 0; i < TREES; i++) {
         const a = (2 * Math.PI * (i + 0.3 * Math.sin(i * 7))) / TREES;
         const out = 12 + 4 * ((i * 0.618) % 1);
@@ -457,11 +445,7 @@
     // Who's which colour this round: you yours, the bots' as in Royale; the
     // vines to match.
     _paint() {
-      const mine = appleColour();
-      this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? mine : otherColour(i - 1, mine);
-        v.body.material = appleSkin(v.red, v.colour);
-      });
+      paintOffline(this.apples);
       this._tint();
     }
 

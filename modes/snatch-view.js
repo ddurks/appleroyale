@@ -14,16 +14,13 @@
 
   const NAME = "leaf snatch";
   const HOW_TO = "swipe to dash and steal a leaf · longer swipes wind up longer and hit harder\nno leaf when the wind comes? you're out!";
-  const LOBBY_TIME = 8; // seconds in the clearing, no leaves yet, before the round (royale.js's)
-  const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+  const { LOBBY_TIME, GO_T, FALL_IN, OVER_WAIT } = PARTY3D.T;
   const WIND_T = 0.9; // "wind!" up this long, at a cut
   const PITCH = 1; // the camera, looking down this far from level (radians)
   const FOV = 0.8;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the clearing (the HUD over the rest)
   const SIDE_ROOM = 0.94;
   const ZOOM = 1.5; // 1/s, the camera easing onto the winner
-  const FALL_IN = 1.1; // seconds of the camera tipping down from the sky, coming in
-  const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping into the clearing, in the lobby
   const BLOW_T = 0.5; // an apple caught leafless, blown up and away before it bursts
   // A leaf on a stem: leaf.glb (3.7 long as modelled, its stalk's end 1.53
@@ -33,17 +30,6 @@
   const LOOSE = 48; // loose leaves at once, at most
   const LEAF_GLOW = new BABYLON.Color3(0.12, 0.32, 0);
   const lerp = (a, b, t) => a + (b - a) * t;
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   class Snatch {
     static async create(engine, canvas) {
@@ -111,17 +97,7 @@
       ground.isPickable = false;
       this.grass = Grass.field(scene, { r0: CLEAR_R - 0.5, r1: 28, per: 2.5, tall: [0.5, 0.9], wide: [0.16, 0.24], levels: 2 });
       this.grass.bare({ x: 0, z: 0, rx: CLEAR_R, rz: CLEAR_R, oval: true }, ground.material);
-      const ring = (r0, r1, per, tall, wide, levels) => {
-        const n = Math.round(per * Math.PI * (r1 * r1 - r0 * r0));
-        const m = new Float32Array(16 * n);
-        for (let i = 0; i < n; i++) {
-          const r = Math.sqrt(lerp(r0 * r0, r1 * r1, Math.random()));
-          const a = TAU * Math.random();
-          Grass.blade(m, i, r * Math.cos(a), 0, r * Math.sin(a), lerp(wide[0], wide[1], Math.random()), lerp(tall[0], tall[1], Math.random()));
-        }
-        this.grass.addLayer(m, levels);
-      };
-      ring(28, 90, 0.3, [0.5, 0.9], [0.2, 0.3], 1);
+      this.grass.ring(28, 90, 0.3, [0.5, 0.9], [0.2, 0.3], 1);
 
       // The trees: a ring just out from the clearing, another behind, and
       // more far off, none on the near side.
@@ -136,7 +112,7 @@
       round(8, 21, 2, 1);
       round(11, 33, 4, 0.8);
       round(14, 52, 8, 0.5);
-      const meshes = sources(tree);
+      const meshes = meshSources(tree);
       places.forEach(({ size, yaw, at }, k) => {
         const node = new BABYLON.TransformNode(`tree${k}`, scene);
         node.position.copyFrom(at);
@@ -150,7 +126,7 @@
         node.getChildMeshes().forEach((m) => m.freezeWorldMatrix());
       });
       // Stumps on the near side, where trees once stood.
-      const stumps = sources(stump);
+      const stumps = meshSources(stump);
       [[-2.2, 17], [-1.5, 19], [-0.9, 16]].forEach(([a, r], k) => {
         const node = new BABYLON.TransformNode(`stump${k}`, scene);
         node.position.set(r * Math.cos(a), 0, r * Math.sin(a));
@@ -215,7 +191,7 @@
     // leaf.glb: the big leaf on a stem (its own material, lit up a little so
     // it shows bright against the grass), and loose leaves, flung about.
     _leafLook(container) {
-      const [src] = sources(container);
+      const [src] = meshSources(container);
       const bright = src.material.clone("heldLeaf");
       bright.emissiveColor = LEAF_GLOW;
       this.leafSrc = src;
@@ -338,11 +314,8 @@
       this.acc = 0;
       this.youOut = false;
       this.stick.enable(false);
-      // Colours: yours as picked on the title, the bots' as in Royale.
-      const yours = appleColour();
+      paintOffline(this.apples);
       this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? yours : otherColour(i - 1, yours);
-        v.body.material = appleSkin(v.red, v.colour);
         const a = this.round.apples[i];
         v.px = a.x;
         v.pz = a.z;
@@ -510,16 +483,7 @@
     }
 
     _burst(v, x, y, z) {
-      this.burst.burst({
-        center: new V3(x, y, z),
-        colour: v.colour,
-        lifetimeMs: 1800,
-        radialMin: 0.6,
-        radialMax: 1.6,
-        upMin: 3.5,
-        upMax: 5.5,
-        gravity: -26,
-      });
+      this.burst.burst({ center: new V3(x, y, z), colour: v.colour, ...PARTY3D.BURST });
     }
 
     _drawApple(v, dt, alpha) {

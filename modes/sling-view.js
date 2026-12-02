@@ -17,8 +17,7 @@
   const HOW_TO = "stop nearest the flag: most points wins";
   const KEYS = "arrows to aim, Space to let go\nstop by the flag and hold it\nknock the others off";
   const GESTURES = "pull back anywhere, let go\nstop by the flag and hold it\nknock the others off"; // on a touch screen (arena3d.js Stick)
-  const LOBBY_TIME = 8; // seconds to throw for nothing, before the round (royale.js's)
-  const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+  const { LOBBY_TIME, GO_T, FALL_IN, OVER_WAIT } = PARTY3D.T; // (in the lobby, throws for nothing)
   const ROUND_T = 1.1; // …and each later round's number
   const YOURS_T = 0.9; // …and "your throw", if you've not pulled back by then
   // The camera: side on, a little above, looking a touch down, back far
@@ -33,8 +32,6 @@
   const TOP_ROOM = 0.86; // of the screen's top half (the HUD over the rest)
   const LOW_ROOM = 0.96;
   const GROUND_AT = 0.3; // on a tall screen, the grass's top this far up it
-  const FALL_IN = 1.1; // seconds of the camera tipping down from the sky, coming in
-  const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping in, in the lobby
   // Your pull: a drag of PULL_PX (CSS pixels) from where the finger landed
   // is a full one (arena3d.js Stick's `pull`); on a keyboard, the arrows
@@ -65,17 +62,6 @@
   const GOLD = "#ffd23f"; // yours (index.html #names .me)
   const RED = [0.75, 0.08, 0.06]; // the apple's own colour, for the flag (common.js APPLE_COLOURS has none for it)
   const NTH = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"];
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   // A mesh painted one colour (its vertices': the wood shares a material).
   function tint(mesh, hex) {
@@ -166,7 +152,7 @@
       }
       this.grass.addLayer(far, 1);
       const places = [[-11, 40], [9, 48], [-34, 52], [32, 56], [-58, 84], [-24, 88], [3, 94], [30, 88], [56, 92], [-80, 124], [-44, 130], [-10, 134], [24, 128], [62, 132], [-30, 16], [31, 18]];
-      const meshes = sources(tree).filter((m) => !/applered/.test(m.material.name)); // (no apples in them: the only apples here are the ones playing)
+      const meshes = meshSources(tree).filter((m) => !/applered/.test(m.material.name)); // (no apples in them: the only apples here are the ones playing)
       places.forEach(([x, z], k) => {
         const node = new BABYLON.TransformNode(`tree${k}`, scene);
         const size = 0.85 + 0.25 * ((k * 0.37) % 1);
@@ -205,7 +191,7 @@
       bark.diffuseColor = new BABYLON.Color3(1.5, 1.6, 1.1); // (young wood: paler than the trees behind)
       bark.emissiveColor = new BABYLON.Color3(0.42, 0.38, 0.2);
       bark.specularColor = BABYLON.Color3.Black();
-      const [leafSrc] = sources(leaf);
+      const [leafSrc] = meshSources(leaf);
       const s = {
         rootX: SEAT_X - 2.2,
         z: 0.25,
@@ -566,11 +552,8 @@
       this.key.on = this.key.let = false;
       this.stick.enable(false);
       this.flag.x = this.round.flag;
-      // Colours: yours as picked on the title, the bots' as in Royale.
-      const yours = appleColour();
+      paintOffline(this.apples);
       this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? yours : otherColour(i - 1, yours);
-        v.body.material = appleSkin(v.red, v.colour);
         const a = this.round.apples[i];
         v.px = a.x;
         v.py = a.y;

@@ -15,15 +15,12 @@
   const HOW_TO = "swipe to lunge and knock them off the stump!\nlonger swipes wind up longer and hit harder";
   const KEYS = "WASD or arrows to move · swipe with the mouse to lunge";
   const GESTURES = "drag to move"; // on a touch screen (arena3d.js Stick)
-  const LOBBY_TIME = 8; // seconds on the stump, nothing cracking, before the round (royale.js's)
-  const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+  const { LOBBY_TIME, GO_T, FALL_IN, OVER_WAIT } = PARTY3D.T;
   const PITCH = 1; // the camera, looking down this far from level (radians)
   const FOV = 0.8;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the stump (the HUD over the rest)
   const SIDE_ROOM = 0.94;
   const ZOOM = 1.5; // 1/s, the camera easing in as the stump shrinks
-  const FALL_IN = 1.1; // seconds of the camera tipping down from the sky, coming in
-  const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping onto the stump, in the lobby
   const CRACK = new BABYLON.Color3(0.15, 0.03, 0);
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -411,11 +408,8 @@
       this.acc = 0;
       this.youOut = false;
       this.stick.enable(false);
-      // Colours: yours as picked on the title, the bots' as in Royale.
-      const yours = appleColour();
+      paintOffline(this.apples);
       this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? yours : otherColour(i - 1, yours);
-        v.body.material = appleSkin(v.red, v.colour);
         const a = this.round.apples[i];
         v.px = a.x;
         v.pz = a.z;
@@ -606,16 +600,7 @@
     }
 
     _burst(v, a) {
-      this.burst.burst({
-        center: new V3(a.x, GROUND_Y + 0.6, a.z),
-        colour: v.colour,
-        lifetimeMs: 1800,
-        radialMin: 0.6,
-        radialMax: 1.6,
-        upMin: 3.5,
-        upMax: 5.5,
-        gravity: -26,
-      });
+      this.burst.burst({ center: new V3(a.x, GROUND_Y + 0.6, a.z), colour: v.colour, ...PARTY3D.BURST });
     }
 
     _drawApple(v, dt, alpha) {

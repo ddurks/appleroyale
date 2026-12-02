@@ -13,6 +13,7 @@
 //       `online` on the Mode (an Online3D): its frame then shows the server's
 //       round (online.update(dt)), with online.status() for its status line.
 //   PARTY3D.list                            the games signed up, in order
+//   PARTY3D.T, PARTY3D.BURST                timings and the slice burst they share
 //   Stick                                   the controls: one thumb on the whole
 //       screen (Royale's too), drag to move, tap, hold, flick
 //   Tilt                                    steering by leaning the phone, if chosen
@@ -395,6 +396,16 @@
     add(mode) {
       list.push(mode);
     },
+    // The games' timings, alike in each.
+    T: {
+      LOBBY_TIME: 8, // seconds as yourselves before the round (royale.js's)
+      GO_T: 0.6, // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+      FALL_IN: 1.1, // seconds of the camera tipping down from the sky, coming in
+      OVER_WAIT: 1, // before a tap plays again
+    },
+    // An apple knocked out bursting into slices (sliceBurst.js), as burst({
+    // center, colour, ...PARTY3D.BURST }).
+    BURST: { lifetimeMs: 1800, radialMin: 0.6, radialMax: 1.6, upMin: 3.5, upMax: 5.5, gravity: -26 },
   };
   window.Stick = Stick;
   window.Tilt = Tilt;

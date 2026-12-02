@@ -18,8 +18,9 @@
   const KEYS = "WASD or arrows to move · Space to jump";
   const GESTURES = "drag to move · tap to jump"; // on a touch screen (arena3d.js Stick)
   const LEVEL_KEY = "appleRoyale.difficulty";
-  const LOBBY_TIME = 8; // seconds milling about in the clearing before the first tree shakes (as royale.js)
-  const GO_TIME = 0.6; // "GO!" stays up this long (royale.js GO_BANNER_TIME)
+  // Milling about in the clearing LOBBY_TIME before the first tree shakes;
+  // "GO!" up GO_TIME; DESCEND coming down from the sky as you come in.
+  const { LOBBY_TIME, GO_T: GO_TIME, FALL_IN: DESCEND, OVER_WAIT } = PARTY3D.T;
 
   // stump.glb, sawn 3.2 round, flaring to 4.6 at the ground: made the
   // trunk's width (1.3 round, 2.3 at its foot).
@@ -36,22 +37,9 @@
   const GRASS_TOP = 0.5; // a shadow or a log's track lies over the grass in the clearing
   const VIEW_TOP = 0.74; // and below this much of the way up (the HUD's over the rest)
   const VIEW_BOTTOM = -0.95;
-  const DESCEND = 1.1; // seconds coming down from the sky as you come in
-  const OVER_WAIT = 1; // before a tap starts again
 
   const SHADE = [0.16, 0.6]; // a shadow's darkness, first shake to falling
   const SHAKE_FALL = 0.012; // the camera's kick at a crash, at its nearest
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   // An instance of each of `meshes` under `parent`. The models' own root
   // mirrors z (glTF's handedness); `parent` must too, so the faces wind the
@@ -113,18 +101,8 @@
   // under the trees; sparser and plainer far off.
   function sowGrass(scene) {
     const grass = Grass.field(scene, { r1: CLEAR_R, tall: [0.25, 0.45] });
-    const ring = (r0, r1, per, tall, wide, levels) => {
-      const n = Math.round(per * Math.PI * (r1 * r1 - r0 * r0));
-      const m = new Float32Array(16 * n);
-      for (let i = 0; i < n; i++) {
-        const r = Math.sqrt(r0 * r0 + Math.random() * (r1 * r1 - r0 * r0));
-        const a = Math.random() * 2 * Math.PI;
-        Grass.blade(m, i, r * Math.cos(a), 0, r * Math.sin(a), wide[0] + (wide[1] - wide[0]) * Math.random(), tall[0] + (tall[1] - tall[0]) * Math.random());
-      }
-      grass.addLayer(m, levels);
-    };
-    ring(CLEAR_R, RING_R + 10, 2, [0.5, 0.95], [0.16, 0.24], 2); // mostly under the trees: fewer, plainer
-    ring(RING_R + 10, 80, 0.35, [0.5, 0.9], [0.2, 0.3], 1);
+    grass.ring(CLEAR_R, RING_R + 10, 2, [0.5, 0.95], [0.16, 0.24], 2); // mostly under the trees: fewer, plainer
+    grass.ring(RING_R + 10, 80, 0.35, [0.5, 0.9], [0.2, 0.3], 1);
     return grass;
   }
 
@@ -190,7 +168,7 @@
     // them all, a mesh at a time), on a pivot at its foot to fall about,
     // each turned its own way; and the shadow each lays down before it falls.
     _addTrees(container) {
-      const meshes = sources(container);
+      const meshes = meshSources(container);
       this.trees = [];
       for (let i = 0; i < SPOTS; i++) {
         const pivot = new BABYLON.TransformNode(`tree${i}`, this.scene);
@@ -209,7 +187,7 @@
     // Low stumps along the open arc (the trees there are long gone), and a
     // stump for each tree, left standing once it's fallen till it grows again.
     _addStumps(container) {
-      const meshes = sources(container);
+      const meshes = meshSources(container);
       this.trees.forEach((tv, i) => {
         tv.stump = new BABYLON.TransformNode(`treeStump${i}`, this.scene);
         tv.stump.scaling.set(STUMP_SCALE, STUMP_SCALE, -STUMP_SCALE);
@@ -229,7 +207,7 @@
 
     // Loose leaves (the tree's own), knocked off by a crash or a shake.
     _addLeaves(container) {
-      const [src] = sources(container);
+      const [src] = meshSources(container);
       this.leaves = [];
       for (let i = 0; i < LEAVES; i++) {
         const mesh = src.createInstance(`leaf${i}`);
@@ -380,11 +358,7 @@
 
     // Yours as picked, the bots' as in Royale.
     _paint() {
-      const mine = appleColour();
-      this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? mine : otherColour(i - 1, mine);
-        v.body.material = appleSkin(v.red, v.colour);
-      });
+      paintOffline(this.apples);
     }
 
     // ─── Coming and going ──────────────────────────────────────────────

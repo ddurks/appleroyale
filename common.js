@@ -4,10 +4,12 @@
 //   makeScene, addLights         a scene on the page's engine, lit as the others
 //   Overlay                      a scene drawn over the others, in render pixels
 //   flatMaterial, blobShadow     plain colour; the shadow under an apple
+//   meshSources                  a model's meshes, hidden, to draw as instances
 //   loadFaces, Face              the face pictures; one apple's face, swapped
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
 //   otherColour,                 the bots' (each other apple's) against you;
 //   appleSkin, paintApple        a skin in one of them; a model given one
+//   paintOffline                 a party game's apples, yours and the bots'
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
 //   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
 //   Clouds                       clouds drifting across a band of sky
@@ -69,6 +71,17 @@ function flatMaterial(scene, name, hex) {
   m.diffuseColor = BABYLON.Color3.FromHexString(hex);
   m.specularColor = BABYLON.Color3.Black();
   return m;
+}
+
+// A model's meshes, added to the scene to be drawn only as instances.
+function meshSources(container) {
+  container.addAllToScene();
+  const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
+  for (const m of meshes) {
+    m.isVisible = false;
+    m.isPickable = false;
+  }
+  return meshes;
 }
 
 // A soft dark disc lying flat, for under an apple.
@@ -160,6 +173,16 @@ function paintApple(node, i) {
   const body = node.getChildMeshes(false).find((m) => /body$/.test(m.name));
   body.red = body.red || body.material;
   body.material = appleSkin(body.red, i);
+}
+
+// A party game's apples offline ({ body, red }, yours first): yours as
+// picked on the title, the bots' as in Royale. Sets each one's `colour`.
+function paintOffline(views) {
+  const yours = appleColour();
+  views.forEach((v, i) => {
+    v.colour = i === 0 ? yours : otherColour(i - 1, yours);
+    v.body.material = appleSkin(v.red, v.colour);
+  });
 }
 
 // ─── Dropping in ─────────────────────────────────────────────────────
