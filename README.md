@@ -69,7 +69,9 @@ the title.) What they share:
   over the title.
 - `common.css`: the font, the page pinned to the screen, every word shown
   in lowercase as the logo's are (names too), the red **Menu** button and
-  the choice pills. `grass.js` and `sliceBurst.js` as before.
+  the choice pills.
+- `index.css`: the page's own screens (title, game select, HUD, rooms and
+  votes). `grass.js` and `sliceBurst.js` as before.
 
 ## Branch Climber (Royale)
 
