@@ -64,7 +64,6 @@
   const FADE_FAR = 380; // …and are gone, so far off a branch is only a few pixels across
   const LEAF_DEEP = "0.55"; // how dark the backdrop's leaves are (GLSL: a float), as Royale's tree's deep inside
   const AHEAD = FADE_FAR + 40; // how far ahead the branch is kept built, past where it's faded out
-  const APPEAR_TIME = 0.6; // seconds a limb takes to fade in or out of the backdrop, built or dropped mid-run
 
   const dirOf = (h) => new V3(Math.round(Math.sin((h * Math.PI) / 2)), 0, Math.round(Math.cos((h * Math.PI) / 2)));
 
@@ -80,7 +79,6 @@
   uniform samplerCube sky;
   const vec3 DEPTHS = vec3(0.03, 0.09, 0.03); // the dark green the tree goes down into
   uniform float farFade; // 1 fades out with distance, 0 doesn't (no semicolons in shader comments: Babylon splits lines on them)
-  uniform float appear; // 0 to 1 while a mesh fades in or out, else 1
   float depths(vec3 d) {
     return 1.0 - smoothstep(-0.55, -0.12, d.y);
   }
@@ -93,7 +91,7 @@
   }
   vec3 inTree(vec3 c, vec3 world, vec3 eye) {
     vec3 d = normalize(world - eye);
-    c = mix(c, surround(d), max(1.0 - appear, farFade * smoothstep(${FADE_NEAR}.0, ${FADE_FAR}.0, length(world - eye))));
+    c = mix(c, surround(d), farFade * smoothstep(${FADE_NEAR}.0, ${FADE_FAR}.0, length(world - eye)));
     float below = 1.0 - smoothstep(-12.0, -2.0, world.y);
     return mix(c, DEPTHS, depths(d) * below);
   }`;
@@ -393,7 +391,7 @@
       const wood = (name, farFade) => {
         const m = new BABYLON.ShaderMaterial(name, scene, "wood", {
           attributes: ["position", "normal", "uv", "color"],
-          uniforms: ["world", "viewProjection", "eye", "farFade", "appear"],
+          uniforms: ["world", "viewProjection", "eye", "farFade"],
           samplers: ["bark", "sky"],
         });
         m.setTexture("bark", barkTex);
@@ -404,7 +402,7 @@
       const leafy = (name, farFade) => {
         const m = new BABYLON.ShaderMaterial(name, scene, "leaf", {
           attributes: ["position", "normal", "uv", "color"],
-          uniforms: ["world", "viewProjection", "eye", "farFade", "appear"],
+          uniforms: ["world", "viewProjection", "eye", "farFade"],
           samplers: ["sky", "picture"],
         });
         m.setTexture("picture", leafTex);
@@ -417,9 +415,6 @@
       this.limbBark = wood("limbBark", 0);
       this.limbLeafMat = leafy("limbLeaves", 0);
       this.envMats = [this.bark, this.leafMat, this.limbBark, this.limbLeafMat];
-      // Each mesh's own fade (mesh.appear), set as it's drawn.
-      for (const m of this.envMats) m.onBindObservable.add((mesh) => m.getEffect().setFloat("appear", mesh.appear ?? 1));
-      this.fading = [];
       this.shadow = blobShadow(scene);
 
       const [apple, leaf, tree] = await Promise.all(
@@ -598,8 +593,6 @@
 
     _restart() {
       for (const seg of [...(this.segs || []), this.behind].filter(Boolean)) this._dropSeg(seg);
-      for (const { mesh } of this.fading) mesh.dispose();
-      this.fading = [];
       this.segs = [];
       this.behind = null;
       if (this.state !== "intro") this._startDrop();
@@ -671,7 +664,7 @@
       for (const old of [...this.segs, this.behind].filter(Boolean)) {
         old.limbs = old.limbs.filter((limb) => {
           if (!this._crosses(limb, seg)) return true;
-          this._fade(limb.meshes, -1);
+          for (const m of limb.meshes) m.dispose();
           return false;
         });
       }
@@ -779,27 +772,6 @@
       }
 
       if (leaves.length) seg.meshes.push(this._leaves(leaves));
-      // The branch fades in with distance; the limbs, which don't, fade in
-      // here, so none pops into view.
-      if (this.state === "run") this._fade(seg.limbs.flatMap((limb) => limb.meshes), 1);
-    }
-
-    // Meshes faded into the backdrop (way -1, then gone) or out of it (1).
-    _fade(meshes, way) {
-      this.fading = this.fading.filter((f) => !meshes.includes(f.mesh)); // one dropped while still fading in turns back from where it is
-      for (const mesh of meshes) {
-        mesh.appear = way > 0 ? 0 : (mesh.appear ?? 1);
-        this.fading.push({ mesh, way });
-      }
-    }
-
-    _fadeStep(dt) {
-      this.fading = this.fading.filter(({ mesh, way }) => {
-        if (mesh.isDisposed()) return false;
-        mesh.appear = Math.min(1, Math.max(0, mesh.appear + (way * dt) / APPEAR_TIME));
-        if (way < 0 && !mesh.appear) mesh.dispose();
-        return mesh.appear > 0 && mesh.appear < 1;
-      });
     }
 
     // A leaf at each of the matrices, on its own copy of the leaf (meshes
@@ -877,7 +849,6 @@
 
     _update(dt) {
       if (!this.segs) return;
-      this._fadeStep(dt);
       if (this.state === "drop") this._drop(dt);
       else if (this.state === "run") this._roll(dt);
       else if (this.state === "dead") this._tumble(dt);
@@ -955,7 +926,7 @@
     }
 
     _dropSegLater(seg) {
-      if (this.behind) this._fade(this.behind.meshes, -1); // its limbs can be in view, past the turn
+      if (this.behind) this._dropSeg(this.behind);
       this.behind = seg;
     }
 
