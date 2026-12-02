@@ -21,6 +21,7 @@ const EYE_MAX_PITCH = 0.22;
 const EYE_LERP = 7;
 
 const INDICATOR_Y = 2.2; // "you" arrow rest height (well above the stem)
+const YOU_TILT = -0.75; // radians the cone tips its base toward the camera (as the 3D games look down on theirs)
 
 // ─── RoyaleBranch ────────────────────────────────────────────────────
 // The bark mesh for one core branch (core.js decides who lands on it).
@@ -182,22 +183,13 @@ class AppleView {
     this.eyeYaw = 0;
     this.eyePitch = 0;
 
-    // "You" marker: a bobbing chevron.
+    // "You" marker: the 3D games' cone (common.js youCone), bobbing, tipped
+    // toward this side-on camera as theirs is seen from above.
     if (this.isHuman) {
-      const cone = BABYLON.MeshBuilder.CreateCylinder(
-        "you",
-        { height: 1.0, diameterTop: 0, diameterBottom: 0.9, tessellation: 6 },
-        this.scene,
-      );
-      const cm = new BABYLON.StandardMaterial("youMat", this.scene);
-      cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-      cm.disableLighting = true;
-      cone.material = cm;
-      cone.parent = this.mesh;
+      const cone = youCone(this.scene, this.mesh, 1.0, 0.9);
       cone.position.set(0, INDICATOR_Y, 0); // above the stem so it isn't hidden
-      cone.rotation.x = Math.PI;
+      cone.rotation.x = Math.PI + YOU_TILT;
       cone.renderingGroupId = 2;
-      cone.isPickable = false;
       this.indicator = cone;
     }
 
