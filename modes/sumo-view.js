@@ -7,6 +7,7 @@
 
   const { Rules } = StumpSumo;
   const { Round, DT, N, R, WIND_MIN, RINGS, CORE_R, WARN, GROUND_Y, travel, winding } = Rules;
+  const ROLL_UPRIGHT = 1.5; // u/s: slower than this, a rolling apple rights itself (its face to you)
   const TAU = 2 * Math.PI;
 
   // ─── The drawing ─────────────────────────────────────────────────────
@@ -310,8 +311,15 @@
     // face, its shadow and its arrow; yours with the yellow cone over it.
     _addApple(container, i) {
       const rig = rigApple(this.scene, container, "sumo", i);
+      // Rolling: turned about its middle (R up), between its place and its facing.
+      const roll = new BABYLON.TransformNode(`sumoRoll${i}`, this.scene);
+      roll.parent = rig.node;
+      roll.position.y = R;
+      roll.rotationQuaternion = BABYLON.Quaternion.Identity();
+      rig.yaw.parent = roll;
+      rig.yaw.position.y = -R;
       const v = {
-        i, ...rig,
+        i, ...rig, roll,
         face: new Face(rig.root, this.faces, `sumoFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         arrow: this.arrow.createInstance(`arrow${i}`),
@@ -625,9 +633,15 @@
       const wide = 1 / Math.sqrt(Math.max(0.4, tl));
       v.squash.scaling.set(wide, tl, wide);
       v.lean.rotation.x = v.tilt;
-      const walking = (a.state === "free" || a.state === "recover") && speed > 1.2 && a.y === 0;
-      v.hop = walking ? v.hop + dt * (6 + speed) : 0;
-      v.squash.position.y = walking ? 0.18 * Math.abs(Math.sin(v.hop)) : 0;
+      // Rolling the way it goes, as far round as it's come (distance over
+      // its radius); righting itself as it slows, its face back up.
+      if (a.y === 0 && a.state !== "fall" && speed > 0.05 && this.state !== "lobby") {
+        const turn = (speed * dt) / R;
+        v.roll.rotationQuaternion = BABYLON.Quaternion.RotationAxis(new V3(a.vz / speed, 0, -a.vx / speed), turn).multiply(v.roll.rotationQuaternion);
+      }
+      if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, BABYLON.Quaternion.Identity(), 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
+      v.hop = 0;
+      v.squash.position.y = 0;
       if (r.over && v.i === r.winner) {
         // The winner jumps for joy.
         v.hop += dt * 7;
