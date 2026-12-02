@@ -422,7 +422,10 @@ instances), in three makes by how far off it is. All but a few thousand of
 the tree's 137,000 triangles are its 813 leaves, so: within 20 of the
 camera, the leaves themselves (those round the back left out); to 58, each
 leaf a kite of two triangles; beyond, those over a plainer ball, without
-the apples. Trees come out of a haze in the sky's colour, 42 to 120 off:
+the apples. Within a few of where one make takes over from the next, a tree
+is drawn in both, each pixel by one or the other in a pattern dithered from
+one to the next (`TreeBlend`, on copies of the materials, so only those few
+trees pay for discarding), so no tree changes at once. Trees come out of a haze in the sky's colour, 42 to 120 off:
 the scene's fog on the trees, and, as `grass.js` takes no fog, a sheet in
 the sky's colour just over the blades, clear near the camera and solid from
 120 on. The grass is three sowings, each a square of blades drawn wherever
