@@ -112,16 +112,23 @@ const SHOTS = process.env.SHOTS;
       log(`on to it while leaf.glb still fails (asked ${(asked["leaf.glb"] || 0) - asked0} more times): ${JSON.stringify(r1)}; console: ${t.errors.join(" ; ") || "nothing"}`);
       await shot("rematch-failed");
       check((asked["leaf.glb"] || 0) > asked0, "the rematch tries the build again, not the failed one kept");
+      // A rematch that can't load goes back to the title, saying why; from
+      // there the game can be picked again once it loads.
+      await t.until("royale.state === 'title'", "the title after the failed rematch", 30).catch(() => {});
+      const said = await t.run(`document.getElementById("titlemsg").textContent`);
+      check(!r1.againing && /load/i.test(said), `a rematch that can't load goes back to the title, saying so ("${said}")`);
       blocked.delete("leaf.glb");
-      await t.run("royale.solo && royale.solo.onAgain && royale.solo.onAgain(), true");
-      const went = await t.until("royale.state === 'solo' && royale.solo === royale.solos.snatch", "Leaf Snatch after the rematch", 30).then(
+      await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+      await sleep(300);
+      await t.run(`document.querySelector('#games [data-game="snatch"]').click()`);
+      const went = await t.until("royale.state === 'solo' && royale.solo === royale.solos.snatch", "Leaf Snatch picked again", 30).then(
         () => true,
         () => false,
       );
       const r2 = await t.run(`({ state: royale.state, mode: royale.mode, againing: !!royale.againing, built: !!royale.solos.snatch })`);
-      log(`asked again once leaf.glb loads: ${JSON.stringify(r2)}`);
+      log(`picked again once leaf.glb loads: ${JSON.stringify(r2)}`);
       await shot("rematch-again");
-      check(went, "once leaf.glb loads, the rematch goes on into Leaf Snatch");
+      check(went, "once leaf.glb loads, Leaf Snatch can be picked and plays");
       const rematchErrors = t.errors.splice(0);
       // What the console said should be only the failed loads themselves.
       const unexpected = [...menuErrors, ...preErrors, ...rematchErrors].filter((e) => !/stump\.glb|leaf\.glb|net::ERR_FAILED|Unable to load from/.test(e));

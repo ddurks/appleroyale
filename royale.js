@@ -1210,14 +1210,7 @@ class Game {
     store.set(MODE_KEY, id);
     const game = this._chooseGame();
     if (!this._party3d(game)) return this._play(game);
-    if (!this.solos[game]) {
-      this.soloLoading = true;
-      btn.classList.add("busy");
-      await this._buildSolo(game);
-      btn.classList.remove("busy");
-      this.soloLoading = false;
-      if (this.state !== "select") return;
-    }
+    if (!this.solos[game] && (!(await this._buildBusy(game, btn)) || this.state !== "select")) return;
     this.fader.from(this.scene, this.camera, [this.logo.root]);
     document.body.classList.remove("selecting");
     this.logo.show(false);
@@ -1244,14 +1237,7 @@ class Game {
     if (this.soloLoading) return;
     if (kind === "maze") Tilt.ask(); // steered by tilting: the tap that got here is iOS's leave to ask
     if (kind === "flight" && Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false)); // (as _pickGame)
-    if (!this.solos[kind]) {
-      this.soloLoading = true;
-      btn.classList.add("busy");
-      await this._buildSolo(kind);
-      btn.classList.remove("busy");
-      this.soloLoading = false;
-      if (this.state !== "select") return;
-    }
+    if (!this.solos[kind] && (!(await this._buildBusy(kind, btn)) || this.state !== "select")) return;
     const band = this._logoBand();
     this.fader.from(this.scene, this.camera, [this.logo.root]);
     document.body.classList.remove("selecting");
@@ -1267,6 +1253,27 @@ class Game {
   }
 
   // A solo or 3D party game, built the first time it's wanted (into this.solos).
+  // Build `kind` from the menu, its button `btn` busy meanwhile. False if
+  // it couldn't load: back to the title, saying so (a retry builds again).
+  async _buildBusy(kind, btn) {
+    this.soloLoading = true;
+    btn.classList.add("busy");
+    let ok = true;
+    try {
+      await this._buildSolo(kind);
+    } catch (error) {
+      console.error("Could not load", kind, error);
+      ok = false;
+    }
+    btn.classList.remove("busy");
+    this.soloLoading = false;
+    if (!ok && this.state === "select") {
+      this._closeSelect();
+      document.getElementById("titlemsg").textContent = "Couldn't load that game. Check your connection and try again.";
+    }
+    return ok;
+  }
+
   _buildSolo(kind) {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
@@ -1309,7 +1316,7 @@ class Game {
   // one is built meanwhile.
   _queueNext() {
     this.next = this._chooseGame();
-    if (this._party3d(this.next)) this._buildSolo(this.next);
+    if (this._party3d(this.next)) this._buildSolo(this.next).catch(() => {}); // (_again builds it again, and says if it can't)
   }
 
   // A game's played out (offline): on to the next, from the tree's or a 3D
@@ -1319,7 +1326,14 @@ class Game {
     const game = this.next;
     if (this._party3d(game)) {
       const wait = (this.againing = {});
-      await this._buildSolo(game);
+      try {
+        await this._buildSolo(game);
+      } catch (error) {
+        console.error("Could not load", game, error);
+        if (this.againing !== wait) return;
+        this.againing = null;
+        return this.solo ? this._leaveSolo("Couldn't load the next game. Check your connection and try again.") : this._menu();
+      }
       if (this.againing !== wait) return; // gone back to the title meanwhile (_menu)
       this.againing = null;
     }

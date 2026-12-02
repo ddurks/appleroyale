@@ -170,6 +170,14 @@
   z-index: 5;
   animation: gamesIn 0.4s ease-out both;
 }
+/* On a phone the lobby's panels start below Menu and the status line
+   (stacked there: #topleft). */
+@media (max-width: 600px) {
+  #room,
+  #vote {
+    top: 136px;
+  }
+}
 #vote[hidden] {
   display: none;
 }
