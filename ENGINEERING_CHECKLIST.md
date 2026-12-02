@@ -50,6 +50,20 @@
   state, invite links, scene changes, and prediction. The deploy script ships
   the new module. Focused checks covered host and guest controls, escaped
   names, vote visibility, selection, winner reveal, and action callbacks.
+- [ ] Split the other modes like Stump Sumo, one at a time, each with its
+  server vendor resync: timber, then bunch, sling, snatch, vine. Only timber's
+  `K` and `TREE_SCALE` need new exports. Check each with the fingerprint,
+  server tests, `check-release-pair.sh`, and `online-check.js <id> 100`.
+- [x] Move the inline CSS out of `index.html` into `index.css`. Computed
+  styles on the title and multiplayer screens were unchanged.
+- [ ] Split `royale.js` (2,780 lines) into views, core game, menu, online and
+  HUD files, with methods attached to `Game.prototype`. Do the online part
+  first. No server resync is needed.
+- [ ] Have `CLAUDE.md` load `AGENTS.md` (owner's call). Today Claude sessions
+  load a copy of the generic guidance and miss the change map.
+- [x] Cut cruft, dead code and restating comments across the page. Done in
+  parallel by file, with comment-stripped (uglifyjs) diffs confirming that
+  only the listed dead code changed.
 - [ ] Update the change map as files move. A texture edit should have a rendering
   entry point and a visual check.
 
