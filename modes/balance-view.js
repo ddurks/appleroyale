@@ -7,7 +7,7 @@
   "use strict";
 
   const { Rules } = Balance;
-  const { Round, DT, N, R, PLAT_R, GROUND_Y } = Rules;
+  const { Round, DT, N, R, PLAT_R, GROUND_Y, tiltMaxAt } = Rules;
   const TAU = 2 * Math.PI;
 
   // ─── The drawing ─────────────────────────────────────────────────────
@@ -17,13 +17,22 @@
   const KEYS = "WASD or arrows to roll";
   const GESTURES = "drag to roll"; // on a touch screen (arena3d.js Stick)
   const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
-  const PITCH = 1; // the camera, looking down this far from level (radians)
+  const PITCH = 0.75; // the camera, looking down this far from level (radians): low enough to see the slice's edge
   const FOV = 0.8;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the slice (the HUD over the rest)
   const SIDE_ROOM = 0.94;
   const ZOOM = 1.5; // 1/s, the camera easing in as the slice shrinks
   const DROP_GAP = 0.12; // seconds between apples dropping onto the slice, in the lobby
   const CRUMBLE = new BABYLON.Color3(0.35, 0.05, 0);
+  // The tilt drawn steeper than the rules' (only up and down: seen from
+  // above, the rim and every apple are where the rules have them), on a
+  // tall post over grass lowered to make room (so the low side never
+  // reaches it); the camera banking a share of it, toward the low side.
+  const STEEP = 2;
+  const GROUND = GROUND_Y - 4.5; // the grass as drawn (the rules' GROUND_Y is where a fall ends)
+  const BANK = 0.25;
+  const ROLL_UPRIGHT = 1.5; // u/s: slower than this, a rolling apple rights itself (its face to you)
+  const SUN = [-0.4, -0.2]; // the slice's shadow on the grass: it's cast along (x, -1, z)
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // The slice: a disc of log SLAB thick, its top the rules' plane, cut wood
@@ -97,6 +106,7 @@
       this.clock = 0;
       this.acc = 0;
       this.view = { x: 0, z: 0, r: PLAT_R + 1.2 };
+      this.bank = 0;
       this.lobbyT = LOBBY_TIME;
       this.goT = 0;
       this.spots = Array.from({ length: N }, () => new V3());
@@ -139,17 +149,17 @@
     _buildOrchard(tree) {
       const scene = this.scene;
       const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 400, height: 400 }, scene);
-      ground.position.y = GROUND_Y;
+      ground.position.y = GROUND;
       ground.material = Grass.soil(scene);
       ground.isPickable = false;
       const bare = PLAT_R + 1.5;
-      this.grass = Grass.field(scene, { y: GROUND_Y, r0: bare - 0.3, r1: 30 });
+      this.grass = Grass.field(scene, { y: GROUND, r0: bare - 0.3, r1: 30 });
       this.grass.bare({ x: 0, z: 0, rx: bare, rz: bare, oval: true }, ground.material);
       const far = new Float32Array(16 * 15000);
       for (let i = 0; i < 15000; i++) {
         const r = Math.sqrt(lerp(30 * 30, 110 * 110, Math.random()));
         const a = TAU * Math.random();
-        Grass.blade(far, i, r * Math.cos(a), GROUND_Y, r * Math.sin(a), 0.18 + 0.08 * Math.random(), 0.5 + 0.4 * Math.random());
+        Grass.blade(far, i, r * Math.cos(a), GROUND, r * Math.sin(a), 0.18 + 0.08 * Math.random(), 0.5 + 0.4 * Math.random());
       }
       this.grass.addLayer(far, 1);
       // Where the trees stand: sumo's two rounds, staggered, every other one.
@@ -161,7 +171,7 @@
         const a = ((k + (outer ? 0.5 : 0)) / n) * TAU + 0.15 * Math.sin(i * 7);
         const r = (outer ? 66 : 48) + 6 * ((i * 0.618) % 1);
         const size = 1.2 + 0.4 * ((i * 0.37) % 1); // (the tree is 27 high as modelled, an apple 2.5)
-        places.push({ size, yaw: a * 5, at: new V3(r * Math.cos(a), GROUND_Y, r * Math.sin(a)) });
+        places.push({ size, yaw: a * 5, at: new V3(r * Math.cos(a), GROUND, r * Math.sin(a)) });
       }
       const root = tree.instantiateModelsToScene((n) => `tree_${n}`, false).rootNodes[0];
       root.computeWorldMatrix(true);
@@ -189,8 +199,8 @@
       const post = meshSources(stump);
       const node = new BABYLON.TransformNode("post", scene);
       const k = POST_TOP / 3.5;
-      node.position.y = GROUND_Y;
-      node.scaling.set(k, (-SLAB - 0.05 - GROUND_Y) / 1.5, -k);
+      node.position.y = GROUND;
+      node.scaling.set(k, (-SLAB - 0.05 - GROUND) / 1.5, -k);
       for (const m of post) {
         const inst = m.createInstance(`post_${m.name}`);
         inst.parent = node;
@@ -229,7 +239,40 @@
       mesh.isPickable = false;
       mesh.overlayColor = CRUMBLE;
       mesh.alwaysSelectAsActiveMesh = true; // (its matrix is set by hand: _drawSlice)
+      // Lit as it tips (its normals turned by the shear, not just carried).
+      mesh._updateNonUniformScalingState(true);
       this.slice = mesh;
+      // Its shadow on the grass, soft (a square of fading black, unit
+      // radius: its matrix set by hand too), and a darker one where the
+      // post stands.
+      const tex = new BABYLON.DynamicTexture("sliceShadowTex", 128, scene, false);
+      const ctx = tex.getContext();
+      const fade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      fade.addColorStop(0, "rgba(0,0,0,1)");
+      fade.addColorStop(0.7, "rgba(0,0,0,0.9)");
+      fade.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, 128, 128);
+      tex.hasAlpha = true;
+      tex.update();
+      const sm = new BABYLON.StandardMaterial("sliceShadowMat", scene);
+      sm.diffuseTexture = tex;
+      sm.useAlphaFromDiffuseTexture = true;
+      sm.disableLighting = true;
+      sm.emissiveColor = BABYLON.Color3.Black();
+      sm.specularColor = BABYLON.Color3.Black();
+      sm.alpha = 0.6;
+      const flat = BABYLON.MeshBuilder.CreateGround("sliceShadow", { width: 2, height: 2 }, scene);
+      flat.material = sm;
+      flat.isPickable = false;
+      flat.alwaysSelectAsActiveMesh = true;
+      this.sliceShadow = flat;
+      this.shadowM = BABYLON.Matrix.Identity();
+      const foot = flat.clone("postShadow");
+      foot.alwaysSelectAsActiveMesh = false;
+      foot.position.y = GROUND + 0.03;
+      foot.scaling.setAll(POST_TOP * 1.8);
+      foot.freezeWorldMatrix();
     }
 
     // What's drawn on the slice: a shadow under each apple, the ring under
@@ -251,11 +294,19 @@
     // face, its shadow; yours with the yellow cone over it.
     _addApple(container, i) {
       const rig = rigApple(this.scene, container, "balance", i);
+      // Rolling: turned about its middle (R up), between its place and its
+      // facing (as Stump Sumo's).
+      const roll = new BABYLON.TransformNode(`balanceRoll${i}`, this.scene);
+      roll.parent = rig.node;
+      roll.position.y = R;
+      roll.rotationQuaternion = BABYLON.Quaternion.Identity();
+      rig.yaw.parent = roll;
+      rig.yaw.position.y = -R;
       const v = {
-        i, ...rig,
+        i, ...rig, roll,
         face: new Face(rig.root, this.faces, `balanceFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotationQuaternion: BABYLON.Quaternion.Identity() }),
-        tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, roll: 0, px: 0, pz: 0, py: 0,
+        tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, wobble: 0, px: 0, pz: 0, py: 0, fellFrom: null,
         drop: new DropIn(40),
       };
       if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
@@ -318,6 +369,8 @@
         v.heading = Math.atan2(a.x, a.z); // facing the middle
         v.tall = 1;
         v.tallV = v.tilt = v.hurt = 0;
+        v.roll.rotationQuaternion.copyFromFloats(0, 0, 0, 1);
+        v.fellFrom = null;
         v.node.setEnabled(true);
         v.shadow.setEnabled(true);
         v.root.setEnabled(true);
@@ -402,7 +455,7 @@
       // The names under the apples, as Royale's.
       this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 25 ? this.spots[v.i].copyFrom(v.node.position) : null)));
       // The grass giving way under an apple come down onto it.
-      this.grass.press(this.apples.map((v) => (!v.out && r.apples[v.i].state === "fall" && v.node.position.y < GROUND_Y + 1.5 ? { x: v.node.position.x, y: GROUND_Y, z: v.node.position.z, r: 1.2 } : null)));
+      this.grass.press(this.apples.map((v) => (!v.out && r.apples[v.i].state === "fall" && v.node.position.y < GROUND + 1.5 ? { x: v.node.position.x, y: GROUND, z: v.node.position.z, r: 1.2 } : null)));
     }
 
     _events() {
@@ -433,8 +486,8 @@
         } else if (e.type === "thump") {
           // Down on the grass: a puff of dust, and it bursts, as Royale's.
           const a = r.apples[e.i];
-          this.puffs.puff(a.x, GROUND_Y + 0.05, a.z, 0.4, 3, 0.8);
-          this.burst.burst({ center: new V3(a.x, GROUND_Y + 0.6, a.z), colour: v.colour, ...PARTY3D.BURST });
+          this.puffs.puff(a.x, GROUND + 0.05, a.z, 0.4, 3, 0.8);
+          this.burst.burst({ center: new V3(a.x, GROUND + 0.6, a.z), colour: v.colour, ...PARTY3D.BURST });
           v.node.setEnabled(false);
           v.shadow.setEnabled(false);
           v.out = true;
@@ -448,18 +501,24 @@
       r.events.length = 0;
     }
 
-    // The slice: its top the rules' plane (sheared to it, so its rim stays
-    // where the rules have it however far it tips), its rim crumbling in
-    // (glowing as it goes).
+    // The slice: its top the rules' plane made STEEP times steeper (sheared
+    // to it, so its rim stays where the rules have it however far it tips),
+    // its rim crumbling in (glowing as it goes); its shadow on the grass.
     _drawSlice(dt) {
       const r = this.round;
-      const { x: tx, z: tz } = r.tilt;
+      const tx = STEEP * r.tilt.x, tz = STEEP * r.tilt.z;
       const s = r.radius;
       BABYLON.Matrix.FromValuesToRef(s, -tx * s, 0, 0, 0, 1, 0, 0, 0, -tz * s, s, 0, 0, 0, 0, 1, this.sliceM);
       this.slice.freezeWorldMatrix(this.sliceM);
       const crumbling = r.t > 0 && s < PLAT_R && !r.over;
       this.slice.renderOverlay = crumbling;
       if (crumbling) this.slice.overlayAlpha = 0.12 + 0.1 * Math.sin(this.clock * 9);
+      // The shadow: the slice (halfway down its side) cast along SUN onto
+      // the grass, so its low side nears it and its high side lifts away.
+      const [dx, dz] = SUN;
+      const gy = GROUND + 0.02, c = -SLAB / 2 - gy, k = 1.15; // (k: its soft edge, round the rim's)
+      BABYLON.Matrix.FromValuesToRef(k * s * (1 - dx * tx), 0, -k * s * dz * tx, 0, 0, 1, 0, 0, -k * s * dx * tz, 0, k * s * (1 - dz * tz), 0, dx * c, gy, dz * c, 1, this.shadowM);
+      this.sliceShadow.freezeWorldMatrix(this.shadowM);
       // Turned as its top is, for what lies on it.
       const sl = Math.hypot(tx, tz);
       if (sl > 1e-6) BABYLON.Quaternion.RotationAxisToRef(new V3(tz / sl, 0, -tx / sl), Math.atan(sl), this.tiltQ);
@@ -472,8 +531,17 @@
       const a = r.apples[v.i];
       const x = lerp(v.px, a.x, alpha);
       const z = lerp(v.pz, a.z, alpha);
-      const top = r.heightAt(x, z);
-      let y = a.state === "roll" ? top : lerp(v.py, a.y, alpha);
+      const flatTop = r.heightAt(x, z); // the rules' top
+      const top = STEEP * flatTop; // …as drawn
+      let y = top;
+      if (a.state !== "roll") {
+        // Falling: from where it went over, as drawn, down to the drawn
+        // grass, as far down as it is between there and the rules' ground.
+        const ry = lerp(v.py, a.y, alpha);
+        if (v.fellFrom === null) v.fellFrom = ry;
+        const f = Math.min(1, Math.max(0, (ry - GROUND_Y) / Math.max(0.05, v.fellFrom - GROUND_Y)));
+        y = GROUND + f * (STEEP * v.fellFrom - GROUND);
+      }
       // Dropping in, through the 3-2-1.
       if (this.state === "lobby" || v.drop.y > 0 || v.drop.t < 0.3) {
         if (LOBBY_TIME - this.lobbyT < v.dropAt) y = 30;
@@ -496,13 +564,19 @@
         v.heading += d * (1 - Math.exp(-8 * dt));
       }
       v.yaw.rotation.y = v.heading;
-      v.roll += dt * speed * 2.2;
+      v.wobble += dt * speed * 2.2;
       const stunned = a.stun > 0;
       let tilt = a.state === "fall" ? v.tilt + 6 * dt : -Math.min(0.3, 0.045 * speed) + (stunned ? 0.25 * Math.sin(this.clock * 30) : 0);
       if (a.state === "fall") v.tilt = tilt;
       else v.tilt += (tilt - v.tilt) * (1 - Math.exp(-12 * dt));
       v.lean.rotation.x = v.tilt;
-      v.lean.rotation.z = a.state === "roll" ? Math.min(0.12, 0.02 * speed) * Math.sin(v.roll) : 0;
+      v.lean.rotation.z = a.state === "roll" ? Math.min(0.12, 0.02 * speed) * Math.sin(v.wobble) : 0;
+      // Rolling the way it goes, as far round as it's come (distance over
+      // its radius); righting itself as it slows, its face back up.
+      if (a.state === "roll" && speed > 0.05 && v.drop.landed) {
+        BABYLON.Quaternion.RotationAxis(new V3(a.vz / speed, 0, -a.vx / speed), (speed * dt) / R).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
+      }
+      if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, BABYLON.Quaternion.Identity(), 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
       // Squash: a spring for its height.
       v.tallV += (90 * (1 - v.tall) - 9 * v.tallV) * dt;
       v.tall += v.tallV * dt;
@@ -518,7 +592,7 @@
 
       // Its shadow on the slice (lying along its top) or the grass.
       const onSlice = a.state === "roll" || (Math.hypot(x, z) < r.radius && y > top - 1);
-      const ground = onSlice ? top + 0.04 : GROUND_Y + 0.03;
+      const ground = onSlice ? top + 0.04 : GROUND + 0.03;
       v.shadow.position.set(x, ground, z);
       (onSlice ? this.tiltQ : BABYLON.Quaternion.Identity()).multiplyToRef(this.flat, v.shadow.rotationQuaternion);
       v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - ground) * 0.08));
@@ -540,9 +614,10 @@
       v.face.set(face);
     }
 
-    // The camera: fixed, looking down at a steep three-quarter, back far
-    // enough to see the slice (and a little round it) on this screen;
-    // easing in as its rim crumbles, onto the winner at the end.
+    // The camera: fixed, looking down at a three-quarter, back far enough
+    // to see the slice (and a little round it) on this screen however far
+    // it could tip now; easing in as its rim crumbles, onto the winner at
+    // the end; banked a little toward the slice's low side.
     _aim(dt) {
       const r = this.round;
       let want;
@@ -555,10 +630,18 @@
       v.x += (want.x - v.x) * k;
       v.z += (want.z - v.z) * k;
       v.r += (want.r - v.r) * k;
-      const D = fitRadius(FOV, PITCH, this.engine.getAspectRatio(this.camera), v.r, TOP_ROOM, SIDE_ROOM);
+      // The rim, at its lowest and highest as drawn (an apple on it), all round.
+      const h = STEEP * tiltMaxAt(Math.max(0, r.t)) * Math.max(0, v.r - 1.2);
+      const points = [];
+      for (let i = 0; i < 16; i++) {
+        const [px, pz] = [v.r * Math.cos((i * Math.PI) / 8), v.r * Math.sin((i * Math.PI) / 8)];
+        points.push([px, -h - SLAB, pz], [px, h + 2.4, pz]);
+      }
+      const { dist, shift } = fitPoints(FOV, PITCH, this.engine.getAspectRatio(this.camera), points, points, TOP_ROOM, -SIDE_ROOM, SIDE_ROOM);
+      this.bank += (BANK * Math.atan(STEEP * r.tilt.x) - this.bank) * (1 - Math.exp(-4 * dt));
       const cam = this.camera;
-      cam.position.set(v.x, D * Math.sin(PITCH), v.z - D * Math.cos(PITCH));
-      cam.rotation.set(PITCH, 0, 0);
+      cam.position.set(v.x, dist * Math.sin(PITCH), v.z + shift - dist * Math.cos(PITCH));
+      cam.rotation.set(PITCH, 0, this.bank);
       this.camFx.apply(cam, dt, this.clock);
     }
   }
