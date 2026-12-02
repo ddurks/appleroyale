@@ -51,8 +51,7 @@
   //           carries on as it was, so a tap between drags doesn't stop you.
   //   tap     quick and still: the button, pressed once (a jump).
   //   hold    still for HOLD_T (with `hold` on): the button held till it
-  //           lifts (a charge, a wind-up). With `sling` on, dragging it
-  //           aims, as a slingshot does: the stick points away from the pull.
+  //           lifts (a charge, a wind-up).
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
   //   swipe  with `swipe` on, a finger lifted while still moving fast (a
   //          flick: from where it landed, or off the end of a drag, so one
@@ -60,17 +59,12 @@
   //          length as one button step, with a buzz; a finger slowing to
   //          lift (letting go, a re-grip) doesn't, and nothing carries on
   //          after a flick. Space and taps do not act.
-  //   pull    with `pull` on (a number of pixels: a full pull), a drag is a
-  //           slingshot drawn back and nothing else: from where the finger
-  //           landed (which stays put) the stick points away from the pull,
-  //           as long as the pull is of a full one, and read() has `pull`
-  //           true while it's drawn; letting go is the finger lifting.
   // A second finger taps and holds the same while the first steers. Drawn:
   // a faint ring where a drag's stick is, the knob under the thumb, and a
   // ripple where a tap lands; a charge or wind-up is drawn on the apple, by
   // its game. Tilt (below), when it's on, steers while no finger drags. On
   // a keyboard, WASD or the arrows, and Space. new Stick(canvas, { hold,
-  // sling, pull, minHold, onFlick }): minHold, seconds the button stays
+  // swipe, minHold, onFlick }): minHold, seconds the button stays
   // down at the least once pressed (a tap's too). read() → { x, y, button
   // }: x right, y up the screen (away from the camera), each -1..1, length
   // at most 1.
@@ -107,11 +101,6 @@
       this.ring = document.createElement("div");
       this.ring.className = "stick";
       this.ring.innerHTML = "<i></i>";
-      if (opts.pull) {
-        // (As big as a full pull: index.html's .stick is STICK_R, its knob 40 across in a 2 pixel line.)
-        this.ring.style.cssText = `width:${2 * opts.pull}px;height:${2 * opts.pull}px;margin:${-opts.pull}px 0 0 ${-opts.pull}px`;
-        this.ring.firstChild.style.left = this.ring.firstChild.style.top = `${opts.pull - 22}px`;
-      }
       document.body.appendChild(this.ring);
       // A tap's ripple.
       this.dot = document.createElement("div");
@@ -134,7 +123,7 @@
         this.fingers.set(e.pointerId, f);
         if (!this.move) {
           this.move = f;
-          const c = !opts.pull && this.carry && t - this.carry.t < CARRY_T ? this.carry : { x: 0, y: 0 };
+          const c = this.carry && t - this.carry.t < CARRY_T ? this.carry : { x: 0, y: 0 };
           f.ox = p.x - c.x;
           f.oy = p.y - c.y;
         }
@@ -158,7 +147,7 @@
         }
         // Past full tilt, the stick follows the finger.
         const len = Math.hypot(p.x - f.ox, p.y - f.oy);
-        if (f === this.move && f.kind !== "hold" && len > STICK_R && !opts.pull) {
+        if (f === this.move && f.kind !== "hold" && len > STICK_R) {
           f.ox = p.x - ((p.x - f.ox) * STICK_R) / len;
           f.oy = p.y - ((p.y - f.oy) * STICK_R) / len;
         }
@@ -225,8 +214,6 @@
     _hold(f) {
       if (!this.on || f.kind !== "new" || ![...this.fingers.values()].includes(f)) return;
       f.kind = "hold";
-      f.hx = f.x;
-      f.hy = f.y;
       this.downAt = now();
       buzz(12);
       this._draw();
@@ -259,12 +246,7 @@
       let x = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
       let y = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown");
       const m = this.move;
-      const pull = !!this.opts.pull && !!m && m.kind === "drag";
-      if (this.opts.pull && m) {
-        // (Drawn back; a finger only just down is nothing yet.)
-        x = pull ? -(m.x - m.ox) / this.opts.pull : 0;
-        y = pull ? (m.y - m.oy) / this.opts.pull : 0;
-      } else if (m && m.kind !== "hold") {
+      if (m && m.kind !== "hold") {
         x = (m.x - m.ox) / STICK_R;
         y = -(m.y - m.oy) / STICK_R;
       } else if (!x && !y && Tilt.on) {
@@ -272,10 +254,6 @@
         y = Tilt.y;
       }
       const hold = [...this.fingers.values()].find((f) => f.kind === "hold");
-      if (hold && this.opts.sling && Math.hypot(hold.x - hold.hx, hold.y - hold.hy) > SLOP) {
-        x = -(hold.x - hold.hx) / STICK_R;
-        y = (hold.y - hold.hy) / STICK_R;
-      }
       const len = Math.hypot(x, y);
       if (len < STICK_DEAD) x = y = 0;
       else if (len > 1) {
@@ -284,22 +262,20 @@
       }
       const button = !!hold || this.pulse || now() - this.downAt < (this.opts.minHold || 0) || this.keys.has("Space");
       this.pulse = false;
-      return this.opts.pull ? { x, y, button, pull } : { x, y, button: !this.opts.swipe && button };
+      return { x, y, button: !this.opts.swipe && button };
     }
 
-    // The ring under a drag, or a slingshot's pull, faint.
+    // The ring under a drag, faint.
     _draw() {
       const m = this.move;
-      const hold = this.opts.sling && [...this.fingers.values()].find((f) => f.kind === "hold");
-      const at = hold ? { ox: hold.hx, oy: hold.hy, x: hold.x, y: hold.y } : m && m.kind !== "hold" && (m.kind === "drag" || m.x !== m.ox || m.y !== m.oy) ? m : null;
+      const at = m && m.kind !== "hold" && (m.kind === "drag" || m.x !== m.ox || m.y !== m.oy) ? m : null;
       const show = this.on && !!at;
       this.ring.style.display = show ? "block" : "none";
       if (!show) return;
       let dx = at.x - at.ox;
       let dy = at.y - at.oy;
       const len = Math.hypot(dx, dy);
-      const r = this.opts.pull || STICK_R;
-      if (len > r) (dx *= r / len), (dy *= r / len); // a slingshot pulled past the ring: the knob at its edge
+      if (len > STICK_R) (dx *= STICK_R / len), (dy *= STICK_R / len); // (past the ring: the knob at its edge)
       this.ring.style.transform = `translate(${at.ox}px, ${at.oy}px)`;
       this.ring.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
     }

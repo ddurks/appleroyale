@@ -61,7 +61,7 @@ const games = () => [...MODES, ...PARTY3D.list];
 // Every game, in the order the page and the server (its games.ts) list them
 // when they compare rules; ONLINE_GAMES: Royale, and each 3D game with an
 // `online` part (online3d.js).
-const GAME_ORDER = ["royale", "stump", "timber", "snatch", "vine", "bunch", "sling", "bigapple", "balance"];
+const GAME_ORDER = ["royale", "stump", "timber", "snatch", "vine", "bunch", "bigapple", "balance"];
 const RULES_DIGESTS = {}; // each online game's rules fingerprint, once worked out (_goOnline)
 const ONLINE_GAMES = GAME_ORDER.filter((id) => id === "royale" || PARTY3D.list.some((m) => m.id === id && m.online));
 const LOBBY_SKY_TOP = -6; // about where the tree's leaves begin, over the lobby

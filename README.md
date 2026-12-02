@@ -218,33 +218,6 @@ bots.
   while it's shown, when it's knocked out or has won. Each page also gets
   its own player's slot so it can predict that apple. The server deals
   the round from a seed it keeps private.
-- **Apple Bowls** (`sling.js`): a prototype, and the one game here that's
-  scored, not last one standing. Boules, with yourself for the bowl. Seen
-  side on: a bent sapling on the left, a short run of boards in the grass
-  with a flag stood by it, and the apples waiting along a fence behind, in
-  the order they'll throw, their points on its rail. One at a time each is
-  slung from the sapling: pull back anywhere to aim (a drag of 120 px is a
-  full pull; the first part of the arc shows in dots) and let go (arrows
-  and Space on a keyboard); 3 s to do it in, from when the apple before
-  touches down. Come to rest on the boards for 3 points (the red mark, at
-  the flag), 2 (the cream either side) or 1 (anywhere else). Whoever's
-  there already is in the way: a flat throw knocks them along the boards,
-  a lob squeezes in on top and shoves them aside, and each one sent off
-  the end is a point. The nearest the flag holds it (the flag takes its
-  colour, and it wears a little one), a point each time another apple's
-  thrown while it does. After all ten the flag moves and they throw again,
-  whoever's ahead last; four rounds, the last worth double; the most
-  points wins. Nothing tumbles freely in the rules (an apple in the air is
-  a ball, on the boards it only rolls along them), so a round is the same
-  wherever it's played. The pull is `Stick`'s `pull` option (`arena3d.js`).
-  Online (the one game there that's played in turns, for points, nobody
-  out): the round is all the server's, its clock too. Your pull is played
-  here as you make it, on from the server's last word of it, so it follows
-  your finger and the last seconds counted are the server's as they'll be
-  when your throw gets there; a throw let go a moment too late goes at the
-  clock's end as it was pulled, so it's the same throw. Let go, your apple's
-  off at once on the arc it was aimed on, a little slow, till the server's
-  (which leaves when it hears) has caught it up before it comes down.
 
 ## Apple Toss
 
@@ -446,8 +419,8 @@ pixels.
 
 The multiplayer screen's online buttons play the games the server runs
 against people (all eight: Branch Climber, stump sumo, timber!, leaf snatch,
-Vine Line, One of the Bunch, Apple Bowls and Big Apple; see "Putting a
-game online"):
+Vine Line, One of the Bunch, Big Apple and Balance; see "Putting a game
+online"):
 
 - **Play online** joins a public cloud lobby. Tap one of the three game
   cards to vote. The winning game starts after the vote closes.
@@ -494,7 +467,7 @@ of its own; what's shared is touched in one place (the server's list of
 games). Leaf snatch (`modes/snatch.js`, and `sims/snatch.ts` on the
 server) is the one to copy for a game with a lobby of its own
 (`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo, One of the
-Bunch, Apple Bowls); timber! (`modes/timber.js`, `sims/timber.ts`) for one
+Bunch); timber! (`modes/timber.js`, `sims/timber.ts`) for one
 whose round counts itself in (`Round(seed, n, count)` and a `Bot` class:
 Vine Line). One of the Bunch (`modes/bunch.js`, `sims/bunch.ts`) is the
 one whose round isn't ten apples by seat (46 in a pen, and nobody told
@@ -503,7 +476,7 @@ whose is whose): its Sim is its own, its `online` part has `me`, `place`,
 argument).
 
 The games have one order, everywhere they're listed or their fingerprints
-compared: **`royale, stump, timber, snatch, vine, bunch, sling, bigapple`**. A new
+compared: **`royale, stump, timber, snatch, vine, bunch, bigapple, balance`**. A new
 one goes in at its place in that.
 
 How it works, in short (`online3d.js`'s header has the rest): the server
@@ -547,9 +520,9 @@ before and after, and compare).
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
     (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch), `va
-    vv` (vine), `ba bp bm` (bunch), `wa ws wo` (sling), `jb jw`
+    vv` (vine), `ba bp bm` (bunch), `pa pt` (balance), `jb jw`
     (bigapple, which sends its apples in Royale's `a`, as the clouds
-    do). A snapshot can have 53 fields in all (36 are taken), so keep a game to four or so: a
+    do). A snapshot can have 53 fields in all (35 are taken), so keep a game to four or so: a
     list of rows, not a field for each thing. The server won't start with
     a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
@@ -571,7 +544,7 @@ before and after, and compare).
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, snatch `de264bda`, vine `57d3f6a0`, bunch `af989757`,
-  sling `720c765b`, bigapple `f50374f4`, balance `887d5544`, clouds `40533e47`. Run it again after
+  bigapple `f50374f4`, balance `887d5544`, clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.snatch.test.ts` (a match of humans and bots played
@@ -633,18 +606,6 @@ before and after, and compare).
     (vine's, on a wide screen) turns its stick's `read` to match.
   - `tools/online-check.js` plays at 900 by 700; a game's `screen` in its
     `CHECKS` says otherwise, and its `look` adds to what's seen.
-- And putting Apple Bowls on (turns, points, nobody out):
-  - `Online3D` asks `alive` of your apple before it predicts: a game
-    where nobody goes out sets it (`begin`), gives its own `status` (no
-    "N apples left"), and on the server its `playing(i)` is "the round's
-    on". The winner's words need only the server's `w`.
-  - A game whose input isn't its stick as read (a pull, a keyboard's aim)
-    gives `input`. What's yours to predict needn't be an apple's place:
-    there it's the pull and the turn's clock (`m3`), the rest mirrored.
-  - An event with two apples and an amount: the server sends the amount
-    after them (`[type, apple, other, amount]`), and `event` gets `v` too.
-  - `tools/online-check.js` can use a game's own status line and in-page
-    watcher (`CHECKS`).
 
 ### 4. Check it
 

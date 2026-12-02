@@ -89,15 +89,6 @@ const LOOK = {
       await later(500);
     })()`,
   },
-  // Half-way through a round: apples on the boards, one on its way down to them.
-  sling: {
-    wait: 2,
-    crop: [0.3, 0.17, 0.68],
-    stage: `(async () => {
-      const s = royale.solo;
-      while (!(s.state === "play" && s.round.turn >= 5 && s.round.apples.some((a) => a.state === "fly" && !a.touched && a.vy < 0))) await new Promise((r) => setTimeout(r, 30));
-    })()`,
-  },
   // The Big Apple on the ground among them, winding up its first stomp.
   bigapple: {
     wait: 1,
