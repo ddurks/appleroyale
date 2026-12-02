@@ -31,9 +31,9 @@
   const FOOT = C.APPLE_FOOT;
 
   // The stage: the ground (solid: a stomp can't knock you through it), two
-  // ledges just higher than the Big Apple is tall (a part-charged jump from
-  // the ground; safe from its roll), and a top platform over the middle (a
-  // hop from a ledge's inner end).
+  // ledges higher than the Big Apple is tall (a part-charged jump from the
+  // ground; it rolls under them, so they're safe from its roll), and a top
+  // platform over the middle (a hop from a ledge's inner end).
   const STAGE = [
     { x: 0, top: 0, w: 2 * XL + 2, ground: true },
     { x: -8.3, top: 5.4, w: 6 }, // (out to the trunks at the stage's ends)
@@ -43,10 +43,11 @@
   const SPAWN = [-10.8, -9, -7.2, -5.4, -3.6, 3.6, 5.4, 7.2, 9, 10.8]; // (apple i at SPAWN[ORDER[i]])
   const ORDER = [4, 5, 3, 6, 2, 7, 1, 8, 0, 9];
 
-  // The Big Apple: a circle BR across its middle (y = BR on the ground). An
-  // apple whose middle comes within CR of its middle is crushed while it's
-  // slamming down or rolling, pushed aside otherwise.
-  const BR = 2.6;
+  // The Big Apple: a circle BR across its middle (y = BR on the ground;
+  // rolling, under the ledges' branches with room to spare). An apple whose
+  // middle comes within CR of its middle is crushed while it's slamming
+  // down or rolling, pushed aside otherwise.
+  const BR = 2.0;
   const CR = BR + 0.45;
   const SKY = 18; // a slam's hang, over its mark (over the view on a wide screen)
   const RISE = 0.45; // a slam: up to SKY over the mark…
@@ -70,8 +71,8 @@
   // and the waves' speeds, how many waves a stomp makes, rolls there and
   // back, slams that send out waves.
   const teleAt = (t) => Math.max(0.7, 1.15 - 0.006 * t);
-  const restAt = (t) => Math.max(0.45, 1.8 - 0.018 * t);
-  const rollV = (t) => Math.min(11, 6.5 + 0.06 * t);
+  const restAt = (t) => Math.max(0.4, 1.5 - 0.02 * t);
+  const rollV = (t) => Math.min(11.5, 7 + 0.06 * t);
   const waveV = (t) => Math.min(11, 8 + 0.04 * t);
   const stomps = (t) => 1 + (t > 25) + (t > 55);
   const rollPasses = (t) => (t > 40 ? 2 : 1);
@@ -487,8 +488,10 @@
       const climb = holdFor(spot.q.y + C.BRANCH_HALF_THICK + 0.4);
       const need = Math.abs(spot.x - a.x) / C.MOVE_SPEED + climb + 0.45;
       if (hit > need + 0.3 * (2 - b.level) + 0.2) return { x: spot.x, jump: climb, tol: 0.5, when: () => clearAbove(round, a) };
-      // Over it: let go of a full charge some 0.4 s before it gets here.
+      // Over it: let go of a full charge some 0.4 s before it gets here
+      // (or, too late for that, a part charge just high enough).
       const full = C.CHARGE_TIME + DT;
+      const jump = hit < full + 0.25 ? holdFor(BR + CR + 1 - FOOT) : full;
       const lead = 0.5 + (b.rng() * 2 - 1) * p.noise;
       // From a spot of its own (others jumping or landing on it knock it
       // down under the Big Apple), away from it while there's time.
@@ -501,16 +504,17 @@
         if (r > room) (room = r), (x = c);
       }
       if (hit < full + lead + 0.3) x = a.x; // (no time to go anywhere)
-      return { x, jump: full, tol: 0.4, when: () => clearAbove(round, a) && crushIn(round, a.x, a.y, 2) <= full + lead };
+      return { x, jump, tol: 0.4, when: () => clearAbove(round, a) && crushIn(round, a.x, a.y, 2) <= jump + lead };
     }
     // Nothing coming: somewhere of its own, apart from the rest and clear
     // of the Big Apple; now and then up onto a ledge.
-    if (b.goal === null || Math.abs(b.goal - a.x) < 0.4 || b.rng() < 0.04) {
+    if (b.goal === null || Math.abs(b.goal - a.x) < 0.4 || b.rng() < p.think / 5) { // (a new mind about it as often at every level)
       let best = a.x, bestScore = -Infinity;
       const boss = round.boss();
       for (let k = 0; k < 8; k++) {
         const x = (b.rng() * 2 - 1) * (XL - 0.5);
         let score = Math.min(4, Math.abs(x - boss.x) - CR) * 2 - Math.abs(x - a.x) * 0.15;
+        if ((x - boss.x) * (a.x - boss.x) < 0 && a.y - FOOT < 2 * BR) score -= 6; // (no way past it but over)
         for (const o of round.apples) if (o !== a && o.alive && Math.abs(o.x - x) < 2.5) score -= 2.5 - Math.abs(o.x - x);
         if (score > bestScore) (bestScore = score), (best = x);
       }
