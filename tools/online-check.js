@@ -17,6 +17,8 @@
 //   SMOKE=select once the server has started it (no 3D game drawn: CI).
 //   RENDER_SCALE draws at 1/n resolution (Babylon's hardware scaling), and
 //   SLOW multiplies every wait: for slow machines such as CI runners.
+//   THROTTLE=n slows both pages' CPU n times (as a slow phone; the server's
+//   log then shows the inputs it found missing: "late").
 //   CHROME_FLAGS adds Chrome switches (e.g. --disable-gpu, as a GPU-less CI runner).
 //
 // Checked for any game: both in the same lobby, each other's names, your
@@ -41,6 +43,7 @@ const SMOKE_SELECT = process.env.SMOKE === "select";
 const SMOKE = process.env.SMOKE === "1" || SMOKE_SELECT;
 const RENDER_SCALE = +process.env.RENDER_SCALE || 0;
 const SLOW = +process.env.SLOW || 1;
+const THROTTLE = +process.env.THROTTLE || 0;
 const [GAME, LAG = "0"] = process.argv.slice(2);
 const T0 = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -261,9 +264,12 @@ const CHECKS = {
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".json": "application/json", ".wasm": "application/wasm" };
 
+const REWRITES = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, "serve.json"), "utf8")).rewrites.map((r) => [r.source, r.destination]));
+
 function serve() {
   const server = http.createServer((req, res) => {
-    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    const at = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const file = path.join(ROOT, REWRITES[at] || at); // (the page's own addresses, as serve.json has them)
     fs.readFile(file.endsWith("/") ? path.join(file, "index.html") : file, (err, data) => {
       if (err) return res.writeHead(404).end();
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
@@ -332,6 +338,7 @@ async function tab(browser, name) {
   for (const domain of ["Runtime", "Log", "Page"]) await send(`${domain}.enable`);
   const [width, height] = (CHECKS[GAME] || {}).screen || [900, 700];
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  if (THROTTLE) await send("Emulation.setCPUThrottlingRate", { rate: THROTTLE }); // (a slow phone)
   const run = async (expression) => {
     const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (exceptionDetails) throw new Error(`${name}: ${expression.slice(0, 160)}: ${exceptionDetails.exception?.description || exceptionDetails.text}`);
@@ -445,9 +452,10 @@ const play = (steer, swipe) => `(() => {
     const start = () => a.run(`document.querySelector('#room [data-room="go"]').click()`);
     const enter = async (t, url, name, action) => {
       await t.open(url);
-      await t.until("window.royale && royale.state === 'title'", "the title");
+      // (An invite opens at /multiplayer: straight to that screen, no title.)
+      await t.until("window.royale && ['title', 'select'].includes(royale.state)", "the title or the multiplayer screen");
       if (RENDER_SCALE) await t.run(`royale.engine.setHardwareScalingLevel(${RENDER_SCALE})`);
-      await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+      if ((await t.run("royale.state")) === "title") await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
       await t.run(`(() => {
         const input = document.getElementById("name");
         input.value = ${JSON.stringify(name)};

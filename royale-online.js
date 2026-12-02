@@ -463,7 +463,7 @@ Object.assign(Game.prototype, {
     const mine = this.views[this.humanIdx];
 
     // Our inputs: one per step, sent and predicted.
-    o.acc = Math.min(o.acc + dt, 0.25);
+    o.acc = Math.min(o.acc + this.frameTime, 0.25); // (the real time, not dt: one input per step the server takes)
     while (o.acc >= DT) {
       o.acc -= DT;
       const input = this.input.sample();
@@ -478,7 +478,7 @@ Object.assign(Game.prototype, {
     }
 
     // Everyone else, blended between the two snapshots round renderK.
-    const { s0, s1, f } = SnapClock.advance(o, dt);
+    const { s0, s1, f } = SnapClock.advance(o, this.frameTime);
     for (const a of lobby.apples) {
       if (a.index === this.humanIdx) continue;
       const q = s1.a[a.index];
@@ -596,7 +596,7 @@ Object.assign(Game.prototype, {
     const myView = this.views[this.humanIdx];
 
     // Our inputs: one per step, sent and (while we can move) predicted.
-    o.acc = Math.min(o.acc + dt, 0.25);
+    o.acc = Math.min(o.acc + this.frameTime, 0.25); // (the real time, not dt: one input per step the server takes)
     while (o.acc >= DT) {
       o.acc -= DT;
       const input = this.input.sample();
@@ -612,7 +612,7 @@ Object.assign(Game.prototype, {
 
     // Everyone else (and us, when not predicting): blended between the two
     // snapshots around renderK, which runs at real time a little behind.
-    const { s0, s1, f } = SnapClock.advance(o, dt);
+    const { s0, s1, f } = SnapClock.advance(o, this.frameTime);
     const predicting = this._predicting();
     for (const a of m.apples) {
       if (a.index === this.humanIdx && predicting) continue;

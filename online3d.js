@@ -224,7 +224,7 @@
       if (!this.snaps.length) return;
 
       // Our inputs: one per step, sent and (while we can move) predicted.
-      this.acc = Math.min(this.acc + dt, 0.25);
+      this.acc = Math.min(this.acc + this.game.frameTime, 0.25); // (the real time, not the frame's clamped dt: one input per server step)
       while (this.acc >= DT) {
         this.acc -= DT;
         const st = part.input ? part.input(this) : m.stick.read();
@@ -242,7 +242,7 @@
 
       // Everyone else: blended between the two snapshots round renderK,
       // which runs at real time a little behind the newest.
-      const { s0, s1, f } = SnapClock.advance(this, dt);
+      const { s0, s1, f } = SnapClock.advance(this, this.game.frameTime);
       const ph = s1.ph;
       if (ph !== this.phase) {
         this.phase = ph;

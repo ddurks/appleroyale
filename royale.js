@@ -295,6 +295,7 @@ class Game {
       this.engine.runRenderLoop(() => {
         const raw = this.engine.getDeltaTime() / 1000;
         const dt = Math.min(raw, 0.05);
+        this.frameTime = raw; // (online inputs keep to the real clock: a slow frame's lost time would lose them)
         const solo = this.solo;
         (solo || this).quality.update(raw);
         this.fader.update(dt);

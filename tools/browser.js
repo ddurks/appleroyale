@@ -20,9 +20,12 @@ const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padS
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".json": "application/json", ".wasm": "application/wasm" };
 
+const REWRITES = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, "serve.json"), "utf8")).rewrites.map((r) => [r.source, r.destination]));
+
 function serve() {
   const server = http.createServer((req, res) => {
-    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    const at = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const file = path.join(ROOT, REWRITES[at] || at); // (the page's own addresses, as serve.json has them)
     fs.readFile(file.endsWith("/") ? path.join(file, "index.html") : file, (err, data) => {
       if (err) return res.writeHead(404).end();
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
