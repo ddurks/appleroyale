@@ -12,23 +12,30 @@
   with `bash tools/check-release-pair.sh <server-repo> [page-ref] [server-ref]`.
   The check accepted page `c19b5c2` with server `37d8f80` and rejected the old
   page `c618811` with that server.
-- [ ] Check the advertised fingerprints and protocol on a real connection built
-  from that pair. The source check alone cannot exercise the handshake.
+- [x] Check the advertised fingerprints and protocol on a real connection built
+  from that pair. The smoke launcher's clients complete the handshake, which
+  refuses a server with other rules.
 - [x] Add a local launcher for the paired smoke test.
   `bash tools/smoke-release-pair.sh ../drawvidverse` checks the two clean
   checkouts, starts an isolated local server, then runs a two-client public
   vote and private Stump Sumo invite through match entry. The existing
   runner also accepts `SMOKE=1` when a server is already running.
 - [ ] Run a short two-client Chrome smoke test on that pair in CI. Cover a public
-  vote and a private invite, then verify entry into a match.
+  vote and a private invite, then verify entry into a match. Drafted as the
+  `release-pair-smoke` job on server branch `release-pair-smoke` (it checks
+  out the public page repo, so no secret is needed). Not yet pushed or run on
+  GitHub; the AppArmor and Chrome steps are untested there.
 - [ ] Generate asset URLs from build content so the HTML identifies its exact scripts.
 - [ ] Record both deployed SHAs and document how to restore that pair. After a
   rollout, verify the actual online handshake as well as the health endpoints.
 
 ## Encapsulation and agent context
 
-- [ ] Pilot separate Stump Sumo entry points for rules, rendering, and online
-  snapshot handling. Preserve the current rules fingerprint and browser behavior.
+- [x] Pilot separate Stump Sumo entry points for rules, rendering, and online
+  snapshot handling. `modes/sumo.js` is now rules only (what the server
+  vendors), with `sumo-view.js` and `sumo-online.js` sharing `window.StumpSumo`.
+  Fingerprint stays `9ed5ccc6`. Needs the server's vendor resync on its
+  `stump-split` branch; the page and server `stump-split` branches release together.
 - [ ] Make ordered state names and snapshot fields a single shared contract for
   the browser and server. Sync only the source files the server needs.
 - [x] Extract private-room and vote UI into `room-panels.js`. It takes render
@@ -49,12 +56,19 @@
 - [ ] Cover failed scene loads through offline menus, preloads, and rematches.
 - [ ] Check the lobby and its transitions in a mobile browser and on a phone.
 
+## Open findings
+
+- `node tools/online-check.js stump 100` fails in the cloud lobby's jump step
+  ("seeing A's jump" / "release Space to jump"). It fails the same way at
+  `c19b5c2`, so it predates the input gating and the split. Untriaged; could
+  be load.
+
 ## Resume here
 
-The changes above are in the Apple Royale working tree. Start with
-`git status --short`. The new scripts passed syntax checks, and the launcher
-detected the dirty checkout. The direct browser runner could not bind a local
-port in this session (`EPERM`). Chrome also confirmed the preview on 3111
-was down. Commit the changes and run the paired smoke launcher in a session
-that can bind local sockets. After that passes, wire it into CI and start the
-Stump Sumo boundary pilot. No server changes are required for this iteration.
+Page `main` has the room-panels/input-gating commit and the one-screen
+multiplayer menu (online, then practice vs bots). Page and server
+`stump-split` branches hold the split and pass the paired smoke test, the
+server's 116 Apple Royale tests, a full private Stump Sumo match, and
+offline practice. Next: owner decides whether to merge `stump-split` in both
+repos and push the CI branch; then triage the lag-check failure and apply the
+split pattern to the next mode.
