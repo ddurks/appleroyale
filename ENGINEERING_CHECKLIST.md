@@ -20,16 +20,12 @@
   checkouts, starts an isolated local server, then runs a two-client public
   vote and private Stump Sumo invite through match entry. The existing
   runner also accepts `SMOKE=1` when a server is already running.
-- [ ] Run a short two-client Chrome smoke test on that pair in CI. Cover a public
-  vote and a private invite, then verify entry into a match. Drafted as the
-  `release-pair-smoke` job on server branch `release-pair-smoke` (it checks
-  out the public page repo, so no secret is needed). It's pushed, and its
-  setup (checkouts, installs, AppArmor, Chrome, the pair check, the server)
-  works on GitHub. It still fails: the GPU-less Linux runner renders a 3D
-  match at about 1.5 fps under SwiftShader, at any resolution, so match entry
-  times out. The options, the owner's call: a macOS runner (GPU, about 10x the
-  minutes on a private repo), a test-only low-detail mode, or a CI check that
-  stops at match selection.
+- [x] Run a short two-client Chrome smoke test on that pair in CI. Cover a public
+  vote and a private invite, then verify entry into a match. It's the
+  `release-pair-smoke` job on server `main`. GitHub's runners have no GPU and
+  render the 3D games at about 1.5 fps, so CI runs `SMOKE=select`, which stops
+  once the server starts the voted or invited match. Full match entry runs
+  locally (`bash tools/smoke-release-pair.sh`). First green run: 46804061854.
 - [x] Generate asset URLs from build content so the HTML identifies its exact scripts.
   `deploy.sh` uploads `index.html` stamped by `tools/stamp-assets.js`, with
   content-hash `?v=` values and `<meta name="release">`. The hand-written
@@ -130,6 +126,12 @@ their baselines and adds no script file.
   test pages drop in from the same character-select spot, and under lag B
   landed on A and knocked it through its cloud before A's jump. The check now
   lets B land first. Real players drop where they stood in character select.
+
+## Released 2026-12-02
+
+Page `d5f15ca` and server `83c5ca6` are deployed and pushed.
+`node tools/release-status.js` matched both, and a private Stump Sumo room
+on production passed `SMOKE=1`.
 
 ## Resume here
 
