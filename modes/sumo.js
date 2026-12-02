@@ -20,11 +20,28 @@
   const LEAD = 3; // seconds of 3-2-1 before anyone moves
   const SPAWN_R = 5.6;
 
-  // Moving: pushed by the stick, slowed by the wood. A little slidey: the
-  // speed takes about a third of a second to come and go.
-  const ACC = 19;
-  const DRAG = 3.2; // 1/s; top speed ACC / DRAG
-  const BUMP_E = 0.5; // how bouncy two apples are, walking into each other
+  // Moving: an apple has weight. The stick pushes it (ACC), and the wood
+  // slows it by what its feet are doing: rolling on the way it's pushed,
+  // a little (GLIDE: speed builds over a second and keeps); pushed against
+  // the way it's going, digging in (BRAKE); across it, gripping, as a tyre
+  // does (SIDE), so it turns without skating; the stick let go, feet
+  // planted (IDLE).
+  const ACC = 11.5;
+  const DRAG_GLIDE = 1.9; // 1/s; top speed ACC / DRAG_GLIDE
+  const DRAG_BRAKE = 5;
+  const DRAG_SIDE = 4;
+  const DRAG_IDLE = 2.6;
+  const STUN_DRAG = 2.6; // knocked flying
+  // Its weight in a shove is its stance's: still with the stick let go,
+  // braced (heavier); winding up, or getting its feet back after a miss,
+  // off balance (lighter), so a lunge at nothing is an opening for
+  // whoever's watching. Each lunge it's taken bruises it lighter (BRUISE),
+  // so there's no sitting in the middle soaking them up.
+  const M_BRACED = 1.3;
+  const BRACED_V = 1.5; // (only this slow)
+  const M_OFF = 0.7;
+  const BRUISE = 0.03;
+  const BUMP_E = 0.4; // how bouncy two apples are, walking into each other
   const FLY_E = 0.15; // …and with one of them knocked flying: they share it, no billiards
 
   // Players swipe to set direction and power. Bots aim as they wind up.
@@ -35,28 +52,24 @@
   const FEINT_COOL = 0.3; // after letting go too soon, before the next wind-up
   const WIND_FULL = 0.6; // …and then to full
   const WIND_SLOW = 0.3; // what's left of your pace meanwhile
-  const LUNGE_V = [5, 16]; // its speed, untwound to full
+  const LUNGE_V = [5, 15]; // its speed, unwound to full…
+  const CARRY = 0.6; // …and this much of your run-up along it, as you swiped
   const LUNGE_T = 0.4;
   const LUNGE_DRAG = 3.5;
   const RECOVER_T = 0.6; // after a miss
   const RECOVER_HIT = 0.25; // after one that landed
   const RECOVER_GRIP = 0.3; // of your pace, getting your feet back
   const COOL_T = 1; // after that, before the next wind-up
-  // A lunge that lands: the one hit flies off the way it was going, as fast
-  // as KNOCK of the lunge, and can't steer for up to STUN_T (a full lunge's
-  // worth); the lunger stops dead.
-  const KNOCK = 0.45;
+  // A lunge that lands: the two trade momentum, by weight (a lunger's is 1),
+  // E_HIT bouncy. Against its own weight the one hit flies off at 0.575 of
+  // the speed they met at, and can't steer for up to STUN_T (as long as
+  // STUN_FULL's worth); the lunger carries on at the rest, so a lunge
+  // landed at the edge can follow it over.
+  const E_HIT = 0.15;
   const STUN_T = 0.45;
-  const PLANT = 0.15; // what the lunger keeps of its speed
+  const STUN_FULL = 7;
   const CLASH_V = 7; // two lunges head on: both bounce back this fast…
   const CLASH_WIN = 1.4; // …unless one's this much the faster: it lands
-  // An apple winding up (squashed back) or getting its feet back after a
-  // miss is off balance: a lunge that lands on it knocks it this much
-  // further. So a lunge at nothing is an opening for whoever's watching.
-  const OFF_BALANCE = 1.5;
-  // Each lunge an apple takes sends it this much further the next time, so
-  // there's no sitting in the middle soaking them up.
-  const BRUISE = 0.03;
   // Lunging tires you: a lunge lands weaker the sooner it follows your last
   // (TIRED of full straight after, full from TIRE_T on), so jabbing doesn't pay.
   const TIRE_T = 4;
@@ -89,16 +102,18 @@
   const CRUMBLE_V = 0.2; // the core's rim, crumbling (units a second)
   const PITH = 2.4;
 
-  // An apple's look as bots see it: where its lunge would carry it.
+  // An apple's look as bots see it: where its lunge would carry it, from a
+  // run-up of `run` along it (then its feet planted).
   const lungeV = (charge) => LUNGE_V[0] + (LUNGE_V[1] - LUNGE_V[0]) * charge;
-  const travel = (charge) => {
-    const v = lungeV(charge);
+  const travel = (charge, run = 0) => {
+    const v = lungeV(charge) + CARRY * run;
     const k = Math.exp(-LUNGE_DRAG * LUNGE_T);
-    return (v / LUNGE_DRAG) * (1 - k) + (v * k) / DRAG;
+    return (v / LUNGE_DRAG) * (1 - k) + (v * k) / DRAG_IDLE;
   };
 
   const winding = (a) => a.state === "wind" || a.state === "swipe";
   const offBalance = (a) => winding(a) || (a.state === "recover" && !a.landed);
+  const mass = (a) => (offBalance(a) ? M_OFF : a.state === "free" && !a.pushing && Math.hypot(a.vx, a.vz) < BRACED_V ? M_BRACED : 1) / (1 + BRUISE * a.bruises);
 
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -166,7 +181,9 @@
           state: "free", // free, wind, swipe, lunge, recover, stun, fall, out
           st: 0, // seconds in that state
           charge: 0,
+          runV: 0, // its run-up as it swiped
           held: false,
+          pushing: false, // its stick held (so not braced)
           bruises: 0, // lunges taken
           lungedAt: -Infinity, // when it last lunged (punchOf)
           lv: 0, // the lunge's speed, while lunging
@@ -297,6 +314,7 @@
       const len = Math.hypot(input.x, input.z);
       const swiped = !a.bot && input.button && !a.held && len >= 0.15;
       a.held = !!input.button;
+      a.pushing = len > 0.2;
       let grip = 1;
       if (a.state === "free" && a.cool <= 0 && !this.over) {
         if (swiped) {
@@ -304,6 +322,7 @@
           a.charge = Math.min(1, len);
           a.fx = input.x / len;
           a.fz = input.z / len;
+          a.runV = Math.max(0, a.vx * a.fx + a.vz * a.fz);
         } else if (a.bot && input.button) this._set(a, "wind");
       }
       if (a.state === "swipe") {
@@ -342,11 +361,23 @@
         a.fx = input.x / len;
         a.fz = input.z / len;
       }
-      this._slide(a, DRAG);
+      if (len > 0.2 && grip > 0) {
+        // Pushed: along the stick it glides on, or digs in going against
+        // it; across it, it grips.
+        const ux = input.x / len, uz = input.z / len;
+        const along = a.vx * ux + a.vz * uz;
+        const k = Math.exp(-(along >= 0 ? DRAG_GLIDE : DRAG_BRAKE) * DT);
+        const ks = Math.exp(-DRAG_SIDE * DT);
+        a.vx = along * k * ux + (a.vx - along * ux) * ks;
+        a.vz = along * k * uz + (a.vz - along * uz) * ks;
+        return this._slide(a, 0);
+      }
+      // Winding up, it rolls on into the lunge.
+      this._slide(a, a.state === "stun" ? STUN_DRAG : winding(a) ? DRAG_GLIDE : DRAG_IDLE);
     }
 
     _launch(a) {
-      a.lv = lungeV(a.charge);
+      a.lv = lungeV(a.charge) + CARRY * (a.state === "swipe" ? a.runV : Math.max(0, a.vx * a.fx + a.vz * a.fz));
       a.vx = a.fx * a.lv;
       a.vz = a.fz * a.lv;
       this.events.push({ type: "lunge", i: a.i, charge: a.charge });
@@ -387,12 +418,13 @@
           if (d >= 2 * R || d === 0) continue;
           nx /= d;
           nz /= d;
-          // Apart, half each.
-          const push = (2 * R - d) / 2;
-          a.x -= nx * push;
-          a.z -= nz * push;
-          b.x += nx * push;
-          b.z += nz * push;
+          // Apart, the lighter moved the more.
+          const ma = mass(a), mb = mass(b);
+          const push = (2 * R - d) / (ma + mb);
+          a.x -= nx * push * mb;
+          a.z -= nz * push * mb;
+          b.x += nx * push * ma;
+          b.z += nz * push * ma;
           const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
           if (closing <= 0) continue;
           const al = a.state === "lunge";
@@ -405,15 +437,17 @@
           else if (al) this._hit(a, b, nx, nz);
           else if (bl) this._hit(b, a, -nx, -nz);
           else {
+            // Momentum traded, by weight: a run into a braced apple is a
+            // shove, one into an apple off balance a knock.
             const e = a.state === "stun" || b.state === "stun" ? FLY_E : BUMP_E;
-            const j = ((1 + e) * closing) / 2;
-            a.vx -= j * nx;
-            a.vz -= j * nz;
-            b.vx += j * nx;
-            b.vz += j * nz;
-            // A shove counts as a knock if it's the harder one.
+            const j = ((1 + e) * closing) / (1 / ma + 1 / mb);
+            // A shove counts as a knock on whoever brought less into it.
+            const aOn = ma * (a.vx * nx + a.vz * nz) > -mb * (b.vx * nx + b.vz * nz) ? a : b;
+            a.vx -= (j / ma) * nx;
+            a.vz -= (j / ma) * nz;
+            b.vx += (j / mb) * nx;
+            b.vz += (j / mb) * nz;
             if (closing > 2) {
-              const aOn = a.vx * nx + a.vz * nz + j > -(b.vx * nx + b.vz * nz) + j ? a : b;
               const on = aOn === a ? b : a;
               on.by = { j: aOn.i, how: "bump", t: this.t };
               this.events.push({ type: "bump", i: aOn.i, j: on.i, v: closing });
@@ -425,18 +459,19 @@
 
     // a's lunge lands on b, along n (a to b).
     _hit(a, b, nx, nz) {
-      const along = Math.max(0, a.vx * nx + a.vz * nz);
-      const v = KNOCK * along * a.punch * (offBalance(b) ? OFF_BALANCE : 1) * (1 + BRUISE * b.bruises);
+      const mb = mass(b);
+      const closing = Math.max(0, (a.vx - b.vx) * nx + (a.vz - b.vz) * nz) * a.punch;
+      const v = ((1 + E_HIT) * closing) / (1 + mb); // b's knock…
+      const back = v * mb; // …and what a loses
       b.bruises++;
-      const bn = b.vx * nx + b.vz * nz;
-      b.vx += nx * (v - Math.min(bn, v));
-      b.vz += nz * (v - Math.min(bn, v));
-      a.vx *= PLANT;
-      a.vz *= PLANT;
+      b.vx += nx * v;
+      b.vz += nz * v;
+      a.vx -= nx * back;
+      a.vz -= nz * back;
       this._set(a, "recover");
       a.landed = true;
       this._set(b, "stun");
-      b.stunT = STUN_T * Math.min(1, v / (KNOCK * LUNGE_V[1])); // a tap's a shove, no more
+      b.stunT = STUN_T * Math.min(1, v / STUN_FULL); // a tap's a shove, no more
       b.by = { j: a.i, how: "lunge", t: this.t };
       this.events.push({ type: "hit", i: a.i, j: b.i, v });
     }
@@ -540,7 +575,8 @@
     const b = a.bot;
     const p = b.p;
     b.next -= DT;
-    const steer = () => ({ x: b.move.x, z: b.move.z, button: b.hold });
+    // (Its stick: where it wants to go, as a velocity to arrive at.)
+    const steer = () => (b.hold || (a.state !== "free" && a.state !== "recover") ? { x: b.move.x, z: b.move.z, button: b.hold } : arrive(a, b.move));
     if (a.state === "wind") {
       // Aim as it winds, and let go once wound enough.
       const t = round.apples[b.target];
@@ -552,7 +588,7 @@
         const err = b.err || 0;
         const c = Math.cos(err), s = Math.sin(err);
         b.move = { x: ((dx * c - dz * s) / d) * 0.3, z: ((dx * s + dz * c) / d) * 0.3 };
-        b.want = Math.min(1, Math.max(b.want, chargeFor(d / p.reach)));
+        b.want = Math.min(1, Math.max(b.want, chargeFor(d / p.reach, Math.max(0, (a.vx * dx + a.vz * dz) / d))));
       }
       b.hold = (a.st < WIND_MIN + DT || a.charge < b.want) && a.st < WIND_MIN + WIND_FULL + 0.3;
       return steer();
@@ -581,8 +617,9 @@
       return steer();
     }
 
-    // Too near an edge (and sliding towards it): back to the middle.
-    const ahead = { x: a.x + a.vx * 0.35, z: a.z + a.vz * 0.35 };
+    // Too near an edge (or sliding towards one, as far as it takes to
+    // stop): back to the middle.
+    const ahead = { x: a.x + a.vx / DRAG_IDLE, z: a.z + a.vz / DRAG_IDLE };
     if (room < p.margin || !safe(round, ahead.x, ahead.z, p)) {
       b.move = { x: inward.x * p.pace, z: inward.z * p.pace };
       return steer();
@@ -608,12 +645,13 @@
     const tr = Math.hypot(best.x - mid.x, best.z - mid.z) || 1;
     const outx = (best.x - mid.x) / tr, outz = (best.z - mid.z) / tr;
     const lined = ux * outx + uz * outz; // 1: pushing it straight out
-    const charge = chargeFor(d / p.reach + 0.6);
-    const reach = travel(1) * p.reach;
-    const miss = { x: a.x + ux * travel(charge), z: a.z + uz * travel(charge) };
+    const run = Math.max(0, a.vx * ux + a.vz * uz); // its run-up, carried into a lunge
+    const charge = chargeFor(d / p.reach + 0.6, run);
+    const reach = travel(1, run) * p.reach;
+    const miss = { x: a.x + ux * travel(charge, run), z: a.z + uz * travel(charge, run) };
     const missSafe = safe(round, miss.x, miss.z, p);
     const open = offBalance(best);
-    const knock = (KNOCK * lungeV(charge) * punchOf(a, round.t) * (open ? OFF_BALANCE : 1) * (1 + BRUISE * best.bruises)) / DRAG;
+    const knock = ((1 + E_HIT) * (lungeV(charge) + CARRY * run) * punchOf(a, round.t)) / (1 + mass(best)) / STUN_DRAG;
     const sends = !round.holds(best.x + ux * knock, best.z + uz * knock);
     // Armed: free to lunge, facing us, and us in its reach.
     const armed = p.wary && best.state === "free" && best.cool <= 0 && d < travel(1) + R && -(ux * best.fx + uz * best.fz) > 0.5;
@@ -668,10 +706,22 @@
     return { x: (dx / d) * 0.5, z: (dz / d) * 0.5, button: false };
   }
 
-  // The charge whose lunge goes d.
-  function chargeFor(d) {
-    for (let c = 0; c <= 1; c += 0.05) if (travel(c) >= d) return c;
+  // The charge whose lunge goes d (from a run-up of `run` along it).
+  function chargeFor(d, run = 0) {
+    for (let c = 0; c <= 1; c += 0.05) if (travel(c, run) >= d) return c;
     return 1;
+  }
+
+  // A bot's stick: its wanted pace and way (move, as a share of top speed)
+  // taken as the velocity it wants, and pushed for by what it's short of,
+  // so it brakes and corrects a slide instead of pushing on through it.
+  const ARRIVE_T = 0.12; // seconds it means to get there in
+  function arrive(a, move) {
+    const top = ACC / DRAG_GLIDE;
+    const ex = (move.x * top - a.vx) / (ACC * ARRIVE_T);
+    const ez = (move.z * top - a.vz) / (ACC * ARRIVE_T);
+    const l = Math.max(1, Math.hypot(ex, ez));
+    return { x: ex / l, z: ez / l, button: false };
   }
 
   // An apple winding up or lunging with a at the end of its aim.
@@ -681,7 +731,8 @@
       const wx = a.x - o.x, wz = a.z - o.z;
       const along = wx * o.fx + wz * o.fz;
       const side = Math.abs(wx * o.fz - wz * o.fx);
-      if (along > 0 && along < travel(1) + R && side < 2 * R + 0.2) return o;
+      const run = winding(o) ? Math.max(0, o.vx * o.fx + o.vz * o.fz) : 0;
+      if (along > 0 && along < travel(1, run) + R && side < 2 * R + 0.2) return o;
     }
     return null;
   }
@@ -689,7 +740,7 @@
   // The lists online3d.js mirrors (sumo-online.js), the server's too (sims/sumo.ts), by
   // index: an apple's states, and what m3 brings of yours.
   const STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out", "swipe"];
-  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed", "held"];
+  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed", "held", "runV"];
 
   const Rules = { Round, DT, N, R, LEAD, WIND_MIN, RINGS, CORE_R, WARN, GROUND_Y, LEVELS, travel, winding, lungeV, mulberry32, STATES, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;

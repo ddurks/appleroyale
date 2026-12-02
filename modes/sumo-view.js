@@ -12,7 +12,7 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "stump sumo";
-  const HOW_TO = "swipe to lunge and knock them off the stump!\nlonger swipes wind up longer and hit harder";
+  const HOW_TO = "flick to lunge and knock them off the stump!\nlonger flicks wind up longer and hit harder; a run-up adds to it";
   const KEYS = "WASD or arrows to move · swipe with the mouse to lunge";
   const GESTURES = "drag to move"; // on a touch screen (arena3d.js Stick)
   const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
@@ -522,13 +522,16 @@
           v.tallV += 4;
         } else if (e.type === "hit" || e.type === "clash") {
           const w = this.apples[e.j];
-          w.hurt = 0.7;
-          w.tallV -= 9;
+          if (!e.felt) {
+            // (Online, a knock on you was shown as it snapped in: sumo-online.js.)
+            w.hurt = 0.7;
+            w.tallV -= 9;
+          }
           v.tallV -= 4;
           if (e.type === "clash") v.hurt = 0.5;
           const a = r.apples[e.i], b = r.apples[e.j];
           this.puffs.puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
-          if (e.i === 0 || e.j === 0) {
+          if (!e.felt && (e.i === 0 || e.j === 0)) {
             this.camFx.kick(e.j === 0 ? 0.03 : 0.015);
             navigator.vibrate?.(e.j === 0 ? 40 : 20); // and the phone, harder for the one hit
           }
@@ -638,7 +641,7 @@
       v.shadow.setEnabled(y < 25);
       if (a.state === "swipe" || (a.state === "wind" && a.st >= WIND_MIN)) {
         v.arrow.setEnabled(true);
-        const len = travel(a.charge);
+        const len = travel(a.charge, a.state === "swipe" ? a.runV || 0 : Math.max(0, a.vx * a.fx + a.vz * a.fz));
         v.arrow.position.set(x + a.fx * R, 0.05, z + a.fz * R);
         v.arrow.rotation.y = Math.atan2(a.fx, a.fz);
         v.arrow.scaling.set(1, 1, len);
