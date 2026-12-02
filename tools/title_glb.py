@@ -1,6 +1,7 @@
 # Builds assets/title.glb: "apple / royale" in the Drawvid Hand font as a
 # bevelled 3D mesh (red letters, darker sides, a dark outline behind).
-#   blender -b -P tools/title_glb.py -- <font.ttf> <out.glb>
+#   blender -b -P tools/title_glb.py -- <font.ttf> <out.glb> [text]
+# (text: other words in the same style, e.g. the menus' titles; "\n" for a new line)
 # Blender can't read woff2; make the .ttf with fontTools:
 #   python3 -c "from fontTools.ttLib import TTFont; f=TTFont('assets/fonts/DrawvidHandwriting.woff2'); f.flavor=None; f.save('hand.ttf')"
 import math
@@ -8,8 +9,9 @@ import sys
 import bmesh
 import bpy
 
-font_path, out_path = sys.argv[sys.argv.index("--") + 1 :]
-TEXT = "apple\nroyale"
+args = sys.argv[sys.argv.index("--") + 1 :]
+font_path, out_path = args[:2]
+TEXT = args[2].replace("\\n", "\n") if len(args) > 2 else "apple\nroyale"
 ARC = 1.1  # radians the words bend through, arching over the apple
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

@@ -321,7 +321,7 @@ body.falling #banner {
   display: none;
   position: absolute;
   inset: 0;
-  padding: 60px 16px 16px; /* (clear of Back, top left) */
+  padding: 16px;
   align-items: center;
   justify-content: center;
   user-select: none;
@@ -399,47 +399,53 @@ body.selecting #games {
 #games .menu-button {
   align-self: center;
 }
-/* The screen's name, arched in the logo's colours: red face, darker red
-   side, dark brown edge (tools/title_glb.py), held still. */
+/* The screen's name, made as the logo's words: drawn at half its pixels
+   (made for sharp screens), and smaller only if it must be. */
 #gamesTitle {
   display: block;
-  width: min(100%, 380px);
-  margin: 0 auto -6px;
-  overflow: visible;
-  font-size: 56px;
-}
-#gamesTitle text {
-  text-anchor: middle;
-  paint-order: stroke;
-  stroke-linejoin: round;
-}
-#gamesTitle .edge {
-  fill: #2a1208;
-  stroke: #2a1208;
-  stroke-width: 10px;
-}
-#gamesTitle .side {
-  fill: #8a1418;
-}
-#gamesTitle .face {
-  fill: #d8262b;
+  height: 80px;
+  max-width: 100%;
+  margin: 0 auto -4px;
+  object-fit: contain;
 }
 /* A phone held sideways: a smaller name, and less room kept for Back. */
 @media (max-height: 480px) {
-  #games {
-    padding-top: 12px;
-  }
   #gamesTitle {
-    width: min(100%, 200px);
-    margin-bottom: -10px;
+    height: 46px;
+    margin-bottom: -6px;
+  }
+  #games {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  /* Back beside the name, not a row of its own. */
+  #games > div {
+    position: relative;
+  }
+  #games .menu-button[data-game="back"] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
   }
 }
-/* Back, top left (where Menu is in a game). */
-#games > .menu-button {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  z-index: 1;
+/* Back, at the top of the column, on its left: a full button, as the
+   others (not the small Menu one). */
+#games .menu-button[data-game="back"] {
+  align-self: flex-start;
+  justify-self: start;
+  width: auto;
+  height: auto;
+  padding: 6px 24px 4px;
+  font-size: clamp(22px, 6vw, 26px);
+  border-width: 3px;
+  border-radius: 14px;
+  box-shadow: 0 5px 0 #2a1208;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+#games .menu-button[data-game="back"]:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #2a1208;
 }
 /* Private servers' Invite and Join, in leaf green; Practice, grey. */
 #games #rooms button {

@@ -19,17 +19,11 @@
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
     <div id="games">
-      <button class="menu-button" data-game="back">Back</button>
       <div>
+        <button class="menu-button" data-game="back">Back</button>
         <div class="who">
-          <!-- The screen's name, arched as the logo's words (royale-menu.js _setGamesTitle). -->
-          <svg id="gamesTitle" role="heading" aria-level="1">
-            <path id="gamesArc" fill="none" />
-            <text class="edge" dy="5"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
-            <text class="edge"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
-            <text class="side" dy="5"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
-            <text class="face"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
-          </svg>
+          <!-- The screen's name, made as the logo's words (tools/title-images.js). -->
+          <img id="gamesTitle" alt="" />
           <div id="me">
             <button data-step="-1" aria-label="Previous apple colour">&lsaquo;</button>
             <img id="meApple" alt="" />
