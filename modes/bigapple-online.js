@@ -5,7 +5,7 @@
   "use strict";
 
   const { Rules, Mode, NAME, HOW_TO } = BigApple;
-  const { ME, KINDS, ATTACK, DT } = Rules;
+  const { ME, KINDS, ATTACK, DT, cap } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
@@ -13,8 +13,8 @@
   // The server's snapshot (sims/bigapple.ts): `a`, every apple as Branch
   // Climber's ([x, y, vx, vy, squish, flags, facing], or 0 once it's
   // crushed); `jb`, the Big Apple's attack (ATTACK's fields, its kind by
-  // KINDS' index); `jw`, the waves ([x0, dir, t0, v] each); `m3`, yours in
-  // full (ME, then its platforms' ids, 0 for none).
+  // KINDS' index); `jw`, the waves ([x0, dir, t0, v, lv] each); `m3`, yours
+  // in full (ME, then its platforms' ids, 0 for none).
   //
   // The Big Apple is worked out from its attack alone, so it's drawn at
   // your own apple's time (the newest snapshot's, and the inputs since),
@@ -23,7 +23,7 @@
   // Everyone's screen shakes as it lands, from that (the drawing's).
 
   const attackOf = (row) => Object.fromEntries(ATTACK.map((k, i) => [k, k === "kind" ? KINDS[row[i]] : row[i]]));
-  const wavesOf = (rows) => (rows || []).map(([x0, dir, t0, v]) => ({ x0, dir, t0, v }));
+  const wavesOf = (rows) => (rows || []).map(([x0, dir, t0, v, lv]) => ({ x0, dir, t0, v, lv }));
   const FLAGS = ["grounded", "pounding", "charging", "dropThrough", "button"];
 
   const online = {
@@ -47,6 +47,7 @@
     predict(d, input) {
       const r = d.mode.round;
       r.apples[0].step(DT, { move: input.x, button: input.button }, r.core);
+      cap(r.apples[0]);
     },
 
     event: (d, e) => d.mode.round.events.push(e),

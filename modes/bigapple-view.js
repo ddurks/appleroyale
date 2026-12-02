@@ -1,5 +1,6 @@
-// Big Apple's drawing: the stage side on, the apples, the Big Apple and its
-// telegraphs, and the camera (modes/bigapple.js has the rules). Needs
+// Big Apple's drawing: the foot of the tree side on, as Branch Climber's
+// lobby, with its branches up to the canopy, the apples, the Big Apple and
+// its telegraphs, and the camera (modes/bigapple.js has the rules). Needs
 // common.js, grass.js, arena3d.js, sliceBurst.js and bigapple.js, and (by
 // the time it's played) royale-views.js's PLATFORM_D and barkSide and
 // royale-hud.js's COLUMN_* (Branch Climber's tree); adds the game to
@@ -9,21 +10,21 @@
   "use strict";
 
   const { Rules } = BigApple;
-  const { Round, DT, N, LEAD, STAGE, BR, CR, SKY, WAVE_H, pose, waveX, CORE } = Rules;
+  const { Round, DT, N, STAGE, CEIL, BR, CR, Y, WAVE_H, pose, waveX, waveTimes, rollPath, apexOf, floorUnder, CORE } = Rules;
   const { C } = CORE;
   const FOOT = C.APPLE_FOOT;
 
   const NAME = "big apple";
-  const HOW_TO = "the big apple wants you squashed!\ndodge its slams, hop its shockwaves,\nhold to jump high over its roll";
+  const HOW_TO = "the big apple wants you squashed!\nget out from under its pounce, hop its shockwaves,\nhold to jump up a branch or over its roll";
   const KEYS = "A/D or arrows to move · Space: tap to hop, hold to jump higher";
   const GESTURES = "drag to move · tap to hop · hold and let go to jump high"; // on a touch screen (arena3d.js Stick)
   const { GO_T, OVER_WAIT } = PARTY3D.T;
   // Seen nearly flat, as Branch Climber is (its camera's orthographic; this
   // one's narrow, so the shared shake and fall-in still work).
   const FOV = 0.4;
-  const PITCH = 0.05; // the camera, looking down this far (radians)
-  const VIEW = { x: 12.6, bottom: -1, top: 11.6 }; // what it keeps in sight (the names under the ground's apples too)
-  const Z_BACK = 0.9; // the telegraphs, just behind the apples (shading the grass behind them; the Big Apple through them)
+  const PITCH = 0.03; // the camera, looking down this far (radians)
+  const VIEW = { x: 12.2, bottom: -1.2, top: CEIL + 3.5 }; // what it keeps in sight: the stage, the names under the ground's apples, up to the canopy
+  const Z_BACK = 0.9; // the telegraphs, just behind the apples (the Big Apple through them)
   const BOSS_Z = 1.2; // the Big Apple, a little behind the apples (so one beside it isn't hidden)
   const BOSS_K = (2 * BR) / 1.77; // the Big Apple: apple.glb this many times over (as wide as it crushes)
   // The apples falling in as the round counts in (online3d.js's _fall).
@@ -31,16 +32,24 @@
   const FALL_G = 40;
   const FALL_GAP = 0.12;
   const FALL_WAIT = 30;
-  // The camera shaken as the Big Apple lands, by how hard: a slam, a
-  // stomp's hop, the hop to a roll's edge.
-  const SHAKE = { slam: 0.035, stomp: 0.02, roll: 0.012 }; // (radians: as much of the screen as at a wider view's 0.06, 0.035, 0.02)
+  // The camera shaken as the Big Apple lands, by how hard: a pounce, a
+  // stomp's hop, a roll's drop onto a branch.
+  const SHAKE = { slam: 0.035, stomp: 0.02, roll: 0.014 }; // (radians: as much of the screen as at a wider view's 0.06, 0.035, 0.02)
   const BUZZ = { slam: 40, stomp: 20, roll: 10 };
   const lerp = (a, b, t) => a + (b - a) * t;
+  const PLATFORM_Z = 0.5; // the branches' middle, just behind the apples
   // Branch Climber's lobby, seen side on: the ground's top (from FRONT back
   // to BACK) under the apples, grass in front of them and a row behind;
-  // its tree far back; its clouds farther.
+  // its tree far back (its canopy's bottom over the top branches, where
+  // the apples can go no higher), a tree like it each side (just the inner
+  // edge of its trunk at the side of the stage, its canopy joining the
+  // middle one's); its clouds farther.
   const FRONT = -1.2; // (the blades in front, from here to 1.3 nearer)
   const BACK = 2.6;
+  const SCALE = 1.6; // the trees, as seen at the stage: this many times their own size (Branch Climber's lobby's, at its least)
+  const LIFT = (CEIL - 0.6) / SCALE - 5.5; // their canopies, raised up their trunks (their own size), their lowest leaves to the top of the stage
+  const TRUNK_R = 0.55; // a trunk's half width by the branches (its own size)
+  const SIDE_X = Rules.SIDE - 0.3; // a side tree's trunk, its inner edge (as seen at the stage: its branches from just in it)
   const CLOUD_Z = 130;
   const CLOUD_W = [2.5, 9]; // as royale.js's, for a view 2 * CAMERA_HALF_HEIGHT tall
   const CLOUD_SPEED = [0.35, 1.5];
@@ -49,11 +58,10 @@
   // in more where they're seen against the apples: a row behind them, and a
   // fringe along the front edge their feet sink into.
   const GRASS_PER = 80; // tufts to a unit of the ground's front, each way
-  const GRASS_BEHIND = 44; // to a unit along the row behind
-  const GRASS_FRINGE = 40; // to a unit along the fringe
-  const GRASS_MOST = 6000;
-  const PLATFORM_Z = 0.5; // the platforms' middle, just behind the apples
-  const TRUNK_D = 2; // the trunks at the stage's ends
+  const GRASS_BEHIND = 30; // to a unit along the row behind
+  const GRASS_FRINGE = 26; // to a unit along the fringe
+  const GRASS_MOST = 4400;
+  const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
   // The telegraphs: a shade, as Timber!'s falling trees cast, deepening as
   // the moment nears.
   const SHADE = new BABYLON.Color3(0.12, 0.05, 0.02);
@@ -71,7 +79,7 @@
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby (the 3-2-1, everyone falling in) → play → over; left, once you've gone
       this.camFx = new CamFx();
-      this.stick = new Stick(canvas, { hold: true });
+      this.stick = new Stick(canvas, { hold: true, across: true });
       this.clock = 0;
       this.acc = 0;
       this.fallT = 0;
@@ -102,8 +110,8 @@
     }
 
     // The stage, as Branch Climber's lobby: grassy ground, its tree far
-    // back (the trunk, and the canopy's bottom and top), clouds; a bark
-    // trunk at either end, and the platforms as its branches between.
+    // back and one each side, clouds; and the branches in its bark, up to
+    // its canopy.
     _buildStage(tree) {
       const scene = this.scene;
       const top = BABYLON.MeshBuilder.CreateGround("ground", { width: 200, height: BACK - FRONT }, scene);
@@ -118,12 +126,6 @@
       front.isPickable = false;
       this._buildTree(tree);
       const bark = tree.materials.find((m) => /bark/.test(m.name));
-      for (const side of [-1, 1]) {
-        const trunk = BABYLON.MeshBuilder.CreateCylinder("trunk", { height: 80, diameter: TRUNK_D, tessellation: 12, faceUV: barkSide(80, TRUNK_D) }, scene);
-        trunk.position.set(side * (C.APPLE_X_LIMIT + 1.1), 38, 0.3);
-        trunk.material = bark;
-        trunk.isPickable = false;
-      }
       for (const s of STAGE) {
         if (s.ground) continue;
         const b = BABYLON.MeshBuilder.CreateCylinder("ledge", { height: s.w, diameter: PLATFORM_D, tessellation: 12, faceUV: barkSide(s.w, PLATFORM_D) }, scene);
@@ -134,6 +136,7 @@
       }
       this.clouds = new Clouds(scene, { band: () => this.sky, z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.5 });
       this._aim(0);
+      this._cull();
       this.clouds.scatter();
       this._sow();
     }
@@ -142,7 +145,8 @@
     // lobby: its far half without the leaves inside (the canopy's dark
     // skin shows through instead), its near half's leaves mirrored through
     // the cut, and only its bottom and top (not the repeating middle). The
-    // leaves, seen from afar, each in a few triangles (lightLeaves).
+    // leaves, seen from afar, each in a few triangles (lightLeaves). The
+    // trees each side are copies of it (the same meshes over again).
     _buildTree(c) {
       const scene = this.scene;
       c.addAllToScene();
@@ -163,12 +167,31 @@
       frontRoot.scaling.copyFrom(root.scaling);
       frontRoot.rotationQuaternion = root.rotationQuaternion && root.rotationQuaternion.clone();
       for (const n of root.getChildren().filter((n) => n.name.startsWith("column_front_"))) n.parent = frontRoot;
-      for (const r of [root, frontRoot]) r.getChildren().find((n) => /top$/.test(n.name)).position.y = COLUMN_BASE_H;
+      for (const r of [root, frontRoot]) r.getChildren().find((n) => /top$/.test(n.name)).position.y = COLUMN_BASE_H + LIFT;
+      // (The canopy up on its trunk, its bottom over the top branches.)
+      for (const n of frontRoot.getChildren().filter((n) => /base$/.test(n.name))) n.position.y += LIFT;
+      for (const m of root.getChildren().find((n) => /base$/.test(n.name)).getChildMeshes(false)) if (!/bark/.test(m.material.name)) m.position.y += LIFT;
       const leaves = (r) => r.getChildMeshes(false).filter((m) => m.material && m.material.name === "leaf_painted");
-      for (const m of leaves(root)) m.setEnabled(false);
+      const off = (m) => {
+        m.setEnabled(false);
+        m.metadata = { ...m.metadata, off: true }; // (for good: _cull leaves it be)
+      };
+      for (const m of leaves(root)) off(m);
+      for (const m of root.getChildMeshes(false)) if (m.material && /apple/.test(m.material.name)) off(m); // (and its apples, behind them)
       lightLeaves({ meshes: leaves(frontRoot) });
       for (const m of column.getChildMeshes(false)) m.isPickable = false;
       this.tree = column;
+      // The side trees as it, but lighter: just its trunk and its canopy's
+      // lowest leaves (the near half's, under its top), no apples.
+      this.sideTrees = [-1, 1].map((side) => {
+        const t = Object.assign(column.clone(`sideTree${side}`), { side });
+        for (const m of t.getChildMeshes(false)) {
+          const name = m.material ? m.material.name : "bark"; // (a node that's no mesh of its own: kept)
+          const keep = /bark/.test(name) || (name === "leaf_painted" && /front_base/.test(m.parent.name));
+          if (!keep) off(m);
+        }
+        return t;
+      });
     }
 
     // Grass, as Branch Climber's lobby's (royale.js _buildLobby): blades in
@@ -202,14 +225,36 @@
     resize() {
       this._aim(0);
       this._sow();
+      this._cull();
+    }
+
+    // The trees' leaves drawn only where they're seen: a wide screen sees
+    // no more than their canopies' bottoms (and the side trees', only the
+    // tree's own way). (Babylon's own culling keeps them all.)
+    _cull() {
+      const cam = this.camera.position;
+      const k0 = (COLUMN_Z - cam.z) / -cam.z;
+      for (const t of [this.tree, ...this.sideTrees]) {
+        for (const m of t.getChildMeshes(false)) {
+          if (!m.material || !/leaf|apple/.test(m.material.name) || m.metadata?.off) continue;
+          m.setEnabled(true);
+          m.computeWorldMatrix(true);
+          const bb = m.getBoundingInfo().boundingBox;
+          const seen = (w) => cam.y + (w - cam.y) / k0; // (as at the stage)
+          const x0 = bb.minimumWorld.x / k0;
+          const x1 = bb.maximumWorld.x / k0;
+          m.setEnabled(seen(bb.minimumWorld.y) < this.viewTop + 0.5 && x1 > -this.viewHalfW - 0.5 && x0 < this.viewHalfW + 0.5);
+        }
+      }
     }
 
     // What's drawn on the stage: a shadow under each apple, and the
     // Big Apple's telegraphs (each a shade just behind the apples, soft at
-    // its edges, deepening as the moment nears): a slam's column over its mark, a
-    // roll's band along the ground as high as it is, a stomp's strip along
-    // the ground as high as its waves; the waves themselves, rings standing
-    // across the ground; and the puffs of a landing.
+    // its edges, deepening as the moment nears): a pounce's column down
+    // onto its mark, a roll's way along the branches and down off their
+    // ends, a stomp's strip along the row (and its drop through); the waves
+    // themselves, rings standing across the branches; and the puffs of a
+    // landing.
     _buildMarks() {
       const scene = this.scene;
       this.shadow = blobShadow(scene);
@@ -237,10 +282,10 @@
         return mesh;
       };
       this.column = warn("slamColumn");
-      this.band = warn("rollBand");
-      this.strip = warn("stompStrip");
-      this.mark = blobShadow(scene); // the slam's shadow on the ground
-      this.mark.scaling.setAll(CR / 0.85);
+      this.strips = [warn("stompStrip"), warn("stompStrip2")];
+      this.drop = warn("stompDrop");
+      this.bands = Array.from({ length: BAND_MOST }, (_, i) => warn(`rollBand${i}`));
+      this.mark = blobShadow(scene); // the pounce's shadow on its mark
       this.mark.material = this.mark.material.clone("markMat");
       this.mark.setEnabled(false);
       const ring = BABYLON.MeshBuilder.CreateTorus("wave", { diameter: 1.6, thickness: 0.3, tessellation: 16 }, scene);
@@ -249,7 +294,7 @@
       wm.emissiveColor = new BABYLON.Color3(1, 0.93, 0.75);
       wm.alpha = 0.85;
       ring.material = wm;
-      ring.rotation.z = Math.PI / 2; // (standing across the ground, its hole along x)
+      ring.rotation.z = Math.PI / 2; // (standing across the branch, its hole along x)
       ring.isPickable = false;
       ring.setEnabled(false);
       this.waveMeshes = Array.from({ length: 12 }, (_, i) => {
@@ -286,7 +331,6 @@
         shadow: Object.assign(this.shadow.createInstance("bigAppleShadow"), { rotation: new V3(Math.PI / 2, 0, 0) }),
         spin: 0, x: 0, mood: null, moodT: 0, land: Infinity, at: null,
       };
-      this.boss.shadow.scaling.setAll(BR / 0.85);
       this.boss.face.set("frown");
     }
 
@@ -323,7 +367,7 @@
       if (this.active && this.state === "over" && this.overT > OVER_WAIT) this.onAgain ? this.onAgain() : this._newRound();
     }
 
-    // A new round, counting in as everyone falls onto the stage.
+    // A new round, counting in as everyone falls onto the bottom branch.
     // (Online, the server's seed: online3d.js.)
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
@@ -404,7 +448,7 @@
       this.puffs.update(dt);
       this._aim(dt);
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 20 ? this.spots[v.i].set(v.node.position.x, v.node.position.y - 0.1, 0) : null)));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y - 0.1, 0) : null)));
       // The grass gives way round the feet of the apples standing in it.
       this.grass.press(this.apples.map((v) => !v.out && v.node.position.y < 0.4 && { x: v.node.position.x, y: 0, z: 0, r: 0.9 }), true);
     }
@@ -454,13 +498,14 @@
       if (v.out) return;
       const x = v.px;
       const y = v.py - FOOT; // (the model's origin is its feet)
+      const floor = STAGE[floorUnder(x, y + 0.05)].top; // (the branch under it)
       if (v.flat >= 0) {
         // Crushed: a pancake a moment, then slices.
         v.flat += dt;
         v.squash.scaling.set(1.7, 0.15, 1.7);
-        v.node.position.set(x, Math.max(0, Math.min(y, v.node.position.y)), 0);
+        v.node.position.set(x, Math.max(floor, Math.min(y, v.node.position.y)), 0);
         if (v.flat > 0.5) {
-          this.burst.burst({ center: new V3(x, Math.max(0.6, y + 0.4), 0), colour: v.colour, ...PARTY3D.BURST });
+          this.burst.burst({ center: new V3(x, Math.max(floor, y) + 0.6, 0), colour: v.colour, ...PARTY3D.BURST });
           v.out = true;
           v.node.setEnabled(false);
           v.shadow.setEnabled(false);
@@ -472,20 +517,18 @@
       v.turn += (-0.75 * a.facing - v.turn) * (1 - Math.exp(-10 * dt));
       v.yaw.rotation.y = v.turn;
       v.squash.scaling.set(a.scaleX, a.scaleY, a.scaleX);
-      // Its shadow on whatever's under it.
-      let floor = 0;
-      for (const s of STAGE) if (s.top <= y + 0.05 && Math.abs(x - s.x) < s.w / 2 && s.top > floor) floor = s.top;
-      v.shadow.position.set(x, floor + 0.03, 0);
-      v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - floor) * 0.1));
-      v.shadow.setEnabled(y < 25);
+      // Its shadow on the branch under it.
+      v.shadow.position.set(x, floor + 0.03, 0.3);
+      v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - floor) * 0.15));
+      v.shadow.setEnabled(y - floor < 5);
       if (v.cone) v.cone.position.y = 2.2 + 0.15 * Math.sin(this.clock * 4);
-      // Its face: hurt, winning, worried as the Big Apple comes for it, up high.
+      // Its face: hurt, winning, worried as the Big Apple comes for it, falling fast.
       v.hurt -= dt;
       const b = this.bossPose;
       let face = null;
       if (r.over && v.i === r.winner) face = "elated";
       else if (v.hurt > 0) face = "grimace";
-      else if (b && (b.harm || b.wind > 0.3) && Math.abs(b.x - x) < CR + 2.5) face = "o";
+      else if (b && (b.harm || b.wind > 0.3) && Math.hypot(b.x - x, b.y - y) < CR + 3) face = "o";
       else if (!a.grounded && a.vy < -8) face = "woah";
       v.face.set(face);
       if (r.over && v.i === r.winner) v.squash.position.y = 0.6 * Math.abs(Math.sin(this.clock * 7)); // a hop for joy
@@ -501,18 +544,20 @@
       const t = this.bossT;
       const p = (this.bossPose = pose(at, t));
       const B = this.boss;
-      // Rolling: turned as far as it's gone.
+      // Rolling: turned as far as it's gone (and upright again after).
       if (p.rolling) B.spin -= (p.x - B.x) / BR;
+      else B.spin += (2 * Math.PI * Math.round(B.spin / (2 * Math.PI)) - B.spin) * (1 - Math.exp(-8 * dt));
       B.x = p.x;
       // Winding up: squashed down, and shaking as it's about to go.
-      const wind = at.kind === "stomp" || (at.kind === "roll" && !p.rolling && p.land < Infinity) ? p.wind : 0;
-      const sq = 1 - 0.18 * wind * (p.harm || p.rolling ? 0 : 1);
+      const wind = (at.kind === "stomp" || at.kind === "roll") && !p.rolling && !p.air && p.land === Infinity ? p.wind : 0;
+      const sq = 1 - 0.18 * wind;
       const shake = wind > 0 && wind < 1 ? 0.08 * wind * Math.sin(this.clock * 50) : 0;
       B.node.position.set(p.x + shake, p.y - BR * (1 - sq), BOSS_Z);
       B.lean.rotation.z = B.spin;
       B.lean.scaling.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
-      B.shadow.position.set(p.x, 0.04, BOSS_Z);
-      B.shadow.scaling.setAll((BR / 0.85) * Math.max(0.3, 1 - (p.y - BR) * 0.05));
+      const floor = STAGE[floorUnder(p.x, p.y - BR + 0.05)].top;
+      B.shadow.position.set(p.x, floor + 0.04, BOSS_Z);
+      B.shadow.scaling.setAll((BR / 0.85) * Math.max(0.3, 1 - (p.y - BR - floor) * 0.08));
       // Its face: a frown, always; a moment of something else (a grimace
       // as it starts an attack, glee as it gets someone) and back.
       if (B.at !== at) {
@@ -526,7 +571,7 @@
         const kind = at.kind === "slam" ? "slam" : at.kind === "stomp" ? "stomp" : "roll";
         this.camFx.kick(SHAKE[kind]);
         if (this.active && this.state !== "left") navigator.vibrate?.(BUZZ[kind]);
-        this.puffs.puff(p.x, 0.05, 0.4, BR, BR * (kind === "slam" ? 2 : 1.2), 0.6);
+        this.puffs.puff(p.x, floor + 0.05, 0.4, BR, BR * (kind === "slam" ? 2 : 1.2), 0.6);
       }
       B.land = p.land;
       this._telegraph(at, p, t);
@@ -534,39 +579,64 @@
 
     _telegraph(at, p, t) {
       const s = t - at.t0;
+      const over = this.round.over;
       const show = (mesh, on, alpha) => {
         mesh.setEnabled(on);
         if (on) mesh.material.alpha = alpha;
       };
+      // A shade over the box from (x0, y0) to (x1, y1).
+      const box = (mesh, x0, y0, x1, y1) => {
+        mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, Z_BACK);
+        mesh.scaling.set(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+      };
       const pulse = (u) => (0.25 + 0.35 * u) * (0.8 + 0.2 * Math.sin(this.clock * (10 + 20 * u)));
-      const slam = at.kind === "slam" && s < at.tele + Rules.FALL && !this.round.over;
+      // A pounce: a column down onto its mark, from where it hangs.
+      const slam = at.kind === "slam" && s < at.tele + Rules.FALL && !over;
       show(this.column, slam, pulse(p.wind));
       show(this.mark, slam, 0.25 + 0.35 * p.wind);
       if (slam) {
-        this.column.position.set(at.x1, 7, Z_BACK);
-        this.column.scaling.set(2 * CR, 16, 1);
-        this.mark.position.set(at.x1, 0.05, 0.4);
+        box(this.column, at.x1 - CR, Y(at.f1) - CR + 0.3, at.x1 + CR, apexOf(at) + BR);
+        this.mark.position.set(at.x1, STAGE[at.f1].top + 0.05, 0.4);
         this.mark.scaling.setAll((CR / 0.85) * (0.4 + 0.6 * p.wind));
       }
-      const roll = at.kind === "roll" && (s < at.tele || p.rolling) && !this.round.over;
-      show(this.band, roll, p.rolling ? 0.45 : 0.1 + pulse(p.wind));
-      if (roll) {
-        this.band.position.set(0, BR, Z_BACK);
-        this.band.scaling.set(2 * C.APPLE_X_LIMIT + 2, 2 * BR, 1);
-      }
-      const stomp = at.kind === "stomp" && s < at.tele + (at.n - 1) * Rules.STOMP_GAP + 0.2 && !this.round.over;
-      show(this.strip, stomp, pulse(p.wind));
-      if (stomp) {
-        this.strip.position.set(0, WAVE_H, Z_BACK); // (up past the grass behind, its soft edges past the waves')
-        this.strip.scaling.set(2 * C.APPLE_X_LIMIT + 2, 2 * WAVE_H + 0.4, 1);
-      }
+      // A roll: its way, along each branch (as high as it is) and down off
+      // their ends, what's still to come of it.
+      const path = at.kind === "roll" && !over ? rollPath(at) : [];
+      const r = s - at.tele;
+      const ways = path.filter((q) => q.kind !== "pause" && q.t + q.d > r);
+      this.bands.forEach((mesh, k) => {
+        const q = ways[k];
+        show(mesh, !!q, r < 0 ? 0.1 + pulse(p.wind) : 0.35);
+        if (!q) return;
+        if (q.kind === "roll") {
+          const dir = Math.sign(q.x1 - q.x0);
+          box(mesh, q.x0 - dir * BR, STAGE[q.f].top, q.x1 + dir * BR, STAGE[q.f].top + 2 * BR);
+        } else {
+          const x1 = Math.max(-Rules.EDGE, Math.min(Rules.EDGE, q.x0 + q.vx * q.d));
+          box(mesh, Math.min(q.x0, x1) - BR, STAGE[q.f].top, Math.max(q.x0, x1) + BR, q.y0 + BR);
+        }
+      });
+      // A stomp: a strip along its row as high as its waves (and the next
+      // row down's, through its branch, with the way down).
+      const stomp = at.kind === "stomp" && s < at.tele + (at.n - 1) * Rules.STOMP_GAP + Rules.dropTime(at) + 0.2 && !over;
+      const rows = stomp ? [...new Set(waveTimes(at).map((w) => w.lv))] : [];
+      this.strips.forEach((mesh, k) => {
+        show(mesh, k < rows.length, pulse(p.wind));
+        if (k < rows.length) {
+          const top = STAGE.find((q) => q.level === rows[k]).top;
+          box(mesh, -C.APPLE_X_LIMIT - 1, top - 0.2, C.APPLE_X_LIMIT + 1, top + WAVE_H + 0.5);
+        }
+      });
+      const through = stomp && at.f1 !== at.f0;
+      show(this.drop, through, pulse(p.wind));
+      if (through) box(this.drop, at.x0 - CR, Y(at.f1) - CR + 0.3, at.x0 + CR, Y(at.f0));
       // The waves on their way (at the same time as the Big Apple).
       const waves = this.round.waves.filter((w) => t >= w.t0 && Math.abs(waveX(w, t)) < Rules.WAVE_END);
       this.waveMeshes.forEach((mesh, k) => {
         const w = waves[k];
         mesh.setEnabled(!!w);
         if (w) {
-          mesh.position.set(waveX(w, t), 0.1, FRONT - 0.1); // (in front of the grass the apples stand in)
+          mesh.position.set(waveX(w, t), STAGE.find((q) => q.level === w.lv).top + 0.1, w.lv ? -0.9 : FRONT - 0.1); // (in front of the apples, and the grass they stand in)
           const grow = Math.min(1, (t - w.t0) / 0.15);
           mesh.scaling.set(grow, grow, grow);
         }
@@ -574,10 +644,11 @@
     }
 
     // The camera: fixed, side on, back far enough to see the whole stage
-    // (its width, its top platform) on this screen; shaken by landings.
-    // The tree and the clouds kept to it: each as big on the screen, the
-    // tree's foot on the ground's back edge, as Branch Climber's lobby has
-    // them (seen square on, there).
+    // (its width, up to the canopy) on this screen; shaken by landings. On
+    // a tall screen, more of the canopy over it, and a little more grass.
+    // The tree, the side trees and the clouds kept to it, as Branch
+    // Climber's lobby has them (seen square on, there): the tree's foot on
+    // the ground's back edge, its canopy's bottom at the top of the stage.
     _aim(dt) {
       const cam = this.camera;
       const aspect = this.engine.getAspectRatio(cam);
@@ -585,20 +656,24 @@
       const halfH = (VIEW.top - VIEW.bottom) / 2;
       const D = Math.max(halfH / tanV, VIEW.x / (tanV * aspect));
       const cy = (VIEW.top + VIEW.bottom) / 2;
-      // On a tall screen there's sky to spare: the stage kept to the lower part of it.
       const spare = D * tanV - halfH;
-      cam.position.set(0, cy + spare * 0.8 + D * Math.sin(PITCH), -D * Math.cos(PITCH));
+      cam.position.set(0, cy + spare * 0.6 + D * Math.sin(PITCH), -D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
       // What's seen at the stage (z 0).
       this.viewHalfW = D * tanV * aspect;
-      this.viewBottom = VIEW.bottom - 0.2 * spare;
-      const viewTop = VIEW.top + 1.8 * spare;
+      this.viewBottom = VIEW.bottom - 0.4 * spare;
+      const viewTop = (this.viewTop = VIEW.top + 1.6 * spare);
       // z back, as much bigger than at the ground's back edge as it is farther.
       const { y, z } = cam.position;
       const far = (zb) => (zb - z) / (BACK - z);
       const k = far(COLUMN_Z);
+      const k0 = (COLUMN_Z - z) / -z; // (as at the stage)
       this.tree.position.set(0, y - y * k, COLUMN_Z);
-      this.tree.scaling.setAll(((VIEW.x + 3) / COLUMN_R) * k);
+      this.tree.scaling.setAll(SCALE * k0);
+      for (const t of this.sideTrees) {
+        t.position.set(t.side * (SIDE_X + TRUNK_R * SCALE) * k0, y - y * k, COLUMN_Z);
+        t.scaling.setAll(SCALE * k0);
+      }
       const kc = far(CLOUD_Z);
       this.sky = { left: -this.viewHalfW * kc, right: this.viewHalfW * kc, bottom: y - y * kc, top: y + (viewTop - y) * kc, unit: (kc * (viewTop - this.viewBottom)) / (2 * C.CAMERA_HALF_HEIGHT) };
       this.camFx.apply(cam, dt, this.clock);
