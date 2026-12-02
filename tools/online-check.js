@@ -501,7 +501,7 @@ const play = (steer, swipe) => `(() => {
       await a.until("royale.online.room.won === 1", "the vote winner");
     } else {
       const picks = await a.run(`[...document.querySelectorAll('#room [data-pick]')].map((el) => el.dataset.pick)`);
-      check(picks.length === 7 && picks.includes(GAME), `the host's picks: ${picks.join(", ")}`);
+      check(picks.length === (await a.run("ONLINE_GAMES.length")) && picks.includes(GAME), `the host's picks: ${picks.join(", ")}`);
       check(await b.run(`!document.querySelector('#room [data-room="go"], #room [data-pick]')`), "only the host can pick or start");
       check(await a.run(`document.querySelector('#vote').hidden`), "private rooms have no vote");
       await a.run(`document.querySelector('#room [data-pick="${GAME}"]').click()`);
