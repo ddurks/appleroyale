@@ -662,7 +662,8 @@ body.falling #names {
   border-radius: 8px;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
 }
-/* A single player game's best, at the right. */
+/* A single player game's best, at the right, under "Best:" in a red box,
+   rounded as the small Menu button. */
 #games .which button .best {
   flex: none;
   font-weight: inherit;
@@ -670,7 +671,13 @@ body.falling #names {
   text-align: center;
 }
 #games .which button .best small {
-  font-size: 0.6em;
+  width: fit-content;
+  margin: 0 auto 6px;
+  padding: 3px 8px 1px;
+  font-size: 0.8em;
+  opacity: 1;
+  background: #d8262b;
+  border-radius: 7px;
 }
 /* Apple Royale online's trophy, turning: tools/trophy-sprite.js's frames
    side by side, stepped through. */
