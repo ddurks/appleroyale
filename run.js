@@ -1,10 +1,7 @@
-// Apple Run: roll along the tree's branches, Temple Run style. The apple
-// rolls on by itself, faster and faster; the branch is laid out ahead at
-// random — straights that end in a corner, with gaps and low boughs on the
-// way. Swipe left / right to take a corner, up to jump a gap, down to duck
-// a bough (arrow keys or WASD on a keyboard). The score is how far you got.
-// You're a small apple deep inside the tree: big limbs and leaves all round,
-// and the canopy enclosing it all, sky peeking through.
+// Apple Run: roll along the tree's branches, Temple Run style, faster and
+// faster. The branch is laid out ahead at random: straights ending in a
+// corner, with gaps and low boughs. Swipe left / right to turn, up to jump,
+// down to duck (arrows / WASD). The score is the distance.
 
 // Needs common.js, logo.js and sliceBurst.js.
 
@@ -13,11 +10,9 @@
 
   const BRANCH_R = 2.2; // the branch's radius; its top is y 0
 
-  // It gets harder the farther you've rolled. Faster: quickly from
-  // SPEED_START to SPEED_FAST (about a minute), then creeping up towards
-  // SPEED_MAX. And tighter (hardness, 0 easiest to 1): shorter straights,
-  // more obstacles and closer together, nearer the corners, and a gap now
-  // and then straight after a bough. Each pair below is easiest, hardest.
+  // Harder with distance. Speed: SPEED_START to SPEED_FAST in about a
+  // minute, then creeping towards SPEED_MAX. hardness (0 to 1) tightens the
+  // layout; each pair below is [easiest, hardest].
   const SPEED_START = 12;
   const SPEED_FAST = 24;
   const SPEED_MAX = 34;
@@ -60,7 +55,7 @@
   const HOW_TO = "Swipe ← → to turn\n↑ jump  ·  ↓ duck\n\nTap to start";
 
   // A leaf's scale (as modelled it's 3.7 long, its stem end 1.53 below its
-  // origin): big cartoon leaves, about two and a half apples long.
+  // origin).
   const LEAF = 1.2;
   const LEAF_STEM = 1.53;
   const TREE_AWAY = new V3(0, 0, 100000); // where the backdrop's tree stands, out of sight
@@ -74,35 +69,26 @@
 
 
   // ─── Inside the tree ─────────────────────────────────────────────────
-  // All round is the Apple Toss tree (assets/tosstree_inside.glb: no canopy
-  // ball or trunk, and its leaves turned to face in) seen from the middle of
-  // its canopy: the fronts of its leaves, apples hanging among them, and the
-  // sky through the gaps above; below, it all goes down into dark green. It's
-  // drawn once into a cube (_buildSky). The branch you're on and what grows
-  // off it fade into exactly that with distance; the great limbs further off
-  // just appear, far away. Anything well below the branch goes into the dark
-  // green just as the backdrop does at that angle, so a limb going down is
-  // lost in the dark on exactly the backdrop's line.
+  // The backdrop is the Apple Toss tree (assets/tosstree_inside.glb) seen
+  // from the middle of its canopy, drawn once into a cube (_buildSky). The
+  // branch and what grows off it fade into that with distance; the far limbs
+  // don't. Anything well below the branch darkens exactly as the backdrop
+  // does at that angle, so a limb going down is lost on the backdrop's line.
 
   const SURROUND_GLSL = `
   uniform samplerCube sky;
   const vec3 DEPTHS = vec3(0.03, 0.09, 0.03); // the dark green the tree goes down into
   uniform float farFade; // 1 fades out with distance, 0 doesn't (no semicolons in shader comments: Babylon splits lines on them)
-  // How dark it is looking way d: from a little below level, down.
   float depths(vec3 d) {
     return 1.0 - smoothstep(-0.55, -0.12, d.y);
   }
   vec3 surround(vec3 d) {
     vec3 tree = textureCube(sky, vec3(d.x, -d.y, d.z)).rgb; // the probe's cube comes out upside down
-    // The leaves (and apples) deep in the canopy, darker, as in Royale's
-    // tree: all but the sky and clouds between them (as blue as they are
-    // anything else).
+    // Darken all but the sky (as blue as it is anything else).
     float open = smoothstep(0.0, 0.08, tree.b - max(tree.r, tree.g) + 0.08);
     tree *= mix(${LEAF_DEEP}, 1.0, open);
     return mix(tree, DEPTHS, depths(d));
   }
-  // Colour c of something at world, seen from eye: faded into the backdrop
-  // with distance, and well below the branch, darkened as the backdrop is.
   vec3 inTree(vec3 c, vec3 world, vec3 eye) {
     vec3 d = normalize(world - eye);
     c = mix(c, surround(d), farFade * smoothstep(${FADE_NEAR}.0, ${FADE_FAR}.0, length(world - eye)));
@@ -165,11 +151,10 @@
   ${LIGHT_GLSL}
   void main() {
     float lit = 0.4 + 0.6 * max(dot(normalize(vNormal), LIGHT), 0.0);
-    vec3 c = texture2D(bark, vUV).rgb * vColor * lit; // its paint: lighter along the top of the branch you roll on
+    vec3 c = texture2D(bark, vUV).rgb * vColor * lit;
     gl_FragColor = vec4(inTree(c, vWorld, eye), 1.0);
   }`;
-  // Leaves: each its own shade; lit either side, brighter with the light
-  // shining through from behind.
+  // Leaves: lit either side, brighter with the light shining through.
   BABYLON.Effect.ShadersStore.leafFragmentShader = `
   precision highp float;
   uniform vec3 eye;
@@ -186,14 +171,12 @@
     vec3 toEye = normalize(eye - vWorld);
     if (dot(n, toEye) < 0.0) n = -n;
     float lit = 0.42 + 0.5 * max(dot(n, LIGHT), 0.0) + 0.25 * max(dot(-n, LIGHT), 0.0);
-    // the leaf's paint (lighter blade, darker edges and creases) under its
-    // picture's brushwork (assets/leaf.png), each leaf a shade of its own
     vec3 paint = vColor * pow(texture2D(picture, vUV).rgb, vec3(2.2));
     vec3 c = pow(paint, vec3(1.0 / 2.2)) * mix(0.8, 1.15, vTint) * lit;
     gl_FragColor = vec4(inTree(c, vWorld, eye), 1.0);
   }`;
 
-  // Wood: limbs gathered into one mesh (limb after limb, then mesh()).
+  // Limbs gathered into one mesh (limb after limb, then mesh()).
   class Wood {
     constructor() {
       this.positions = [];
@@ -203,11 +186,9 @@
       this.indices = [];
     }
 
-    // A limb along a path of points, radius(t) for t 0 → 1 along it, lumpy
-    // with bark; capped at both ends. A flat top (the branch you roll on)
-    // keeps the lumps to its sides, so the top stays where the apple rolls,
-    // and smooths them away at the ends, so its pieces meet without a step;
-    // and it's painted lighter along its top, the way to go.
+    // A capped, lumpy limb along a path, radius(t) for t 0 → 1. flatTop (the
+    // branch you roll on) keeps the lumps off its top and its ends, so pieces
+    // meet without a step, and paints its top lighter.
     limb(path, radius, flatTop = false, SIDES = 18) {
       const { positions, normals, uvs, colors, indices } = this;
       const first = positions.length / 3;
@@ -215,12 +196,11 @@
       for (let i = 1; i < path.length; i++) lens.push(lens[i - 1] + V3.Distance(path[i], path[i - 1]));
       const total = lens[lens.length - 1];
       const seed = 6.28 * Math.random();
-      // Each ring's frame carried on from the last (so it never flips and
-      // pinches where the limb turns upright).
+      // Each ring's frame carried on from the last, so it never flips and
+      // pinches where the limb turns upright.
       const inner = (i) => path[i + 1].subtract(path[i - 1]).normalize();
-      // At an end, the way the path is really going there (the last chord
-      // turned on by as much as the path turns over it), not just the chord's
-      // way, so a bend's ends sit square against the straights they meet.
+      // At an end, the last chord turned on by as much as the path turns over
+      // it, so a bend's ends sit square against the straights they meet.
       const tangent = (i) => {
         if (path.length < 3) return path[path.length - 1].subtract(path[0]).normalize();
         if (i === 0) return path[1].subtract(path[0]).normalize().scale(2).subtract(inner(1)).normalize();
@@ -257,7 +237,6 @@
           }
         }
       }
-      // the ends, flat
       for (const [i, sign] of [[0, -1], [path.length - 1, 1]]) {
         const f = frames[i];
         const centre = positions.length / 3;
@@ -265,7 +244,6 @@
         normals.push(f.t.x * sign, f.t.y * sign, f.t.z * sign);
         uvs.push(0.5, 0.5);
         colors.push(1, 1, 1, 1);
-        // wound to face out of its own end
         for (let k = 0; k < SIDES; k++) {
           const ring = first + i * (SIDES + 1) + k;
           indices.push(centre, sign < 0 ? ring : ring + 1, sign < 0 ? ring + 1 : ring);
@@ -287,14 +265,11 @@
     }
   }
 
-  // A smooth curve through a few points.
   const curve = (pts, per = 8) => BABYLON.Curve3.CreateCatmullRomSpline(pts, per).getPoints();
 
-  // A ball of n leaves laid like the Apple Toss tree's: evenly round the
-  // top and sides of a small ball (a spiral, each a golden angle on from the
-  // last), each leaf's face turned outward and its tip hanging down and a
-  // little out, so they overlap like shingles and show their faces from
-  // outside. Adds a matrix per leaf to `out`.
+  // A ball of n leaves, as on the Apple Toss tree: a golden-angle spiral
+  // round a small ball, faces out, tips hanging down and a little out so
+  // they overlap like shingles. Adds a matrix per leaf to `out`.
   function leafClump(out, centre, n = 6) {
     const radius = 3.7 * LEAF * (0.18 + 0.045 * n); // snug round so few
     const golden = Math.PI * (3 - Math.sqrt(5));
@@ -316,12 +291,11 @@
     }
   }
 
-  // The tree grows by one rule, over and over: a limb sends off smaller
-  // ones, each FORK_SCALE its size and turned FORK from it, one to each side.
+  // Each fork: a smaller limb to each side, FORK_SCALE the size, turned FORK.
   const FORK = 0.66; // radians
   const FORK_SCALE = 0.62;
-  // The great limbs standing all round each straight: how many, and how far
-  // off to either side; those nearer than LIMB_LINKED reach a branch across.
+  // The great limbs round each straight: how many, and how far off either
+  // side; those nearer than LIMB_LINKED reach a branch across.
   const LIMBS = 9;
   const LIMB_NEAR = 22;
   const LIMB_FAR = 150;
@@ -329,10 +303,9 @@
   const UP = new V3(0, 1, 0);
   const turned = (v, angle) => V3.TransformNormal(v, BABYLON.Matrix.RotationY(angle));
 
-  // n leaves (an odd few) fanned flat from a twig's tip, faces up: one
-  // straight on, smaller ones each side. None reaches back the way `keepOff`
-  // doesn't point (towards the branch you roll on). Adds a matrix per leaf
-  // to `out`.
+  // n leaves (an odd few) fanned flat from a twig's tip, faces up, none
+  // reaching back against `keepOff` (towards the branch). Adds a matrix per
+  // leaf to `out`.
   function leafFan(out, base, along, keepOff, size, n) {
     let side = V3.Cross(UP, along);
     if (side.lengthSquared() < 1e-3) side = new V3(1, 0, 0);
@@ -350,13 +323,10 @@
     }
   }
 
-  // A spray off the branch's side: a twig reaching out level or downward
-  // (never up over the way you roll), drooping a little to its end, a fan
-  // of leaves at its tip; and, `depth` times over, two smaller sprays
-  // forking from along it, the first to the side `way` (±1), the next to
-  // the other, never back towards the branch (`out` points away from it).
-  // Its leaves are `size` times a leaf's, `fan` to a tip. Adds its wood to
-  // `wood`, its leaves to `leaves`.
+  // A twig off the branch's side (never up over the way you roll), a fan of
+  // `fan` leaves at its tip, `size` times a leaf; `depth` times over, two
+  // smaller sprays fork from it, first to side `way` (±1), never back
+  // towards the branch (`out` points away from it).
   function spray(wood, leaves, base, dir, out, len, r, depth, way, size, fan) {
     const path = curve([base, base.add(dir.scale(0.5 * len)).add(UP.scale(-0.015 * len)), base.add(dir.scale(len)).add(UP.scale(-0.06 * len))], 4);
     wood.limb(path, (t) => r * (1 - 0.55 * t), false, 8);
@@ -374,9 +344,8 @@
     });
   }
 
-  // A bough of a far limb's crown: it arcs out and up and, at its end,
-  // forks in two, `depth` times over; a ball of leaves at each last end.
-  // Adds its wood to `wood`, its leaves to `clumps`.
+  // A bough of a far limb's crown, forking in two `depth` times over, a
+  // ball of leaves at each last end.
   function fork(wood, clumps, base, dir, len, r, depth) {
     const path = curve([base, base.add(dir.scale(0.5 * len)).add(UP.scale(0.04 * len)), base.add(dir.scale(len)).add(UP.scale(0.18 * len))], 4);
     wood.limb(path, (t) => r * (1 - (1 - FORK_SCALE) * t), false, 10);
@@ -389,8 +358,7 @@
     for (const to of [1, -1]) fork(wood, clumps, end, turned(along, to * FORK).add(UP.scale(0.2)).normalize(), FORK_SCALE * len, FORK_SCALE * r, depth - 1);
   }
 
-  // A mode of the title page (royale.js plays it): built once, on the page's
-  // engine, the first time it's chosen (create); then enter() each time.
+  // A solo mode royale.js plays: create() once, then enter() each time.
   class Run {
     static async create(engine, canvas) {
       const run = new Run(engine, canvas);
@@ -420,8 +388,6 @@
       dome.isPickable = false;
       dome.material = new BABYLON.ShaderMaterial("domeMat", scene, "dome", { attributes: ["position"], uniforms: ["worldViewProjection"], samplers: ["sky"] });
       const barkTex = new BABYLON.Texture("./assets/bark.png", scene);
-      // Wood and leaves: the branch's own, fading with distance, and the far
-      // limbs', which don't.
       const wood = (name, farFade) => {
         const m = new BABYLON.ShaderMaterial(name, scene, "wood", {
           attributes: ["position", "normal", "uv", "color"],
@@ -466,13 +432,12 @@
       this._restart();
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
       // Ready when everything's drawable, so the fall in isn't over while the
-      // shaders are still being made.
+      // shaders compile.
       await new Promise((r) => scene.executeWhenReady(r));
       window.run = this; // handy for debugging in the console
     }
 
-    // In from the title, the logo's apple (fitted in `band`) falling onto the
-    // branch.
+    // In from the title, the logo's apple (fitted in `band`) falling in.
     enter(band) {
       this.active = true;
       paintApple(this.body, appleColour());
@@ -486,8 +451,7 @@
       this._msg("");
     }
 
-    // A frame while leaving (not drawn here: royale.js takes its picture):
-    // the game stopped where it was, the camera swung up into the tree, f
+    // A frame while leaving (royale.js renders it): the camera swung up, f
     // (0 to 1) of the way, the intro's aim backwards.
     out(dt, f) {
       this.outF = f;
@@ -495,7 +459,6 @@
       this.outF = 0;
     }
 
-    // A frame: the game, then what's drawn over it (`over`), then the logo.
     frame(dt, over) {
       this._update(dt);
       this.scene.render();
@@ -503,8 +466,8 @@
       this.intro.render();
     }
 
-    // The tree, stood on a field far off where it's never seen directly, and
-    // drawn once from the middle of its canopy into a cube: the backdrop.
+    // The backdrop: the tree, stood far off out of sight, drawn once from
+    // the middle of its canopy into a cube.
     _buildSky(container, hemi) {
       const scene = this.scene;
       container.addAllToScene();
@@ -520,8 +483,8 @@
       probe.cubeTexture.clearColor = this.scene.clearColor.clone();
       const shown = [...parts, field];
       probe.renderList.push(...shown);
-      // Lit from all round while it's drawn (the leaves overhead face down, in
-      // at you), as with the sun coming through, so the leaves' paint shows.
+      // Lit from all round while drawn (the leaves overhead face down), so
+      // their paint shows.
       let ground;
       probe.cubeTexture.onBeforeRenderObservable.add(() => {
         ground = hemi.groundColor;
@@ -529,7 +492,7 @@
       });
       probe.cubeTexture.onAfterRenderObservable.add(() => (hemi.groundColor = ground));
       // Drawn here, not by the scene (it wouldn't for a cube only shaders
-      // use): a couple of times once the whole tree is ready for it, then kept.
+      // use): twice once the tree is ready, then kept.
       scene.reflectionProbes.splice(scene.reflectionProbes.indexOf(probe), 1);
       let drawn = 0;
       const watch = scene.onAfterRenderObservable.add(() => {
@@ -542,8 +505,8 @@
 
     _addApple(container) {
       const scene = this.scene;
-      // body (where it is, which way it heads, the duck squash) ← spin (the
-      // roll, about the body's centre) ← the model, origin at its feet
+      // body (position, heading, squash) ← spin (the roll) ← the model,
+      // origin at its feet
       this.body = new BABYLON.TransformNode("apple", scene);
       this.spin = new BABYLON.TransformNode("appleSpin", scene);
       this.spin.parent = this.body;
@@ -556,15 +519,14 @@
       this.appleH = max.y - min.y; // feet to leaf tips
     }
 
-    // The tree's leaf (assets/leaf.glb, as modelled: 3.7 long, its tip up
-    // +y and its face along z), to dress the branches with copies of.
+    // The leaf (assets/leaf.glb: 3.7 long, tip up +y, face along z).
     _takeLeaf(container) {
       const leaf = container.meshes.find((m) => m.getTotalVertices() > 0);
       const vd = new BABYLON.VertexData();
       vd.positions = leaf.getVerticesData("position");
       vd.normals = leaf.getVerticesData("normal");
-      vd.uvs = leaf.getVerticesData("uv"); // its place on its picture
-      vd.colors = leaf.getVerticesData("color"); // its paint
+      vd.uvs = leaf.getVerticesData("uv");
+      vd.colors = leaf.getVerticesData("color");
       vd.indices = leaf.getIndices();
       this.leafData = vd;
     }
@@ -660,11 +622,10 @@
 
     // ─── The branch ────────────────────────────────────────────────────
 
-    // The next straight, from the end of the last: its corner, and the gaps
-    // and boughs on the way, spaced by how fast you'll be going.
+    // The next straight: its corner, gaps and boughs, spaced by the speed
+    // you'll have there.
     _addSeg() {
       const prev = this.segs[this.segs.length - 1];
-      // As fast and as hard as it'll be when you get there.
       const speed = speedAt(this.built);
       const h = hardness(this.built);
       const mix = ([easy, hard]) => easy + (hard - easy) * h;
@@ -715,11 +676,10 @@
       const side = dirOf(seg.h + 1);
       const at = (s, y = 0, x = 0) => seg.p.add(d.scale(s)).add(side.scale(x)).add(new V3(0, y, 0));
       const R = BRANCH_R;
-      const wood = new Wood(); // all of its own: the branch, its bend, sprays and boughs
+      const wood = new Wood();
       const leaves = [];
-      // The wood between the gaps, from the end of the last bend to the start
-      // of this one, and the bend: a quarter circle round onto the next
-      // straight, meeting both pieces end to end.
+      // The wood between the gaps, then the bend: a quarter circle onto the
+      // next straight.
       const cuts = seg.obstacles.filter((o) => o.type === "gap").map((o) => o.s);
       let from = seg.first ? -R : BEND_R;
       for (const to of [...cuts, seg.len - BEND_R]) {
@@ -737,10 +697,7 @@
       wood.limb(bend, () => R, true);
       seg.bend = { centre, d, next };
 
-      // A few sprays off the sides (spray): one side then the other, evenly
-      // spaced, each swept on the way you're going, level or downward; of
-      // all sizes (the longer forking the more), their leaves bigger or
-      // smaller and one, three or five to a tip.
+      // Sprays off alternate sides, evenly spaced, swept forward.
       let k = Math.floor(4 * Math.random());
       for (let s = 3 + 8 * Math.random(); s < seg.len - 3; s += 13, k++) {
         if (cuts.some((c) => s > c - 2 && s < c + GAP + 2)) continue;
@@ -753,8 +710,7 @@
         spray(wood, leaves, at(s, -0.5 * R, x * 0.7 * R), dir, side.scale(x), len, 0.2 + 0.045 * len, depth, x, 0.7 + 0.6 * Math.random(), fan);
       }
 
-      // A bough: a twig arching over the branch from one side, low enough that
-      // you duck under it, leafy at its free end.
+      // A bough arching low over the branch from one side.
       for (const o of seg.obstacles) {
         if (o.type !== "bough") continue;
         const x = Math.random() < 0.5 ? -1 : 1;
@@ -772,13 +728,10 @@
       own.material = this.bark;
       seg.meshes.push(own);
 
-      // All round, near and far, great limbs of the tree climbing out of
-      // the chasm in one long lean (more of them nearer), each crowned where
-      // it reaches the light with three boughs (forking again, the nearer
-      // ones: fork), leafy at their ends; and the nearer ones with a branch
-      // reaching across to this straight. Only where they keep clear of the
-      // branch you're on (and _addSeg takes away any that a later straight
-      // would run into).
+      // Great limbs all round, climbing from the depths, crowned with three
+      // boughs; the nearer ones reach a branch across to this straight. Only
+      // where they keep clear of the branch (_addSeg removes any a later
+      // straight would run into).
       seg.limbs = [];
       for (let i = 0; i < LIMBS; i++) {
         const s = seg.len * Math.random();
@@ -786,8 +739,8 @@
         const x = (Math.random() < 0.5 ? -1 : 1) * (LIMB_NEAR + (LIMB_FAR - LIMB_NEAR) * far);
         const top = 12 + 30 * Math.random();
         const lean = (Math.random() < 0.5 ? 1 : -1) * (10 + 14 * Math.random());
-        // From far enough down that, even seen from as far off as they're
-        // built, their foot is well into the dark below.
+        // From deep enough that, seen from as far as they're built, their
+        // foot is in the dark.
         const path = curve([at(s - 1.6 * lean, -350, x * 1.25), at(s - 0.45 * lean, -90, x * 1.07), at(s, -20, x), at(s + 0.35 * lean, top, x * 0.93)], 10);
         const R0 = 4 + 12 * Math.random() ** 1.5; // some of them giants
         const limb = { near: path.filter((q) => Math.abs(q.y) < 12), r: R0, meshes: [] };
@@ -798,7 +751,7 @@
         const clumps = [];
         const end = path[path.length - 1];
         const axis = end.subtract(path[path.length - 2]).normalize();
-        const round = 2.4 * i; // which ways its three boughs go
+        const round = 2.4 * i;
         for (let b = 0; b < 3; b++) {
           const a = round + (2 * Math.PI * b) / 3;
           const dir = axis.scale(0.62).add(new V3(0.78 * Math.cos(a), 0, 0.78 * Math.sin(a))).normalize();
@@ -821,8 +774,8 @@
       if (leaves.length) seg.meshes.push(this._leaves(leaves));
     }
 
-    // One mesh drawing a leaf at each of the matrices, on its own copy of the
-    // leaf (meshes sharing one can't each have their own leaves).
+    // A leaf at each of the matrices, on its own copy of the leaf (meshes
+    // sharing one can't each have their own thin instances).
     _leaves(matrices, material = this.leafMat) {
       const m = new BABYLON.Mesh("leaves", this.scene);
       this.leafData.applyToMesh(m);
@@ -833,14 +786,13 @@
       return m;
     }
 
-    // Whether a far limb, where it passes the branch's level, comes near a
-    // straight (its wood, the apple's way along it, or the camera behind), or
-    // its branch across to its own straight runs into another.
+    // Whether a far limb, at the branch's level, or its branch across, comes
+    // near a straight (including the camera behind).
     _crosses(limb, seg) {
       return this._passes(limb.near, limb.r + BRANCH_R + 12, seg) || (!!limb.link && this._passes(limb.link, 1 + BRANCH_R + 3, seg));
     }
 
-    // Whether any of the points comes within `clear` of a straight, seen from above.
+    // Whether any point is within `clear` of a straight, seen from above.
     _passes(points, clear, seg) {
       const d = dirOf(seg.h);
       return points.some((q) => {
@@ -849,13 +801,9 @@
       });
     }
 
-    // The way for a branch from a far limb to the straight it stands by, not
-    // at a gap or a bough. More often than not it forks off the limb well
-    // below and climbs at a slant, as a real tree's boughs do, sagging a
-    // little before it sweeps up to meet the straight from underneath. The
-    // rest leave the limb a little below the straight's level and come
-    // across in one shallow sweep into its side, below its top (never
-    // rolled over). Null if there's nowhere for it to go.
+    // The path for a branch from a far limb to its straight, away from gaps
+    // and boughs: either rising from well below to meet it underneath, or a
+    // shallow sweep into its side below the top. Null if there's no room.
     _link(seg, at, limbPath, limbR) {
       const d = dirOf(seg.h);
       const side = dirOf(seg.h + 1);
@@ -913,17 +861,13 @@
       this.face.set(from > 0 ? "o" : null);
     }
 
-    // Falling: stretched the faster it goes. Landed: squashed flat, its feet
-    // kept on the branch, easing back to round; then it's ready.
     _drop(dt) {
       const step = this.drop.update(dt);
       if (step === "land") this.face.set(null);
       if (step === "ready") this.state = "ready";
     }
 
-    // The opening (logo.js Intro): the camera tipped up to the leaves above,
-    // coming down as the logo's apple falls onto the branch (_draw, which
-    // aims the camera); there, ours takes over with the landing.
+    // The logo's apple (logo.js Intro) has landed: ours takes over.
     _landed() {
       this._startDrop(0);
       this.body.setEnabled(true);
@@ -945,9 +889,8 @@
       }
       this.duck = Math.max(0, this.duck - dt);
 
-      // The corner: the last swipe left or right from TURN_EARLY before it
-      // to just past it decides. Its way takes it; the other way, or none,
-      // and you're off the end.
+      // The corner: the last swipe from TURN_EARLY before it decides; the
+      // wrong way, or none, and you're off.
       if (this.s >= seg.len && this.turnWant) {
         if (this.turnWant !== seg.turn) return this._die("side", this.turnWant);
         return this._turn();
@@ -966,7 +909,6 @@
       this._hud();
     }
 
-    // Onto the next straight, from wherever you'd got to past the corner.
     _turn() {
       const before = this._pos();
       const seg = this.segs.shift();
@@ -978,21 +920,18 @@
       this._fill();
     }
 
-    // Straights laid on ahead until the branch reaches past where it fades out.
     _fill() {
       if (!this.segs.length) this._addSeg();
       while (this.segs.reduce((n, seg) => n + seg.len, 0) - this.s < AHEAD) this._addSeg();
     }
 
-    // The straight you've just left stays until you're well away from it.
     _dropSegLater(seg) {
       if (this.behind) this._dropSeg(this.behind);
       this.behind = seg;
     }
 
-    // How far the top of a bend lies below the straights' level at a point:
-    // the apple runs straight to the corner, so over the bend it's off the
-    // bend's middle, where its round top is a little lower.
+    // How far the bend's top lies below the straights' level at q: the apple
+    // runs straight to the corner, off the bend's middle, where it's lower.
     _bendDip(q) {
       let dip = 0;
       for (const seg of [this.segs[0], this.behind]) {
@@ -1022,9 +961,8 @@
       else v = d.scale(this.speed * 0.7);
       v.y += this.vy;
       this.fall = { p, v };
-      // However it goes, it ends in slices: at once against a bough; against
-      // the cut end of the branch across a gap; and off a corner or the end,
-      // as it leaves the bottom of the screen, tossed back up into view.
+      // It ends in slices: at once against a bough; against the far side of
+      // a gap; or off the screen's bottom, tossed back up into view.
       if (how === "bough") this._burst(p, 3, 5.5, d.scale(-1));
       else if (how === "gap") {
         const gap = seg.obstacles.find((o) => o.type === "gap" && this.s > o.s && this.s < o.s + GAP);
@@ -1040,8 +978,8 @@
       this._hud();
     }
 
-    // The apple gone, its slices flying from p: up (as hard as upMin…upMax,
-    // sliceBurst's measure) and the way `dir` points, or outwards all round.
+    // The apple's slices flying from p: up (upMin…upMax, sliceBurst's
+    // measure) and towards `dir`, or all round if null.
     _burst(p, upMin, upMax, dir) {
       this.body.setEnabled(false);
       this.sliceBurst.burst({ center: p, colour: appleColour(), lifetimeMs: 2500, radialMin: 0.7, radialMax: 2.0, upMin, upMax, planarDir: dir, planarJitter: 0.9, gravity: -GRAVITY });
@@ -1080,7 +1018,6 @@
         this.body.scaling.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
         p = ground.add(new V3(0, this.drop.y + APPLE_R * sy, 0));
       } else {
-        // Ducked flat on the branch; stretched tall on the way up from a jump.
         const squash = this.duck > 0 && this.y === 0 ? DUCK_SCALE : 1 + JUMP_STRETCH * Math.max(0, this.vy / JUMP_V);
         sy = this.body.scaling.y + (squash - this.body.scaling.y) * Math.min(1, 25 * dt);
         this.body.scaling.set(1 + 0.5 * (1 - sy), sy, 1 + 0.5 * (1 - sy));
@@ -1094,7 +1031,7 @@
       this.shadow.position.set(ground.x, ground.y + 0.03, ground.z);
       this.shadow.scaling.setAll(Math.max(0.4, 1 - (this.state === "drop" ? this.drop.y : this.y) / 6));
 
-      // Behind and above, looking on down the branch; it stays up when you fall.
+      // The camera stays put when you fall.
       const fwd = new V3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       const tall = this.engine.getRenderHeight() > this.engine.getRenderWidth();
       const back = tall ? 12 : 9.5;
@@ -1106,7 +1043,7 @@
       if (this.state === "intro") {
         this.intro.update(dt, ground, this.appleH);
         this.intro.aim(this.camera);
-        // Landed: ours is there from this same frame, squashed.
+        // Landed: ours is there from this same frame.
         if (!this.intro.running) {
           this._landed();
           this._drop(0);

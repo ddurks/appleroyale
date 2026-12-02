@@ -1,31 +1,27 @@
-// Apple Ninja: apples are tossed up against the sky, Fruit Ninja style; swipe
-// across them to slice them in two. Each one sliced is a point, three or
-// more in one go a combo worth as many again. Three apples let fall, or one
-// bomb sliced, ends the game.
+// Apple Ninja: swipe to slice tossed apples, Fruit Ninja style. A point
+// each; three or more in one go is a combo worth as many again. Three
+// apples let fall, or one bomb sliced, ends the game.
 
 // Needs common.js and logo.js.
 
 (function () {
   "use strict";
 
-  // The view where the apples fly (its middle the origin): at least this
-  // tall and this wide, so an apple's about as big on a phone held upright
-  // as on a wide screen.
+  // The view at z 0: at least this tall and wide, so an apple's about as
+  // big on a portrait screen as on a landscape one.
   const VIEW_MIN_H = 13;
   const VIEW_MIN_W = 9.5;
   const FOV = 0.8;
   const GRAVITY = 24;
 
-  // A toss: from under the screen, up to somewhere in APEX (shares of the
-  // view's height) and down again, across no more than REACH either side.
-  const START_BELOW = 2.2; // under the bottom edge, out of sight
+  // A toss: from under the screen, up to APEX (shares of the view's
+  // height) and down, within REACH either side.
+  const START_BELOW = 2.2; // under the bottom edge
   const APEX = [0.55, 0.85]; // under the score and Menu
   const REACH = 8;
   const DEPTH = 0.9; // each a little nearer or farther, so two don't share a place
   const SPIN = [1, 3.5]; // rad/s, either way, face on
 
-  // The waves: more apples to a wave and less time between waves the further
-  // you get, bombs coming in after the first few.
   const WAVE_MAX = 5; // apples in one wave, at the most
   const WAVE_GROW = 4; // waves for each one more that a wave may hold
   const STAGGER = 0.18; // seconds between a wave's tosses, when they don't go up together
@@ -44,7 +40,7 @@
   const SPLIT = 3.2; // how fast the halves part
   const TURN = [2.5, 4.5]; // …and turn their cut faces to you (rad/s)
 
-  // The blade: a ribbon after your finger, thinning to nothing.
+  // The blade: a ribbon after your finger.
   const BLADE_N = 32; // points
   const BLADE_LIFE = 0.18; // seconds a point lasts
   const BLADE_W = 0.22; // half its width at the finger
@@ -65,12 +61,12 @@
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── The apple, in pieces ────────────────────────────────────────────
-  // A part is plain triangles, three vertices each: pos, nrm, and `more`,
-  // `per` numbers a vertex (4 a colour, 2 a place on the face's picture).
+  // A part is unindexed triangles: pos, nrm, and `more`, `per` numbers a
+  // vertex (4: a colour, 2: a UV).
 
-  // The apple model as parts about its body's middle, standing as modelled:
-  // `solid`, everything but the face, coloured by vertex (the body's
-  // triangles first, `body` of them), and `face`.
+  // The apple model as parts about its body's middle: `solid`, everything
+  // but the face, vertex-coloured (the body's `body` triangles first), and
+  // `face`.
   function bakeApple(container) {
     const inst = container.instantiateModelsToScene((n) => `bake_${n}`, false);
     for (const ag of inst.animationGroups) ag.stop();
@@ -109,7 +105,6 @@
     const { pos, nrm, more, per } = part;
     const halves = [1, -1].map(() => ({ pos: [], nrm: [], more: [], per }));
     const seam = []; // the body's cut edge, piece by piece: [point, point]
-    // A vertex t of the way from vertex i to vertex j.
     const put = (h, [i, j, t]) => {
       for (let c = 0; c < 3; c++) h.pos.push(lerp(pos[3 * i + c], pos[3 * j + c], t));
       for (let c = 0; c < 3; c++) h.nrm.push(lerp(nrm[3 * i + c], nrm[3 * j + c], t));
@@ -119,7 +114,7 @@
       const d = [0, 1, 2].map((k) => n.x * pos[3 * (v + k)] + n.y * pos[3 * (v + k) + 1] + n.z * pos[3 * (v + k) + 2]);
       halves.forEach((h, s) => {
         const sign = s ? -1 : 1;
-        const poly = []; // what's left of the triangle on this side
+        const poly = []; // the triangle clipped to this side
         for (let k = 0; k < 3; k++) {
           const di = sign * d[k];
           const dj = sign * d[(k + 1) % 3];
@@ -205,13 +200,13 @@
 
       this.intro = await Intro.create(this);
       this._bindInput();
-      this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
+      this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
       window.ninja = this; // handy for debugging in the console
     }
 
-    // In from the title: the logo's apple (fitted in `band`) falls away out
-    // of the bottom of the sky, and the tossing starts.
+    // In from the title: the logo's apple (fitted in `band`) falls out of
+    // view, and the tossing starts.
     enter(band) {
       this.active = true;
       this._fit();
@@ -228,14 +223,13 @@
       this._msg("");
     }
 
-    // A frame while leaving (not drawn here: royale.js takes its picture):
-    // the camera swung up the sky, f (0 to 1) of the way.
+    // A frame while leaving (royale.js renders it): the camera swung up, f
+    // (0 to 1) of the way.
     out(dt, f) {
       this._update(dt);
       this.camera.rotation.x = -INTRO_PITCH * fallEase(f);
     }
 
-    // A frame: the game, then what's drawn over it (`over`), then the logo.
     frame(dt, over) {
       this._update(dt);
       this.scene.render();
@@ -243,8 +237,6 @@
       this.intro.render();
     }
 
-    // The view (viewH tall, halfW either side) for the screen's shape, and
-    // the camera back far enough to see it.
     _fit() {
       const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
       this.viewH = Math.max(VIEW_MIN_H, VIEW_MIN_W / aspect);
@@ -253,15 +245,14 @@
       this.camera.position.z = -this.camD;
     }
 
-    // The whole view, out where the clouds are.
     _skyBand() {
       const viewH = 2 * (CLOUD_Z + this.camD) * Math.tan(FOV / 2);
       const halfW = (viewH * this.halfW) / this.viewH;
       return { left: -halfW, right: halfW, bottom: -viewH / 2, top: viewH / 2, unit: viewH };
     }
 
-    // The apple in each colour (common.js APPLE_COLOURS), to make whole ones of (instances) and to
-    // cut (its parts).
+    // The apple in each colour (common.js APPLE_COLOURS): meshes to instance
+    // whole ones, and parts to cut.
     _addApples(container) {
       const scene = this.scene;
       const { solid, face } = bakeApple(container);
@@ -280,13 +271,13 @@
       this.facePart = face;
       this.solids = this.parts.map((part, i) => partMesh(`apple${i}`, part, skin, scene));
       this.faceMesh = partMesh("appleFace", face, face.material, scene);
-      for (const m of [...this.solids, this.faceMesh]) m.isVisible = false; // only their instances
+      for (const m of [...this.solids, this.faceMesh]) m.isVisible = false;
       const ys = solid.pos.filter((_, i) => i % 3 === 1);
       this.appleH = Math.max(...ys) - Math.min(...ys);
     }
 
-    // The marks' pictures (index.html .strike shows them): the apple as it's
-    // tossed (no face) with a black cross over its body, and the bomb.
+    // The marks' pictures (index.html .strike): the faceless apple crossed
+    // out, and the bomb.
     async _strikeArt() {
       const apple = partMesh("strikeApple", this.parts[0], this.skin, this.scene);
       const bomb = this.bomb.instantiateModelsToScene((n) => `strike_${n}`, false).rootNodes[0];
@@ -295,12 +286,12 @@
       hud.style.setProperty("--bomb", `url(${await this._picture(bomb, false)})`);
     }
 
-    // A model (which then goes) drawn once into an image, seen as the game
-    // sees it; `cross`: with a black cross about its origin.
+    // A model (disposed after) drawn into an image URL; `cross`: with a
+    // black cross about its origin.
     async _picture(node, cross) {
       const scene = this.scene;
       const { min, max } = node.getHierarchyBoundingVectors(true);
-      const half = 0.52 * Math.max(max.x - min.x, max.y - min.y); // a little room round it
+      const half = 0.52 * Math.max(max.x - min.x, max.y - min.y);
       const mid = min.add(max).scale(0.5);
       const cam = new BABYLON.FreeCamera("strikeCam", new V3(mid.x, mid.y, min.z - 10), scene);
       cam.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
@@ -309,7 +300,7 @@
       rtt.activeCamera = cam;
       rtt.clearColor = new BABYLON.Color4(0, 0, 0, 0);
       rtt.renderList = [node, ...node.getChildMeshes(false)].filter((m) => m.getTotalVertices && m.getTotalVertices() > 0);
-      while (!rtt.isReadyForRendering()) await new Promise((r) => setTimeout(r, 16)); // its shaders made
+      while (!rtt.isReadyForRendering()) await new Promise((r) => setTimeout(r, 16));
       rtt.render();
       const px = await rtt.readPixels();
       for (const o of [node, cam, rtt]) o.dispose();
@@ -354,7 +345,6 @@
       mesh.isPickable = false;
     }
 
-    // A bomb going off: a ball of light, swelling and fading.
     _buildBoom() {
       const scene = this.scene;
       this.boom = BABYLON.MeshBuilder.CreateSphere("boom", { diameter: 2, segments: 12 }, scene);
@@ -408,14 +398,11 @@
       return +store.get("ninja.best", 0);
     }
 
-    // The score (over the marks: _clear, _mark).
     _hud() {
       document.querySelector("#soloHud span").textContent = `Score ${this.score} · Best ${this._best()}`;
     }
 
-    // A mark popping in under the score, left of any there (index.html
-    // .strike): a crossed-out apple for one let fall, or the bomb that ended
-    // the game.
+    // A mark under the score (index.html .strike): a miss, or the bomb.
     _mark(bomb) {
       document.querySelector("#soloHud .strikes").insertAdjacentHTML("beforeend", `<i class="strike${bomb ? " bomb" : ""}"></i>`);
     }
@@ -494,7 +481,7 @@
 
     // ─── Slicing ───────────────────────────────────────────────────────
 
-    // The blade drawn from a to b: whatever it crosses.
+    // The blade from a to b: slice whatever it crosses.
     _swipe(a, b) {
       if (this.state !== "play") return;
       const len = Math.hypot(b.x - a.x, b.y - a.y);
@@ -512,9 +499,7 @@
       }
     }
 
-    // An apple cut along `dir` (the way the blade went, on the screen): two
-    // halves, parting either side of the cut and turning their cut faces to
-    // you.
+    // An apple cut along `dir` (the blade's way on screen) into two halves.
     _slice(o, dir) {
       const n = new V3(-dir.y, dir.x, 0); // across the cut
       const local = V3.TransformNormal(n, o.node.computeWorldMatrix(true).clone().invert());
@@ -541,7 +526,7 @@
       this.score++;
       this.combo++;
       this.comboT = COMBO_GAP;
-      if (!this.msgT) this._msg(""); // the how-to, gone with the first slice
+      if (!this.msgT) this._msg(""); // the how-to
       this._hud();
     }
 
@@ -573,8 +558,6 @@
       const cam = this.camera;
       cam.rotation.x = cam.rotation.y = 0;
       if (this.state === "intro") {
-        // The logo's apple (logo.js Intro) falls out of the bottom of the
-        // view as the camera comes down the sky.
         this.intro.update(dt, new V3(0, -this.viewH / 2 - 2 * this.appleH, 0), this.appleH);
         this.intro.aim(cam);
         if (!this.intro.running) this._restart();
@@ -607,8 +590,7 @@
       this.jolt.update(dt, cam);
     }
 
-    // Everything in the air: falling, turning, and gone once it's dropped
-    // out of the bottom (an apple still whole is one let fall).
+    // Everything in the air; gone out of the bottom (a whole apple: a miss).
     _fly(dt) {
       for (const o of this.things.slice()) {
         o.vel.y -= GRAVITY * dt;
@@ -627,7 +609,6 @@
       }
     }
 
-    // The ribbon through the blade's latest points, widest at the newest.
     _drawBlade() {
       const now = this.clock;
       while (this.blade.length && now - this.blade[0].t > BLADE_LIFE) this.blade.shift();
