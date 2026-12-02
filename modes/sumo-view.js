@@ -308,44 +308,16 @@
     // An apple, as Royale's: the model (squashed from its feet), its own
     // face, its shadow and its arrow; yours with the yellow cone over it.
     _addApple(container, i) {
-      const scene = this.scene;
-      const node = new BABYLON.TransformNode(`sumo${i}`, scene);
-      const yaw = new BABYLON.TransformNode(`sumoYaw${i}`, scene);
-      const lean = new BABYLON.TransformNode(`sumoLean${i}`, scene);
-      const squash = new BABYLON.TransformNode(`sumoSquash${i}`, scene);
-      yaw.parent = node;
-      lean.parent = yaw;
-      squash.parent = lean;
-      const inst = container.instantiateModelsToScene((n) => `s${i}_${n}`, false);
-      const root = inst.rootNodes[0];
-      root.parent = squash;
-      for (const ag of inst.animationGroups) ag.stop();
-      const idle = inst.animationGroups.find((ag) => /idle/i.test(ag.name));
-      if (idle) {
-        idle.start(true, 1.8 + 0.5 * Math.random());
-        idle.goToFrame(idle.from + Math.random() * (idle.to - idle.from));
-      }
-      const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
+      const rig = rigApple(this.scene, container, "sumo", i);
       const v = {
-        i, node, yaw, lean, squash, root, body,
-        red: body.material,
-        face: new Face(root, this.faces, `sumoFace${i}`),
+        i, ...rig,
+        face: new Face(rig.root, this.faces, `sumoFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         arrow: this.arrow.createInstance(`arrow${i}`),
         tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, hop: 0,
         drop: new DropIn(40),
       };
-      if (i === 0) {
-        const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 0.9, diameterTop: 0, diameterBottom: 0.8, tessellation: 6 }, scene);
-        const cm = new BABYLON.StandardMaterial("youMat", scene);
-        cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-        cm.disableLighting = true;
-        cone.material = cm;
-        cone.rotation.x = Math.PI;
-        cone.parent = node;
-        cone.renderingGroupId = 1; // over everything: yours is never lost
-        v.cone = cone;
-      }
+      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
       return v;
     }
 

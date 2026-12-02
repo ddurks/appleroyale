@@ -200,28 +200,11 @@
     // off, so a bare stem reads as no leaf.
     _addApple(container, i) {
       const scene = this.scene;
-      const node = new BABYLON.TransformNode(`snatch${i}`, scene);
-      const yaw = new BABYLON.TransformNode(`snatchYaw${i}`, scene);
-      const lean = new BABYLON.TransformNode(`snatchLean${i}`, scene);
-      const squash = new BABYLON.TransformNode(`snatchSquash${i}`, scene);
-      yaw.parent = node;
-      lean.parent = yaw;
-      squash.parent = lean;
-      const inst = container.instantiateModelsToScene((n) => `n${i}_${n}`, false);
-      const root = inst.rootNodes[0];
-      root.parent = squash;
-      for (const ag of inst.animationGroups) ag.stop();
-      const idle = inst.animationGroups.find((ag) => /idle/i.test(ag.name));
-      if (idle) {
-        idle.start(true, 1.8 + 0.5 * Math.random());
-        idle.goToFrame(idle.from + Math.random() * (idle.to - idle.from));
-      }
-      const meshes = root.getChildMeshes(false);
-      const body = meshes.find((m) => /body$/.test(m.name));
-      for (const m of meshes) if (/leaves$/.test(m.name)) m.setEnabled(false);
+      const rig = rigApple(scene, container, "snatch", i);
+      for (const m of rig.root.getChildMeshes(false)) if (/leaves$/.test(m.name)) m.setEnabled(false);
       // The leaf, at the stem's top, leaning out; it sways on its node.
       const stalk = new BABYLON.TransformNode(`snatchStalk${i}`, scene);
-      stalk.parent = squash;
+      stalk.parent = rig.squash;
       stalk.position.y = 2.45;
       const leaf = this.leafSrc.clone(`snatchLeaf${i}`);
       leaf.isVisible = true;
@@ -233,25 +216,14 @@
       const glow = this.glow.createInstance(`glow${i}`);
       glow.setEnabled(false);
       const v = {
-        i, node, yaw, lean, squash, root, body, stalk, glow,
-        red: body.material,
-        face: new Face(root, this.faces, `snatchFace${i}`),
+        i, ...rig, stalk, glow,
+        face: new Face(rig.root, this.faces, `snatchFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, glad: 0, hop: 0,
         had: false, pop: 1, blow: 0,
         drop: new DropIn(40),
       };
-      if (i === 0) {
-        const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 0.9, diameterTop: 0, diameterBottom: 0.8, tessellation: 6 }, scene);
-        const cm = new BABYLON.StandardMaterial("youMat", scene);
-        cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-        cm.disableLighting = true;
-        cone.material = cm;
-        cone.rotation.x = Math.PI;
-        cone.parent = node;
-        cone.renderingGroupId = 1; // over everything: yours is never lost
-        v.cone = cone;
-      }
+      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
       return v;
     }
 

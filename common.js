@@ -9,6 +9,7 @@
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
 //   otherColour,                 the bots' (each other apple's) against you;
 //   appleSkin, paintApple        a skin in one of them; a model given one
+//   rigApple, youCone            a party game's apple, rigged; the cone over yours
 //   paintOffline                 a party game's apples, yours and the bots'
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
 //   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
@@ -173,6 +174,46 @@ function paintApple(node, i) {
   const body = node.getChildMeshes(false).find((m) => /body$/.test(m.name));
   body.red = body.red || body.material;
   body.material = appleSkin(body.red, i);
+}
+
+// An apple for a party game, as Royale's: the model under a node placed
+// (`${name}${i}`), turned (yaw, unless `yaw` is false), leaned and squashed
+// (from its feet), its animations stopped and, with `idle`, its idle
+// playing from somewhere in it. → { node, yaw, lean, squash, root, body, red }.
+function rigApple(scene, container, name, i, { yaw = true, idle = true } = {}) {
+  const node = new BABYLON.TransformNode(`${name}${i}`, scene);
+  const turn = yaw ? new BABYLON.TransformNode(`${name}Yaw${i}`, scene) : null;
+  const lean = new BABYLON.TransformNode(`${name}Lean${i}`, scene);
+  const squash = new BABYLON.TransformNode(`${name}Squash${i}`, scene);
+  if (turn) turn.parent = node;
+  lean.parent = turn || node;
+  squash.parent = lean;
+  const inst = container.instantiateModelsToScene((n) => `${name}${i}_${n}`, false);
+  const root = inst.rootNodes[0];
+  root.parent = squash;
+  for (const ag of inst.animationGroups) ag.stop();
+  const playing = idle && inst.animationGroups.find((ag) => /idle/i.test(ag.name));
+  if (playing) {
+    playing.start(true, 1.8 + 0.5 * Math.random());
+    playing.goToFrame(playing.from + Math.random() * (playing.to - playing.from));
+  }
+  const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
+  return { node, yaw: turn, lean, squash, root, body, red: body.material };
+}
+
+// The yellow cone over yours, point down, drawn over everything so it's
+// never lost; under `parent` if given.
+function youCone(scene, parent, height = 0.9, width = 0.8) {
+  const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height, diameterTop: 0, diameterBottom: width, tessellation: 6 }, scene);
+  const cm = new BABYLON.StandardMaterial("youMat", scene);
+  cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
+  cm.disableLighting = true;
+  cone.material = cm;
+  cone.rotation.x = Math.PI;
+  cone.isPickable = false;
+  if (parent) cone.parent = parent;
+  cone.renderingGroupId = 1;
+  return cone;
 }
 
 // A party game's apples offline ({ body, red }, yours first): yours as

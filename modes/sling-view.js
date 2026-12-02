@@ -441,27 +441,11 @@
     // middle, which is where the rules have it), its own face, its shadow;
     // yours with the yellow cone over it (but on the sapling).
     _addApple(container, i) {
-      const scene = this.scene;
-      const node = new BABYLON.TransformNode(`sling${i}`, scene);
-      const lean = new BABYLON.TransformNode(`slingLean${i}`, scene);
-      const squash = new BABYLON.TransformNode(`slingSquash${i}`, scene);
-      lean.parent = node;
-      squash.parent = lean;
-      const inst = container.instantiateModelsToScene((n) => `g${i}_${n}`, false);
-      const root = inst.rootNodes[0];
-      root.parent = squash;
-      root.position.y = -R; // (the model's origin is its feet)
-      for (const ag of inst.animationGroups) ag.stop();
-      const idle = inst.animationGroups.find((ag) => /idle/i.test(ag.name));
-      if (idle) {
-        idle.start(true, 1.8 + 0.5 * Math.random());
-        idle.goToFrame(idle.from + Math.random() * (idle.to - idle.from));
-      }
-      const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
+      const rig = rigApple(this.scene, container, "sling", i, { yaw: false });
+      rig.root.position.y = -R; // (the model's origin is its feet)
       const v = {
-        i, node, lean, squash, root, body,
-        red: body.material,
-        face: new Face(root, this.faces, `slingFace${i}`),
+        i, ...rig,
+        face: new Face(rig.root, this.faces, `slingFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         px: 0, py: 0, // where the rules had it a step ago
         lagX: 0, lagY: 0, // how far it's drawn off from where the rules have it (catching up, as it's thrown)
@@ -472,17 +456,7 @@
         tall: 1, tallV: 0, roll: 0, spin: 0, hurt: 0, glad: 0, hop: 0,
         drop: new DropIn(40),
       };
-      if (i === 0) {
-        const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 0.9, diameterTop: 0, diameterBottom: 0.8, tessellation: 6 }, scene);
-        const cm = new BABYLON.StandardMaterial("youMat", scene);
-        cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-        cm.disableLighting = true;
-        cone.material = cm;
-        cone.rotation.x = Math.PI;
-        cone.parent = node;
-        cone.renderingGroupId = 1; // over everything: yours is never lost
-        v.cone = cone;
-      }
+      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
       return v;
     }
 

@@ -404,15 +404,7 @@
         blob.position.y = 0.05;
         this.apples.push({ node, yaw, root, body, red: body.material, anims, playing: "", rate: 0, face: new Face(root, textures, `vineFace${i}`), blob, turn: 0, squash: 0, squashV: 0, px: 0, py: 0, pz: 0, gone: false, dying: 0 });
       }
-      const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 1.0, diameterTop: 0, diameterBottom: 0.9, tessellation: 6 }, scene);
-      const cm = new BABYLON.StandardMaterial("youMat", scene);
-      cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-      cm.disableLighting = true;
-      cone.material = cm;
-      cone.rotation.x = Math.PI;
-      cone.isPickable = false;
-      cone.renderingGroupId = 1;
-      this.cone = cone;
+      this.cone = youCone(scene, null, 1.0, 0.9); // (over yours)
       this._addHopRing();
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }
