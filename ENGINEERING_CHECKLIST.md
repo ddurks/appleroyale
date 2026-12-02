@@ -65,10 +65,10 @@
 
 ## Open findings
 
-- `node tools/online-check.js stump 100` fails in the cloud lobby's jump step
-  ("seeing A's jump" / "release Space to jump"). It fails the same way at
-  `c19b5c2`, so it predates the input gating and the split. Untriaged; could
-  be load.
+- Fixed: `online-check.js <id> 100` failed in the cloud lobby jump step. Both
+  test pages drop in from the same character-select spot, and under lag B
+  landed on A and knocked it through its cloud before A's jump. The check now
+  lets B land first. Real players drop where they stood in character select.
 
 ## Resume here
 

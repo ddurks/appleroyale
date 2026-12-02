@@ -556,8 +556,9 @@ before and after, and compare).
   joining the list already tells an old page to reload).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
-  must not have moved: royale `6be13e22`, stump `ed8f7308`, timber
-  `134089d3`, snatch `e2a0a87e`, vine `57d3f6a0`. Run it again after
+  must not have moved: royale `6be13e22`, stump `9ed5ccc6`, timber
+  `134089d3`, snatch `de264bda`, vine `57d3f6a0`, bunch `af989757`,
+  sling `720c765b`, clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.snatch.test.ts` (a match of humans and bots played

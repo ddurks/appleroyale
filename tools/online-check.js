@@ -491,6 +491,9 @@ const play = (steer, swipe) => `(() => {
       await a.run(`document.querySelector('#room [data-pick="${GAME}"]').click()`);
       await b.until(`royale.online.room.pick === "${GAME}"`, "B seeing the host's pick");
       const me = `royale.round.apples[royale.online.latest.you]`;
+      // Both pages drop in from the same spot, so B can land on A and knock
+      // it through its cloud: let B land first.
+      await b.until(`royale.round.apples[royale.online.latest.you].grounded`, "B landing");
       await a.until(`${me}.grounded`, "A landing on a cloud");
       await a.shot("lobby");
       const key = (type) => a.run(`window.dispatchEvent(new KeyboardEvent("${type}", { code: "Space" }))`);
