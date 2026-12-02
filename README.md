@@ -15,6 +15,22 @@ The page loads the engine (Babylon.js and its loaders) from
 `node_modules`, and `./deploy.sh` uploads those files compressed. To move to
 the newest engine: `npm update`, try the game, deploy.
 
+### Releasing
+
+The page and the server release as a pair (see "Putting a game online").
+`deploy.sh` uploads `index.html` stamped by `tools/stamp-assets.js`: each
+script URL carries its content hash, and `<meta name="release">` carries
+the page commit. The server reports its commit at
+`https://apple-world.drawvid.com/stats` (`revision`). After a rollout, run
+`node tools/release-status.js`. It prints both commits and exits nonzero
+if the live server would turn away this checkout's page.
+
+To roll back, check out the previous pair in both repos, confirm it with
+`bash tools/check-release-pair.sh ../drawvidverse <page-sha> <server-sha>`,
+then redeploy both. Run `./deploy.sh` here, and in a clean server checkout
+run `bash tools/scripts/deploy-to-lightsail.sh ubuntu@3.142.214.211`.
+Then run `node tools/release-status.js` again.
+
 The tree models (`tosstree.glb`, `tosstree_inside.glb`, `treecolumn.glb`)
 are Draco-compressed (Blender's glTF export, Draco on); Babylon fetches the
 Draco decoder from its own CDN the first time one loads.

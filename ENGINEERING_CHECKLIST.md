@@ -25,9 +25,16 @@
   `release-pair-smoke` job on server branch `release-pair-smoke` (it checks
   out the public page repo, so no secret is needed). Not yet pushed or run on
   GitHub; the AppArmor and Chrome steps are untested there.
-- [ ] Generate asset URLs from build content so the HTML identifies its exact scripts.
-- [ ] Record both deployed SHAs and document how to restore that pair. After a
+- [x] Generate asset URLs from build content so the HTML identifies its exact scripts.
+  `deploy.sh` uploads `index.html` stamped by `tools/stamp-assets.js`, with
+  content-hash `?v=` values and `<meta name="release">`. The hand-written
+  `?v=` tags are gone.
+- [x] Record both deployed SHAs and document how to restore that pair. After a
   rollout, verify the actual online handshake as well as the health endpoints.
+  `node tools/release-status.js` reads both commits and probes the live `hi`.
+  README "Releasing" has the rollback steps. Before the first stamped deploy,
+  the live page reads "unstamped". The live server was `37d8f80`, with
+  fingerprints matching this checkout.
 
 ## Encapsulation and agent context
 
