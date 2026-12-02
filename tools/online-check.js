@@ -13,6 +13,7 @@
 //          start one on a port of your own); default ws://localhost:7781
 //   SHOTS  a folder for pictures of the first page: the lobby, twice in the
 //          round, the end
+//   SMOKE=1 stops a private check after both clients enter the match.
 //
 // Checked for any game: both in the same lobby, each other's names, your
 // hold and release to jump and the other page seeing it, "go!", the same
@@ -32,6 +33,7 @@ const ROOT = path.join(__dirname, "..");
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SERVER = process.env.SERVER || "ws://localhost:7781";
 const SHOTS = process.env.SHOTS;
+const SMOKE = process.env.SMOKE === "1";
 const [GAME, LAG = "0"] = process.argv.slice(2);
 const T0 = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -260,7 +262,10 @@ function serve() {
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
     });
   });
-  return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server)));
+  return new Promise((resolve, reject) => {
+    server.once("error", (error) => reject(new Error(`Cannot start the local page server: ${error.message}`)));
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
 }
 
 async function chrome() {
@@ -431,13 +436,21 @@ const play = (steer, swipe) => `(() => {
     const b = await tab(browser, "B");
     const look = (t) => t.run(LOOK);
     const start = () => a.run(`document.querySelector('#room [data-room="go"]').click()`);
+    const enter = async (t, url, name, action) => {
+      await t.open(url);
+      await t.until("window.royale && royale.state === 'title'", "the title");
+      await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+      await t.run(`document.querySelector('#where [data-where="online"]').click()`);
+      await t.run(`(() => {
+        const input = document.getElementById("name");
+        input.value = ${JSON.stringify(name)};
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('#games [data-game="${action}"]').click();
+      })()`);
+    };
 
     const pub = GAME === "public";
-    const entry = pub ? "online" : "private";
-    await a.open(page);
-    await a.until("window.royale && royale.state === 'title'", "the title");
-    await a.run(`(royale.playerName = "Ada", royale._openSelect("multi", true))`);
-    await a.run(`document.querySelector('#games [data-game="${entry}"]').click()`);
+    await enter(a, page, "Ada", pub ? "online" : "private");
     // (Turned away, the page is back on its title saying why: no server
     // there, other rules than the page's, or its limit of six private rooms
     // from one address in ten minutes: start the dev server again.)
@@ -452,10 +465,7 @@ const play = (steer, swipe) => `(() => {
     );
     const link = pub ? page : await a.run("royale._inviteUrl(royale.online.room.r)");
     log("the room:", link);
-    await b.open(link);
-    await b.until("window.royale && royale.state === 'title'", "the title");
-    await b.run(`(royale.playerName = "Bea", royale._openSelect("multi", true))`);
-    await b.run(`document.querySelector('#games [data-game="${pub ? "online" : "join"}"]').click()`);
+    await enter(b, link, "Bea", pub ? "online" : "join");
     const inClouds = `royale.online?.view === "clouds" && royale.online.phase === "clouds"`;
     for (const t of [a, b]) await t.until(inClouds, `${t.name} in the clouds`);
     await a.until("royale.online.room.p.length === 2", "A hearing of B");
@@ -495,9 +505,10 @@ const play = (steer, swipe) => `(() => {
 
     for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && ["countdown", "transition"].includes(royale.online.phase)`, "the selected match counting down");
     await a.shot("countdown");
-    if (pub) {
-      for (const t of [a, b]) await t.until(`royale.online.phase === "playing"`, "playing the winning game");
-      check(true, `both entered the voted game (${match})`);
+    if (pub || SMOKE) {
+      for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && royale.online.phase === "playing"`, "playing the selected game");
+      [la, lb] = await Promise.all([look(a), look(b)]);
+      check(la.seed === lb.seed && la.you !== lb.you, `both seated in the same ${match} match`);
     } else {
       const game = CHECKS[match] || {};
       for (const t of [a, b]) {

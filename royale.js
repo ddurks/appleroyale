@@ -868,23 +868,14 @@ class Game {
     document.getElementById("games").addEventListener("keydown", (e) => {
       if (e.target.id === "code" && e.key === "Enter") this._pickGame("join", e.target);
     });
-    // A private lobby's panel: its game (the host's to pick), start, invite.
-    document.getElementById("room").addEventListener("click", (e) => {
-      const el = e.target.closest("[data-pick], [data-room]");
-      const o = this.online;
-      if (!el || !o) return;
-      if (el.dataset.pick) o.net.pick(el.dataset.pick);
-      else if (el.dataset.room === "go") o.net.startNow();
-      else if (el.dataset.room === "share") this._invite(true);
-      else if (el.dataset.room === "copy") this._invite(false);
-    });
-    // The vote's cards, in the clouds (a card is its own element: the canvas,
-    // the pad, never hears the tap, so it's no jump).
-    document.getElementById("vote").addEventListener("click", (e) => {
-      const el = e.target.closest("[data-vote]");
-      if (!el) return;
-      el.blur(); // (Space, the jump, mustn't press it again)
-      this._vote(+el.dataset.vote);
+    this.roomPanels = new RoomPanels({
+      games: games().filter((m) => ONLINE_GAMES.includes(m.id)),
+      colour: cssColour,
+      inviteUrl: (code) => this._inviteUrl(code),
+      onPick: (id) => this.online?.net.pick(id),
+      onStart: () => this.online?.net.startNow(),
+      onInvite: (share) => this._invite(share),
+      onVote: (i) => this._vote(i),
     });
     // The bots, on the multiplayer screen.
     document.getElementById("tiers").addEventListener("click", (e) => {
@@ -1321,7 +1312,12 @@ class Game {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
       const Mode = { toss: Toss, run: Run, ninja: Ninja, maze: Maze, copter: Copter, flight: Flight }[kind] || this._party3d(kind).Mode;
-      this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas()).then((s) => (this.solos[kind] = s));
+      this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas())
+        .then((s) => (this.solos[kind] = s))
+        .catch((error) => {
+          delete this.soloBuilds[kind];
+          throw error;
+        });
     }
     return this.soloBuilds[kind];
   }
@@ -1907,8 +1903,15 @@ class Game {
     if (o.switching) return;
     if (this._party3d(g) && !this.solos[g]) {
       o.switching = true;
-      await this._buildSolo(g);
-      o.switching = false;
+      try {
+        await this._buildSolo(g);
+      } catch (error) {
+        console.error("Could not load online game", g, error);
+        if (this.online === o) this._goOffline("Could not load the game. Try joining again.");
+        return;
+      } finally {
+        o.switching = false;
+      }
       if (this.online === o) this._onSnapshot(o.latest);
       return;
     }
@@ -1959,71 +1962,15 @@ class Game {
     this._renderRoom();
   }
 
-  // In the clouds, a room's panels: a private room's (top middle, index.html
-  // #room): its code, who's in it, its game (the host's to pick, and to
-  // start), and the invite; a public room's vote (#vote, _renderVote).
   _renderRoom() {
     const o = this.online;
-    const room = o && o.room;
-    let html = "";
-    if (room && !room.pub && o.view === "clouds") {
-      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-      const picks = games().filter((m) => ONLINE_GAMES.includes(m.id)).map((m) => [m.id, m.name]);
-      const who = room.p.map((x) => `<li${x.a ? ' class="away"' : ""}><i style="background:${cssColour(x.c)}"></i>${esc(x.n)}${x.h ? " ★" : ""}</li>`).join("");
-      const name = (picks.find(([id]) => id === room.pick) || ["", ""])[1];
-      const pick = room.host && !room.on
-        ? `<div class="radio picks">${picks.map(([id, n]) => `<button data-pick="${id}" role="radio" aria-checked="${id === room.pick}">${n}</button>`).join("")}</div>`
-        : `<p class="game">${esc(name)}</p>`;
-      const text = `Come play Apple Royale with me: ${this._inviteUrl(room.r)}`;
-      const invite = navigator.share
-        ? `<button data-room="share">Invite</button>`
-        : `<a class="button" href="sms:?&body=${encodeURIComponent(text)}">Text</a>`;
-      const go = room.host && !room.on ? `<button data-room="go" class="on">Start</button>` : "";
-      const now = room.wait ? "a match is on: you're in the next one" : room.on ? "starting…" : room.host ? "" : "waiting for the host to start";
-      html =
-        `<p>Lobby <b>${esc(room.r)}</b></p><ul>${who}</ul>${pick}` +
-        `<div class="acts">${invite}<button data-room="copy">${this.copied === room.r ? "Copied" : "Copy link"}</button>${go}</div>` +
-        (now ? `<p>${now}</p>` : "");
-    }
-    if (html !== this.roomHtml) {
-      this.roomHtml = html;
-      const el = document.getElementById("room");
-      el.innerHTML = html;
-      el.hidden = !html;
-    }
-    this._renderVote();
-  }
-
-  // A public room's vote, in the clouds (index.html #vote): its three
-  // games as cards, each with its picture and who's voted for it, yours
-  // marked; the seconds left; then the one chosen, the others faded. Or,
-  // a match on without us, that we're in the next.
-  _renderVote() {
-    const o = this.online;
-    const room = o && o.room;
-    let html = "";
-    if (room && room.pub && o.view === "clouds" && !this.sky?.drop) {
-      if (room.wait) html = `<p class="head">a match is on: you're in the next one</p>`;
-      else if (room.vo) {
-        const won = room.won ?? -1;
-        const mine = won < 0 && o.myVote >= 0 ? o.myVote : room.p[room.i]?.v ?? -1;
-        const name = (id) => games().find((m) => m.id === id).name;
-        const cards = room.vo
-          .map((id, i) => {
-            const dots = room.p.filter((x) => x.v === i && !x.a).map((x) => `<i style="background:${cssColour(x.c)}"></i>`).join("");
-            const cls = won < 0 ? (i === mine ? "mine" : "") : i === won ? "won" : "out";
-            return `<button data-vote="${i}" class="${cls}"${won >= 0 ? " disabled" : ""}><img src="assets/thumbs/${id}.webp" alt=""><span>${name(id)}</span><b>${dots}</b></button>`;
-          })
-          .join("");
-        const head = won >= 0 ? `${name(room.vo[won])}!` : `vote for the next game${o.lobbyLeft !== undefined ? ` · ${o.lobbyLeft}` : ""}`;
-        html = `<p class="head">${head}</p><div class="cards">${cards}</div>`;
-      }
-    }
-    if (html === this.voteHtml) return;
-    this.voteHtml = html;
-    const el = document.getElementById("vote");
-    el.innerHTML = html;
-    el.hidden = !html;
+    this.roomPanels.render({
+      room: o?.view === "clouds" ? o.room : null,
+      copied: this.copied,
+      voteVisible: !this.sky?.drop,
+      myVote: o?.myVote,
+      secondsLeft: o?.lobbyLeft,
+    });
   }
 
   // Our vote: the card at i (shown at once; the server's word follows).
@@ -2033,7 +1980,7 @@ class Game {
     if (!room || !room.pub || !room.vo || room.won !== undefined || room.wait || o.view !== "clouds") return;
     o.myVote = i;
     o.net.vote(i);
-    this._renderVote();
+    this._renderRoom();
   }
 
   // The link to our private lobby (keeping ?server and ?lag, for testing).
@@ -2048,7 +1995,8 @@ class Game {
   // Invite friends to our lobby: the share sheet (`share`: text it, or
   // whatever they like), else the link copied.
   _invite(share) {
-    const code = this.online.room.r;
+    const code = this.online?.room?.r;
+    if (!code) return;
     const url = this._inviteUrl(code);
     if (share && navigator.share) return navigator.share({ title: "Apple Royale", text: "Come play Apple Royale with me", url }).catch(() => {});
     const done = () => {
@@ -2215,7 +2163,7 @@ class Game {
     sky.t += dt;
     if (sky.drop && sky.t >= SKY_DROP_TIME) {
       sky.drop = null;
-      this._renderVote();
+      this._renderRoom();
     }
     if (sky.drop || sky.t < SKY_DROP_TIME + 0.1) this._updateOrtho();
     const newest = o.snaps[o.snaps.length - 1];
@@ -2228,8 +2176,7 @@ class Game {
       o.acc -= DT;
       const input = this.input.sample();
       o.seq++;
-      o.net.input(o.seq, input);
-      if (!me.alive) continue;
+      if (!o.net.input(o.seq, input) || !me.alive) continue;
       o.pending.push({ s: o.seq, input });
       if (o.pending.length > 120) o.pending.shift();
       mine.savePrev();
@@ -2377,8 +2324,8 @@ class Game {
       o.acc -= DT;
       const input = this.input.sample();
       o.seq++;
-      o.net.input(o.seq, input);
-      if (this._predicting()) {
+      const sent = o.net.input(o.seq, input);
+      if (sent && this._predicting()) {
         o.pending.push({ s: o.seq, input });
         if (o.pending.length > 120) o.pending.shift();
         myView.savePrev();

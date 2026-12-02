@@ -233,8 +233,8 @@
         const st = part.input ? part.input(this) : m.stick.read();
         const input = { x: st.x, z: st.y, button: st.button };
         o.seq++;
-        o.net.input(o.seq, { move: input.x, z: input.z, button: input.button });
-        if (this.predicting()) {
+        const sent = o.net.input(o.seq, { move: input.x, z: input.z, button: input.button });
+        if (sent && this.predicting()) {
           this.pending.push({ s: o.seq, input });
           if (this.pending.length > 120) this.pending.shift();
           const me = this.me();

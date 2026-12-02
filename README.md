@@ -618,6 +618,10 @@ before and after, and compare).
 
 ### 4. Check it
 
+- For a paired release smoke test, install dependencies in both clean
+  checkouts and run `bash tools/smoke-release-pair.sh ../drawvidverse`.
+  It checks the shared files at both commits and starts a temporary local
+  server for two Chrome clients to test public voting and a private invite.
 - The server's tests (above), all of them.
 - For real: a dev server on a port of your own (copy
   `drawvidverse/games/appleroyale.config.json` somewhere, change its

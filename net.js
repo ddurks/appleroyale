@@ -56,6 +56,7 @@
     }
 
     _connect() {
+      this.joined = false;
       const ws = (this.ws = new WebSocket(serverUrl()));
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
@@ -97,6 +98,7 @@
         this._send(this.rejoin ? { t: "jn", r: this.rejoin.r, k: this.rejoin.k } : this.entry);
       } else if (m.t === "hi") this.h.onHello(m.rules);
       else if (m.t === "rm") {
+        this.joined = true;
         this.rejoin = { r: m.r, k: m.k };
         this.tries = 0;
         this.h.onRoom(m);
@@ -106,13 +108,14 @@
     }
 
     // input: { move, button } (Royale), or the 3D games' stick: { move (its
-    // x), z, button }.
+    // x), z, button }. True if accepted for sending and local prediction.
     input(seq, input) {
-      if (performance.now() - this.heardAt > STALL_MS) return;
+      if (!this.joined || this.closed || this.ws.readyState !== WebSocket.OPEN || performance.now() - this.heardAt > STALL_MS) return false;
       const m = { t: "i", s: seq, m: input.move, b: input.button };
       if (input.z) m.z = input.z;
       if (this.codec && this.codec.has("i")) this._sendRaw(this.codec.encode(m));
       else this._send(m);
+      return true;
     }
 
     startNow() {
