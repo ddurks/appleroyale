@@ -286,7 +286,7 @@ async function gameShot(browser, base, id, kind) {
   const t = await tab(browser, SHOT_W, SHOT_H);
   await t.open(`${base}/index.html`);
   await t.until("window.royale && royale.state === 'title'", "the title");
-  await t.run(`royale._openSelect(${JSON.stringify(kind)})`);
+  await t.run(`royale._openSelect(${JSON.stringify(kind === "multi" ? "practice" : kind)})`); // (the multiplayer games' own buttons: Practice)
   await sleep(800);
   await t.run(`document.querySelector('#games [data-${kind === "multi" ? "game" : "solo"}="${id}"]').click()`);
   // Only the game's own picture: none of the page's words or buttons.
