@@ -6,11 +6,10 @@
 // take the windfalls away one by one and the logs of the pen roll in, so
 // there's less and less of a bunch to hide in. The last player not knocked
 // out wins.
-
-// The rules (apples, the pen, bots) come first and touch neither Babylon
-// nor the page, so they run headless in node (module.exports); the drawing
-// after them only when there's a BABYLON. Needs common.js, grass.js,
-// sliceBurst.js and arena3d.js.
+//
+// The rules (apples, the pen, bots) touch neither Babylon nor the page, so
+// they run headless in node (module.exports); the drawing runs only when
+// there's a BABYLON. Needs common.js, grass.js, sliceBurst.js and arena3d.js.
 
 (function () {
   "use strict";
@@ -601,8 +600,6 @@
       a.here = false;
       p.alive = false;
       p.place = this.left;
-      p.by = by;
-      p.outAt = this.t;
       this.left--;
       this.events.push({ type: "out", s: a.s, k: p.k, by, place: p.place });
       if (this.left === 1) {
@@ -648,19 +645,14 @@
   // how many players are left; what Watch makes of it all) and its own
   // apple. It never knows whose a slot is.
   //
-  // It finds itself first (pushing its stick about, as a player must:
-  // quicker and quieter the better it is), then ambles as the windfalls
-  // do, now and then slipping (standing too long, walking on too long,
-  // fidgeting). Each look, it may notice what the apples near it have
-  // given away (Watch's tells), and remembers, for a while. How sure it is
-  // an apple's a player's: what it's noticed of it, or at least how many
-  // of the apples left are players'. Sure enough of one, it goes after it
-  // (straight at it, or by ambling its way: a way that doesn't show), and
-  // lunges once nothing else is in the way. Levels differ in how quietly
-  // they find themselves and hide, how much they notice and remember, how
-  // sure they need to be, how often they lunge on a hunch, and their aim.
-  // Normal (the default) is about as sharp as someone playing casually on
-  // a phone.
+  // It finds itself first (pushing its stick about, as a player must),
+  // then ambles as the windfalls do, now and then slipping (standing,
+  // marching, fidgeting). Each look, it may notice and remember what the
+  // apples near it give away (Watch's tells); its suspicion of an apple is
+  // that, or at least the share of apples left that are players'. Sure
+  // enough of one, it goes after it (straight, or ambling its way) and
+  // lunges once nothing else is in the way. Normal (the default) is about
+  // as sharp as someone playing casually on a phone.
 
   const LEVELS = [
     { think: 0.35, find: 3.4, wig: 0.3, slips: 0.1, eye: 4, notice: 0.25, forget: 2, sure: 0.5, hunch: 0.03, aim: 0.3, reach: 0.8, hunt: 1 }, // easy
@@ -808,11 +800,9 @@
     return { x: (dx / d) * 0.7, z: (dz / d) * 0.7, button: false };
   }
 
-  // The round modes/digest.js plays for this game's rules fingerprint (the
-  // page's and the server's must match to play online): the ten players'
-  // apples played by its made-up pads, moved on a step by press(), each
-  // step's outcome mixed in (every apple still in the pen, the windfalls
-  // too), to the end (the pickers see to that).
+  // The round modes/digest.js plays for this game's rules fingerprint: the
+  // ten players played by its pads, every apple in the pen mixed in each
+  // step, to the end (the pickers see to that).
   function fingerprint({ mix, press, pads }) {
     const round = new Round(12345, pads.map(() => null));
     const inputs = () => pads.map((p) => ({ x: p.x, z: p.z, button: p.b }));
@@ -936,14 +926,11 @@
       window.bunch = this; // handy for debugging in the console
     }
 
-    // The orchard round the pen: short grass in it, longer out under the
-    // trees (grass.js tufts, as it says for a steep camera); Apple Toss's
-    // tree, as tall as it is there against an apple, beyond the pen's far
-    // end and its right side only: those are the far sides of the two
-    // ways the camera looks (down the pen on a tall screen, across it on a
-    // wide one), so nothing tall is ever between it and the pen. Stumps
-    // on the other two sides. The trees are one tree drawn many times
-    // (instances: a draw for each of its parts, not for each tree).
+    // The orchard round the pen: short grass in it, longer outside; Apple
+    // Toss's tree beyond the pen's far end and its right side only (the far
+    // sides of the two ways the camera looks), so nothing tall is ever
+    // between the camera and the pen. Stumps on the other two sides. The
+    // trees are instances of one tree.
     _buildOrchard(tree, stump) {
       const scene = this.scene;
       const ground = BABYLON.MeshBuilder.CreateDisc("ground", { radius: 140, tessellation: 48 }, scene);
@@ -1212,11 +1199,10 @@
       }
     }
 
-    // Royale's status line, top left (royale.js _updateHUD, _aliveStatus:
-    // "players" here, there being so many more apples than that); top
-    // right, what only you know: whether you can lunge, what's just
-    // happened to you, your thick skin, and a warning when your apple's
-    // about to give itself away (Watch: what anyone could see of it).
+    // Royale's status line, top left (royale.js _updateHUD); top right,
+    // what only you know: whether you can lunge, what's just happened to
+    // you, your thick skin, and a warning when your apple's about to give
+    // itself away (Watch).
     _hud() {
       const el = document.getElementById("hud");
       const r = this.round;
@@ -1349,7 +1335,6 @@
       r.events.length = 0;
     }
 
-    // The apple burst into slices, in its own colour.
     _burst(star, x, y, z) {
       this.burst.burst({
         center: new V3(x, y, z),
@@ -1427,7 +1412,6 @@
         v.hop = won ? v.hop + dt * 7 : walking ? v.hop + dt * (6 + speed) : 0;
         const lift = (won ? 0.9 : walking ? 0.18 : 0) * Math.abs(Math.sin(v.hop));
 
-        // Its shadow.
         const sh = y < 25 ? Math.max(0.3, 1 - y * 0.08) : 0;
         BABYLON.Matrix.ScalingToRef(sh, sh, sh, this.m);
         this.m.setTranslationFromFloats(x, 0.03, z);

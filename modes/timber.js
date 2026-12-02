@@ -1,12 +1,11 @@
-// Timber!: a clearing ringed by trees, and the trees come down into it. Each
-// one shakes first and lays its shadow on the grass where it will land; then
-// it falls, and any apple under it is flattened. Some of the fallen roll on
-// across the clearing as logs, to be hopped. More fall at once, sooner, the
-// longer it goes on; the last apple standing wins.
+// Timber!: a clearing ringed by trees that fall into it. Each one shakes
+// first and lays its shadow where it will land; then it falls, flattening
+// any apple under it. Some roll on across the clearing as logs, to be
+// hopped. More fall at once, sooner, the longer it goes on; the last apple
+// standing wins.
 //
-// The rules (apples, trees, logs, bots) come first and use neither the engine
-// nor the page, so they run in node too (module.exports); the drawing after.
-
+// The rules (apples, trees, logs, bots) use neither the engine nor the page,
+// so they run in node too (module.exports); the drawing after.
 // Needs common.js, grass.js, sliceBurst.js and arena3d.js (in the page).
 
 (function () {
@@ -19,11 +18,10 @@
   const STEP = 1 / 60;
   const N = 10; // apples: you and nine bots
   const BODY_R = 0.85; // an apple's body (common.js APPLE_R)
-  // The woods' size against an apple. The tree is Apple Toss's
-  // (assets/tosstree.glb), at TREE_SCALE all round: 23 tall, some thirteen
-  // apples on each other's heads, its round canopy 20 across. Speeds and
-  // the like below are times K, as if the apples were K times bigger; the
-  // clearing and the trees are the tree's own size.
+  // The tree is Apple Toss's (assets/tosstree.glb), at TREE_SCALE all
+  // round: 23 tall, its round canopy 20 across. Speeds and the like below
+  // are times K, as if the apples were K times bigger; the clearing and the
+  // trees are the tree's own size.
   const K = 2.5;
   const TREE_SCALE = 0.85;
   // A fallen tree, as it lies: its trunk and its leaves, each a capsule along
@@ -247,7 +245,6 @@
         a.kz *= kd;
         a.x += (a.vx + a.kx) * STEP;
         a.z += (a.vz + a.kz) * STEP;
-        // The edge of the clearing.
         const d = Math.hypot(a.x, a.z);
         const max = CLEAR_R - BODY_R;
         if (d > max) {
@@ -303,9 +300,8 @@
           b.z += nz * push;
           const meet = (a.vx + a.kx - b.vx - b.kx) * nx + (a.vz + a.kz - b.vz - b.kz) * nz;
           if (meet > 0) {
-            // Both pushed apart alike, by how fast they met (as two balls
-            // of a weight would be): charging into another apple throws you
-            // back as far as it.
+            // Both pushed apart alike: charging into another apple throws
+            // you back as far as it.
             const kb = BUMP_MIN * Math.min(1, meet / K) + (BUMP * meet) / 2;
             const ka = kb;
             b.kx += nx * kb;
@@ -792,8 +788,6 @@
   const SHADE = [0.16, 0.6]; // a shadow's darkness, first shake to falling
   const SHAKE_FALL = 0.012; // the camera's kick at a crash, at its nearest
 
-  const smooth = (f) => f * f * (3 - 2 * f);
-
   // A model's meshes, added to the scene to be drawn only as instances.
   function sources(container) {
     container.addAllToScene();
@@ -1130,7 +1124,7 @@
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }
 
-    // Who's which colour this round: you yours, the bots' as in Royale.
+    // Yours as picked, the bots' as in Royale.
     _paint() {
       const mine = appleColour();
       this.apples.forEach((v, i) => {
@@ -1485,11 +1479,8 @@
         if (winner && hop < 0.05) v.squash = 0.25;
         const sq = a.stun > 0 ? 0.45 : v.squash;
         v.root.scaling.set(1 + 0.6 * sq, 1 - 0.8 * sq, 1 + 0.6 * sq);
-        // Walking or standing.
         const moving = Math.hypot(a.vx, a.vz) > 0.8 && a.grounded;
         this._play(v, moving ? "walk" : "idle");
-        // Its face: woah under a shadow or in a log's way, o in the air,
-        // grimace when knocked about, elated when it's won.
         v.hurt -= dt;
         let face = null;
         if (winner) face = "elated";
@@ -1521,9 +1512,7 @@
 
     // ─── Words ─────────────────────────────────────────────────────────
 
-    // In Royale's words and places: in the lobby the game and what to do,
-    // then 3, 2, 1, with the round's start counted down top left; then GO!,
-    // how many are left; at the end who won.
+    // The banner and status line, as Royale's.
     _text() {
       const r = this.round;
       if (!this.active) return;
@@ -1550,10 +1539,9 @@
     }
 
     // ─── The camera ────────────────────────────────────────────────────
-    // High over the near side, tipped down, back as far as it must be to
-    // see round you on this screen (below the HUD), following you about
-    // (but not out past the clearing's edge); the whole clearing once
-    // you're out; at the end it closes in on the winner.
+    // High over the near side, tipped down, following you (but not out past
+    // the clearing's edge); the whole clearing once you're out; at the end
+    // it closes in on the winner.
 
     // How far back the camera must be (and how far its middle moved towards
     // the far side) to see a circle `room` round where it looks on this
