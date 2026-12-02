@@ -240,8 +240,8 @@
 }
 #vote button.won {
   background: #d8262b;
-  border-color: #2a1208;
-  box-shadow: 0 4px 0 #2a1208, 0 0 18px #ffd23f;
+  border-color: #5a1012;
+  box-shadow: 0 4px 0 #5a1012, 0 0 18px #ffd23f;
   transform: scale(1.08);
   opacity: 1;
 }
@@ -447,18 +447,17 @@ body.selecting #games {
   font-size: clamp(22px, 6vw, 26px);
   border-width: 3px;
   border-radius: 14px;
-  box-shadow: 0 5px 0 #2a1208;
+  box-shadow: 0 5px 0 #5a1012;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 #games .menu-button[data-game="back"]:active {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 #2a1208;
+  box-shadow: 0 1px 0 #5a1012;
 }
 /* Private servers' Invite and Join, in leaf green; Practice, grey. */
 #games #rooms button {
+  --edge: #16300f;
   background: #4e8a37;
-  border-color: #16300f;
-  box-shadow: 0 5px 0 #16300f;
 }
 /* Invite's and Join's envelopes (royale-menu.js), before the word. */
 #games #rooms button {
@@ -473,10 +472,8 @@ body.selecting #games {
   height: 1.3em;
   margin: -0.2em 0 -0.15em;
 }
-#games #rooms button:active {
-  box-shadow: 0 1px 0 #16300f;
-}
 #games #toPractice button {
+  --edge: #2c2e33;
   background: #7d8087;
 }
 #games [hidden],
@@ -581,12 +578,13 @@ body.falling #names {
   height: var(--row-h);
   font: inherit;
   font-size: clamp(24px, 6.4vw, 30px);
+  --edge: #5a1012; /* the fill, darker: border and shadow */
   color: #fff;
   background: #d8262b;
-  border: 3px solid #2a1208;
+  border: 3px solid var(--edge);
   border-radius: 14px;
   padding: var(--row-pad) 10px var(--row-pad) var(--row-pad);
-  box-shadow: 0 5px 0 #2a1208;
+  box-shadow: 0 5px 0 var(--edge);
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
@@ -598,7 +596,7 @@ body.falling #names {
 #title .play button:active,
 #games .play button:active {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 #2a1208;
+  box-shadow: 0 1px 0 var(--edge);
 }
 #title .play small,
 #games .play small {
@@ -616,13 +614,8 @@ body.falling #names {
 /* Single player's buttons, in leaf green. */
 #title .solo button,
 #games .solo button {
+  --edge: #16300f;
   background: #4e8a37;
-  border-color: #16300f;
-  box-shadow: 0 5px 0 #16300f;
-}
-#title .solo button:active,
-#games .solo button:active {
-  box-shadow: 0 1px 0 #16300f;
 }
 #title .solo button.busy,
 #games .solo button.busy {

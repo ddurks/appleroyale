@@ -58,10 +58,10 @@ input {
   color: #fff;
   text-decoration: none;
   background: #d8262b;
-  border: 2px solid #2a1208;
+  border: 2px solid #5a1012; /* the red, darker */
   border-radius: 7px;
   padding: 0;
-  box-shadow: 0 3px 0 #2a1208;
+  box-shadow: 0 3px 0 #5a1012;
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
@@ -70,7 +70,7 @@ input {
 }
 .menu-button:active {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 #2a1208;
+  box-shadow: 0 1px 0 #5a1012;
 }
 
 /* One choice of a few: the chosen one white. */
