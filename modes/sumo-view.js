@@ -753,42 +753,11 @@
       v.x += (want.x - v.x) * k;
       v.z += (want.z - v.z) * k;
       v.r += (want.r - v.r) * k;
-      const D = this._fit(v.r);
+      const D = fitRadius(FOV, PITCH, this.engine.getAspectRatio(this.camera), v.r, TOP_ROOM, SIDE_ROOM);
       const cam = this.camera;
       cam.position.set(v.x, D * Math.sin(PITCH), v.z - D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
       this.camFx.apply(cam, dt, this.clock);
-    }
-
-    // How far back the camera has to be for a circle of radius rad on the
-    // stump (and apples standing on its rim) to fit the screen.
-    _fit(rad) {
-      const aspect = this.engine.getAspectRatio(this.camera);
-      const tanV = Math.tan(FOV / 2);
-      const tanH = tanV * aspect;
-      const sp = Math.sin(PITCH), cp = Math.cos(PITCH);
-      const fits = (D) => {
-        for (let i = 0; i < 16; i++) {
-          const px = rad * Math.cos((i * Math.PI) / 8);
-          const pz = rad * Math.sin((i * Math.PI) / 8);
-          for (const py of [0, 2.4]) {
-            // From the camera (looking at the origin from D back).
-            const dx = px, dy = py - D * sp, dz = pz + D * cp;
-            const depth = -dy * sp + dz * cp;
-            const up = dy * cp + dz * sp;
-            if (Math.abs(dx) > SIDE_ROOM * tanH * depth) return false;
-            if (up > TOP_ROOM * tanV * depth || up < -SIDE_ROOM * tanV * depth) return false;
-          }
-        }
-        return true;
-      };
-      let lo = 3, hi = 300;
-      for (let n = 0; n < 24; n++) {
-        const mid = (lo + hi) / 2;
-        if (fits(mid)) hi = mid;
-        else lo = mid;
-      }
-      return hi;
     }
   }
 

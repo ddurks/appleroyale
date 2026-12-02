@@ -776,46 +776,13 @@
     // screen, below the HUD.
     _frame(room) {
       const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
-      const tan = Math.tan(FOV / 2);
-      const sp = Math.sin(PITCH);
-      const cp = Math.cos(PITCH);
-      // A point's place on the screen (−1 to 1 each way), from a camera
-      // `dist` back from (0, 0, tz).
-      const project = (x, y, z, tz, dist) => {
-        const ry = y - dist * sp;
-        const rz = z - tz + dist * cp;
-        const depth = -ry * sp + rz * cp;
-        return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
-      };
-      const fits = (tz, dist) => {
-        for (let k = 0; k < 24; k++) {
-          const ang = (2 * Math.PI * k) / 24;
-          for (const y of [0, 2]) {
-            const [sx, sy] = project(room * Math.cos(ang), y, room * Math.sin(ang), tz, dist);
-            if (Math.abs(sx) > 0.97 || sy > VIEW_TOP || sy < VIEW_BOTTOM) return false;
-          }
-        }
-        return true;
-      };
-      // Back till it fits, then the middle moved to sit midway in the space
-      // left, then back again.
-      let tz = 0;
-      let dist = 10;
-      for (let pass = 0; pass < 3; pass++) {
-        let lo = 5;
-        let hi = 400;
-        for (let it = 0; it < 30; it++) {
-          dist = (lo + hi) / 2;
-          if (fits(tz, dist)) hi = dist;
-          else lo = dist;
-        }
-        dist = hi;
-        const top = project(0, 0, room, tz, dist)[1];
-        const bottom = project(0, 0, -room, tz, dist)[1];
-        const shift = (top + bottom - (VIEW_TOP + VIEW_BOTTOM)) / 2; // screen units to move it down by
-        tz += shift * dist * tan * 0.9;
+      const points = [];
+      for (let k = 0; k < 24; k++) {
+        const ang = (2 * Math.PI * k) / 24;
+        for (const y of [0, 2]) points.push([room * Math.cos(ang), y, room * Math.sin(ang)]);
       }
-      return [dist, tz];
+      const { dist, shift } = fitPoints(FOV, PITCH, aspect, points, [[0, 0, room], [0, 0, -room]], VIEW_TOP, VIEW_BOTTOM, 0.97, 400);
+      return [dist, shift];
     }
 
     _fit(dt) {

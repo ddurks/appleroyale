@@ -20,6 +20,7 @@
 //   NameTags                                each apple's name under it, as in Royale
 //   Puffs                                   rings of dust spreading on the ground
 //   CamFx                                   the camera coming in from the sky, shaken, jolted
+//   fitRadius, fitPoints                    how far back a camera goes to fit the play
 //   showBanner(text, how)                   Royale's big words mid-screen (index.html
 //       #banner); `how` for a game's what-to-do, smaller, in lines
 //   wonWords(who)                           the end of a round, in every game alike:
@@ -467,6 +468,86 @@
     }
   }
 
+  // ─── Framing ─────────────────────────────────────────────────────────
+  // How far back a camera has to be to fit what's played on this screen.
+  // It looks down `pitch` radians from level along +z, with vertical field
+  // of view `fov`, on a screen `aspect` wide against its height. Screen
+  // room is a share of half the screen, out from its middle.
+
+  // A circle of radius `rad` round where it looks (and apples standing on
+  // its rim) inside `side` of the width and under `top`.
+  function fitRadius(fov, pitch, aspect, rad, top, side) {
+    const tanV = Math.tan(fov / 2);
+    const tanH = tanV * aspect;
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const fits = (D) => {
+      for (let i = 0; i < 16; i++) {
+        const px = rad * Math.cos((i * Math.PI) / 8);
+        const pz = rad * Math.sin((i * Math.PI) / 8);
+        for (const py of [0, 2.4]) {
+          // From the camera (looking at the origin from D back).
+          const dx = px, dy = py - D * sp, dz = pz + D * cp;
+          const depth = -dy * sp + dz * cp;
+          const up = dy * cp + dz * sp;
+          if (Math.abs(dx) > side * tanH * depth) return false;
+          if (up > top * tanV * depth || up < -side * tanV * depth) return false;
+        }
+      }
+      return true;
+    };
+    let lo = 3, hi = 300;
+    for (let n = 0; n < 24; n++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  }
+
+  // Every one of `points` ([x, y, z] round where it looks) inside `side`
+  // of the width and between `bottom` and `top` (-1 to 1, up the screen);
+  // and the middle it looks at moved `shift` on along z, so that `ends`
+  // (the highest and lowest on the screen of them) sit midway in that room.
+  // Back (to `far` at most) till it fits, then the middle moved, three
+  // times. Returns { dist, shift }: the camera at (0, dist sin pitch,
+  // shift - dist cos pitch).
+  function fitPoints(fov, pitch, aspect, points, ends, top, bottom, side, far = 600) {
+    const tan = Math.tan(fov / 2);
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
+    // A point's place on the screen (−1 to 1 each way).
+    const project = (x, y, z, shift, dist) => {
+      const ry = y - dist * sp;
+      const rz = z - shift + dist * cp;
+      const depth = -ry * sp + rz * cp;
+      return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
+    };
+    const fits = (shift, dist) => {
+      for (const [x, y, z] of points) {
+        const [sx, sy] = project(x, y, z, shift, dist);
+        if (Math.abs(sx) > side || sy > top || sy < bottom) return false;
+      }
+      return true;
+    };
+    let shift = 0, dist = 10;
+    for (let pass = 0; pass < 3; pass++) {
+      let lo = 3, hi = far;
+      for (let n = 0; n < 30; n++) {
+        dist = (lo + hi) / 2;
+        if (fits(shift, dist)) hi = dist;
+        else lo = dist;
+      }
+      dist = hi;
+      let high = -Infinity, low = Infinity;
+      for (const [x, y, z] of ends) {
+        const sy = project(x, y, z, shift, dist)[1];
+        high = Math.max(high, sy);
+        low = Math.min(low, sy);
+      }
+      shift += ((high + low - (top + bottom)) / 2) * dist * tan * 0.9;
+    }
+    return { dist, shift };
+  }
+
   // ─── Words ───────────────────────────────────────────────────────────
 
   function showBanner(text, how = false) {
@@ -497,6 +578,8 @@
   window.NameTags = NameTags;
   window.Puffs = Puffs;
   window.CamFx = CamFx;
+  window.fitRadius = fitRadius;
+  window.fitPoints = fitPoints;
   window.showBanner = showBanner;
   window.wonWords = wonWords;
 })();

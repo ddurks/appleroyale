@@ -778,9 +778,6 @@
     // HUD; and which way it looks.
     _frame(aspect) {
       const yaw = aspect > 1.15 ? Math.PI / 2 : 0;
-      const tan = Math.tan(FOV / 2);
-      const sp = Math.sin(PITCH);
-      const cp = Math.cos(PITCH);
       // The oval's rim, as the camera sees the ground: across (x) and along
       // (z) the way it looks.
       const rim = [];
@@ -788,45 +785,11 @@
         const a = (2 * Math.PI * k) / 48;
         const x = (AX + SEEN) * Math.cos(a);
         const z = (AZ + SEEN) * Math.sin(a);
-        rim.push([x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)]);
+        rim.push([x * Math.cos(yaw) - z * Math.sin(yaw), 0, x * Math.sin(yaw) + z * Math.cos(yaw)]);
       }
-      const project = (x, y, z, tz, dist) => {
-        const ry = y - dist * sp;
-        const rz = z - tz + dist * cp;
-        const depth = -ry * sp + rz * cp;
-        return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
-      };
-      const fits = (tz, dist) => {
-        for (const [x, z] of rim) {
-          for (const y of [0, 1.5]) {
-            const [sx, sy] = project(x, y, z, tz, dist);
-            if (Math.abs(sx) > 0.97 || sy > VIEW_TOP || sy < VIEW_BOTTOM) return false;
-          }
-        }
-        return true;
-      };
-      let tz = 0;
-      let dist = 10;
-      for (let pass = 0; pass < 3; pass++) {
-        let lo = 5;
-        let hi = 600;
-        for (let it = 0; it < 30; it++) {
-          dist = (lo + hi) / 2;
-          if (fits(tz, dist)) hi = dist;
-          else lo = dist;
-        }
-        dist = hi;
-        let top = -Infinity;
-        let bottom = Infinity;
-        for (const [x, z] of rim) {
-          const sy = project(x, 0, z, tz, dist)[1];
-          top = Math.max(top, sy);
-          bottom = Math.min(bottom, sy);
-        }
-        const shift = (top + bottom - (VIEW_TOP + VIEW_BOTTOM)) / 2;
-        tz += shift * dist * tan * 0.9;
-      }
-      return { yaw, dist, tz };
+      const points = rim.flatMap(([x, , z]) => [[x, 0, z], [x, 1.5, z]]);
+      const { dist, shift } = fitPoints(FOV, PITCH, aspect, points, rim, VIEW_TOP, VIEW_BOTTOM, 0.97);
+      return { yaw, dist, tz: shift };
     }
   }
 

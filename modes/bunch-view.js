@@ -624,37 +624,8 @@
     // way, and apples standing at its edge) to fill the screen between
     // VIEW_BOTTOM and VIEW_TOP (vine.js's).
     _fit(across, along, aspect) {
-      const tan = Math.tan(FOV / 2);
-      const sp = Math.sin(PITCH), cp = Math.cos(PITCH);
-      const project = (x, y, z, shift, dist) => {
-        const ry = y - dist * sp;
-        const rz = z - shift + dist * cp;
-        const depth = -ry * sp + rz * cp;
-        return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
-      };
-      const fits = (shift, dist) => {
-        for (const z of [-along, 0, along]) {
-          for (const y of [0, 2.5]) {
-            const [sx, sy] = project(across, y, z, shift, dist);
-            if (sx > VIEW_SIDE || sy > VIEW_TOP || sy < VIEW_BOTTOM) return false;
-          }
-        }
-        return true;
-      };
-      let shift = 0, dist = 10;
-      for (let pass = 0; pass < 3; pass++) {
-        let lo = 3, hi = 600;
-        for (let n = 0; n < 26; n++) {
-          dist = (lo + hi) / 2;
-          if (fits(shift, dist)) hi = dist;
-          else lo = dist;
-        }
-        dist = hi;
-        const top = project(0, 2.5, along, shift, dist)[1];
-        const bottom = project(0, 0, -along, shift, dist)[1];
-        shift += ((top + bottom - (VIEW_TOP + VIEW_BOTTOM)) / 2) * dist * tan * 0.9;
-      }
-      return { dist, shift };
+      const points = [-along, 0, along].flatMap((z) => [[across, 0, z], [across, 2.5, z]]);
+      return fitPoints(FOV, PITCH, aspect, points, [[0, 2.5, along], [0, 0, -along]], VIEW_TOP, VIEW_BOTTOM, VIEW_SIDE);
     }
   }
 
