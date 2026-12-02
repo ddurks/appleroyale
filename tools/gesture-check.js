@@ -65,6 +65,7 @@ const READY = `(() => { const a = royale.solo.round.apples[0]; return a.state ==
         await t.open(page);
         await t.until("window.royale && royale.state === 'title'", "the title");
         await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+        await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
         await t.run(`document.querySelector('#games [data-game="${game}"]').click()`);
         await t.until(`royale.solo && royale.solo.round && royale.solo.stick.on`, `${game} practice, your apple down`, 60);
         await t.run(WATCH);

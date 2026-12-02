@@ -54,6 +54,7 @@ const SHOTS = process.env.SHOTS;
     // ── The menu ──
     blocked.add("stump.glb");
     await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+    await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
     await t.run(`document.querySelector('#games [data-game="stump"]').click()`);
     for (let i = 0; i < 100 && !asked["stump.glb"]; i++) await sleep(100);
     check(asked["stump.glb"] >= 1, `stump.glb asked for, and failed (${asked["stump.glb"] || 0} times)`);
@@ -75,6 +76,7 @@ const SHOTS = process.env.SHOTS;
     // Again, with stump.glb there now.
     blocked.delete("stump.glb");
     await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+    await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
     await t.run(`document.querySelector('#games [data-game="stump"]').click()`);
     const played = await t.until("royale.state === 'solo' && royale.solo === royale.solos.stump && royale.solo.stick.on", "Stump Sumo, picked again", 30).then(
       () => true,
@@ -90,6 +92,7 @@ const SHOTS = process.env.SHOTS;
     {
       t = await open("preload");
       await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
+      await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
       await t.run(`document.querySelector('#games [data-game="stump"]').click()`);
       await t.until("royale.state === 'solo' && royale.solo === royale.solos.stump && royale.solo.stick.on", "Stump Sumo", 60);
       const { blocked, asked } = t;
@@ -120,6 +123,7 @@ const SHOTS = process.env.SHOTS;
       blocked.delete("leaf.glb");
       await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
       await sleep(300);
+      await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
       await t.run(`document.querySelector('#games [data-game="snatch"]').click()`);
       const went = await t.until("royale.state === 'solo' && royale.solo === royale.solos.snatch", "Leaf Snatch picked again", 30).then(
         () => true,

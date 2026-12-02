@@ -80,11 +80,17 @@ const LOOK = (selectors) => `(() => {
     await tap('#title [data-act="multi"]');
     await t.until("royale.state === 'select'", "the multiplayer screen", 5);
     await t.run(`(() => { const input = document.getElementById("name"); input.value = "Phone"; input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    await screen("multiplayer", ['#online [data-game="online"]', '#rooms [data-game="private"]', '#rooms [data-game="code"]', "#name"]);
-    // (The games to practice are further down: each can be scrolled to.)
+    await screen("multiplayer", ['#online [data-game="online"]', '#rooms [data-game="private"]', '#rooms [data-game="code"]', '#toPractice [data-game="practice"]', "#name"]);
+    // Practice, its own screen: each game can be scrolled to, then Back to Multiplayer.
+    await t.run(`document.querySelector('#toPractice [data-game="practice"]').scrollIntoView({ block: "center" })`);
+    await tap('#toPractice [data-game="practice"]');
+    await t.until("royale.selectKind === 'practice'", "the practice screen", 5);
+    await screen("practice", ['#random [data-game="random"]', "#name"]);
     const list = await t.run(`[...document.querySelectorAll("#gamelist [data-game]")].map((el) => el.dataset.game)`);
     const reach = await t.run(`[...document.querySelectorAll("#gamelist [data-game], #games [data-game='back']")].filter((el) => { el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return !(r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight); }).map((el) => el.dataset.game)`);
-    check(!reach.length, `multiplayer, portrait: each of ${list.length} games to practice, and Back, scrolls fully into view${reach.length ? `; not: ${reach.join(", ")}` : ""}`);
+    check(list.length >= 7 && !reach.length, `practice, portrait: each of ${list.length} games to practice, and Back, scrolls fully into view${reach.length ? `; not: ${reach.join(", ")}` : ""}`);
+    await tap("#games [data-game='back']");
+    await t.until("royale.state === 'select' && royale.selectKind === 'multi'", "Back to multiplayer", 5);
     await t.run(`document.querySelector('#rooms [data-game="private"]').scrollIntoView({ block: "center" })`);
 
     await tap('#rooms [data-game="private"]');

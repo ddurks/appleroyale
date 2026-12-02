@@ -211,9 +211,9 @@ class Game {
       } else if (this.state === "select") {
         const m = /^Digit([1-3])$/.exec(e.code);
         if (m) this._setDifficulty(+m[1] - 1);
-        const main = document.querySelector("#online [data-game]"); // Play online
-        if (e.code === "Enter" && main && !main.disabled) this._pickGame(main.dataset.game, main);
-        if (e.code === "Escape") this._closeSelect();
+        const main = document.querySelector("#online [data-game]"); // Apple Royale online
+        if (e.code === "Enter" && this.selectKind === "multi" && main && !main.disabled) this._pickGame(main.dataset.game, main);
+        if (e.code === "Escape") this._backSelect();
         return;
       } else if (e.code === "Escape") this._menu();
       // In the clouds: 1, 2 or 3 votes for that game.
@@ -231,7 +231,7 @@ class Game {
       const el = e.target.closest("[data-game], [data-solo]");
       if (!el || el.disabled) return;
       if (el.dataset.solo) this._playSolo(el.dataset.solo, el);
-      else if (el.dataset.game === "back") this._closeSelect();
+      else if (el.dataset.game === "back") this._backSelect();
       else this._pickGame(el.dataset.game, el);
     });
     document.getElementById("games").addEventListener("keydown", (e) => {

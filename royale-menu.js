@@ -242,40 +242,53 @@ Object.assign(Game.prototype, {
     if (this.logoIn === 1) this.logoIn = null;
   },
 
-  // Multiplayer or Single player (`kind`), from the title: that choice of
-  // games fades in (index.html #games). Multiplayer is online (a public
-  // lobby, or a private one made or joined by code), then practice vs bots
-  // (a game or random). Called again to show the code's box.
+  // Multiplayer, Practice or Single player (`kind`): that screen of
+  // index.html #games, fading in from the title. Multiplayer is online: the
+  // public lobby, or a private one made (Invite) or joined by code; its
+  // Practice button opens practice vs bots (a game or random). Called again
+  // to show the code's box.
   _openSelect(kind) {
     const multi = kind === "multi";
-    document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : "Single player";
-    // Your name and colour, online and practice: only among other apples.
-    for (const id of ["me", "online", "rooms", "practice", "tiers", "random"]) document.getElementById(id).hidden = !multi;
+    const practice = kind === "practice";
+    this.selectKind = kind;
+    document.getElementById("games").dataset.kind = kind;
+    document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : practice ? "Practice (vs. bots)" : "Single player";
+    // Your name and colour among other apples; online on Multiplayer, the bots on Practice.
+    document.getElementById("me").hidden = !(multi || practice);
+    for (const id of ["publicCap", "online", "privateCap", "rooms", "toPractice"]) document.getElementById(id).hidden = !multi;
+    for (const id of ["tiers", "random"]) document.getElementById(id).hidden = !practice;
+    document.getElementById("gamelist").hidden = multi;
     // Each game's picture (assets/thumbs, made by tools/thumbs.js), left out if it has none.
     const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
     const button = (id, name, note, pic = "") =>
       `<button data-game="${id}">${pic}<span>${name}${note ? `<small>${note}</small>` : ""}</span></button>`;
-    // Practice: each game, or random (online, a public room votes and a
-    // private room's host picks).
     const game = (m) => button(m.id, m.name, "", thumb(m.id));
-    document.getElementById("gamelist").innerHTML = multi
+    document.getElementById("gamelist").innerHTML = practice
       ? games().map(game).join("")
       : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("");
-    document.getElementById("online").innerHTML = button("online", "Play online", "vote on each game", thumb("random"));
+    // The trophy turning (assets/thumbs/trophy-spin.webp, tools/trophy-sprite.js).
+    document.getElementById("online").innerHTML = button("online", "Apple Royale online", "", '<span class="trophy" aria-hidden="true"><i></i></span>');
     document.getElementById("random").innerHTML = button("random", "Random", "", thumb("random"));
-    // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
+    document.getElementById("toPractice").innerHTML = button("practice", "Practice (vs. bots)", "");
+    // Private: a lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
-    if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "your friend's lobby") + button("private", "Private lobby", "invite friends");
-    else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "their lobby")}`;
-    else rooms.innerHTML = button("private", "Private lobby", "invite friends") + button("code", "Join with code", "a friend's lobby");
+    if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "") + button("private", "Invite", "");
+    else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "")}`;
+    else rooms.innerHTML = button("private", "Invite", "") + button("code", "Join", "");
     if (this.codeEntry && multi) document.getElementById("code").focus();
-    if (multi) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    if (practice) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
     if (this.state === "select") return;
     this.state = "select";
     document.body.classList.remove("titlescreen");
     document.body.classList.add("selecting");
     this.logoIn = null;
     this.logoOut = 0;
+  },
+
+  // Back: from Practice to Multiplayer, else to the title.
+  _backSelect() {
+    if (this.selectKind === "practice" && !this.soloLoading) return this._openSelect("multi");
+    this._closeSelect();
   },
 
   // Back from the choice of game to the title, the logo fading back in.
@@ -302,6 +315,7 @@ Object.assign(Game.prototype, {
     if (this.soloLoading) return;
     // Tilting: the tap that got here is iOS's leave to ask for it.
     if (Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false));
+    if (id === "practice") return this._openSelect("practice");
     if (["online", "private", "code", "join"].includes(id)) return this._pickOnline(id, btn);
     this.pick = id;
     store.set(MODE_KEY, id);

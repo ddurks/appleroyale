@@ -363,6 +363,11 @@ body.selecting #games {
     grid-column: 2;
     grid-row: 1 / span 2;
   }
+  /* Multiplayer has no second column (practice is its own screen). */
+  #games[data-kind="multi"] > div {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(420px, 100%);
+  }
   #games .menu-button {
     justify-self: center;
   }
@@ -395,7 +400,8 @@ body.selecting #games {
   align-self: center;
 }
 #games [hidden],
-#games .play[hidden] {
+#games .play[hidden],
+#games #gamelist[hidden] {
   display: none;
 }
 body.selecting #title {
@@ -563,6 +569,31 @@ body.falling #names {
   flex: 1;
   min-width: 0;
 }
+/* Apple Royale online's trophy, turning: tools/trophy-sprite.js's frames
+   side by side, stepped through. */
+#games #online .trophy {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 104px;
+  aspect-ratio: 4 / 3;
+}
+#games #online .trophy i {
+  height: 100%;
+  aspect-ratio: 1;
+  background: url("assets/thumbs/trophy-spin.webp") 0 0 / 2400% 100% no-repeat;
+  animation: trophySpin 2.4s steps(24, jump-none) infinite;
+}
+@keyframes trophySpin {
+  to {
+    background-position: 100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #games #online .trophy i {
+    animation: none;
+  }
+}
 @media (max-height: 480px) {
   #games .which button,
   #games #online button {
@@ -570,7 +601,8 @@ body.falling #names {
     font-size: 22px;
   }
   #games .which button img,
-  #games #online button img {
+  #games #online button img,
+  #games #online .trophy {
     width: 68px;
   }
 }
