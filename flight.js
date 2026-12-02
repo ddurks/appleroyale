@@ -159,23 +159,20 @@
   const BLENDS_MOST = 32; // of each make at once
   const LEAF_BACK = 0.45; // leaves this far round the back (of the crown's radius) aren't made
   const KITE = 1.3; // a kite, against its leaf: bigger, to cover as much
-  const BALL_GREEN = [0.04, 0.13, 0.025]; // the ball under the kites, where it shows between them
+  const BALL_GREEN = [0.04, 0.13, 0.025]; // the ball inside the leaves (or kites), where it shows between them…
+  const BALL_GLOW = 0.5; // …and as much again of its own, so it's not black seen from under
   const SEE = 128; // trees from this far ahead (they're all haze by HAZE[1])
   const SEE_EDGE = 6 + CROWN_R * TREE_SIZE[1]; // …and this far past the screen's edge (a crown reaches in)
-  const SHADE_Y = 0.75; // the shadows lie on the grass, not under it
-  const SHADE = 0.3;
+  const SHADE_Y = 0.75; // the apple's shadow lies on the grass, not under it
   // A tree gone by fades out from between the camera and the apple, ramped
   // over DUCK_BEHIND (distance behind the apple) and DUCK_OFF (trunk radii
   // from the line between them).
   const DUCK_BEHIND = [0, 3];
-  const DUCK_OFF = [1, 2.5];
+  const DUCK_OFF = [0.8, 1.2];
 
   // Everything fades into the sky's colour from HAZE[0] to HAZE[1].
   const HAZE = [42, 120];
   const HAZE_Y = 1.3; // the ground's haze, a sheet just over the grass
-  const CLOUD_Z = 400;
-  const CLOUD_W = [0.05, 0.17]; // as Apple Toss's
-  const CLOUD_SPEED = [0.01, 0.02];
 
   // The grass (grass.js) in three sowings: each a tile of blades repeated
   // wherever the camera sees ground, fading in over `in` and out over `out`
@@ -276,19 +273,10 @@
       this.camera = new BABYLON.FreeCamera("cam", V3.Zero(), scene);
       this.camera.minZ = 0.1;
       this._fit();
-      // common.js's clouds drift across x and face z, so they hang off a
-      // holder turned the way the camera looks.
-      this.sky = new BABYLON.TransformNode("sky", scene);
-      this.sky.rotation.y = Math.PI / 2;
-      this.clouds = new Clouds(scene, { band: () => this._skyBand(), z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED });
       scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
       scene.fogColor = new BABYLON.Color3(SKY.r, SKY.g, SKY.b);
       scene.fogStart = HAZE[0];
       scene.fogEnd = HAZE[1];
-      for (const c of this.clouds.clouds) {
-        c.mesh.parent = this.sky;
-        c.mesh.applyFog = false;
-      }
 
       const [apple, tree] = await Promise.all(["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       this._addApple(apple);
@@ -315,7 +303,6 @@
       this._fit();
       this._clear();
       this.holder.setEnabled(false); // the logo's apple, until it's there
-      this.clouds.scatter();
       this._msg("");
       this.intro.start(band);
     }
@@ -350,13 +337,6 @@
       this.camera.fov = 2 * Math.atan(up);
       this.pitch = Math.atan2(CAM_UP - FLY_Y, CAM_BACK) - Math.atan(APPLE_DOWN * up);
       this.seeSide = up * aspect;
-    }
-
-    // The sky the clouds keep to, in their holder's frame.
-    _skyBand() {
-      const viewH = 2 * CLOUD_Z * Math.tan(this.camera.fov / 2);
-      const halfW = 1.3 * CLOUD_Z * this.seeSide;
-      return { left: -halfW, right: halfW, bottom: 0.03 * viewH, top: CLOUD_Z * Math.tan(this.camera.fov / 2 - this.pitch), unit: Math.min(viewH, 2 * halfW) };
     }
 
     // ─── Building ──────────────────────────────────────────────────────
@@ -436,12 +416,12 @@
       this.haze.material.backFaceCulling = false;
       this.haze.material.fogEnabled = false;
       this.haze.hasVertexAlpha = true;
-      this.haze.alphaIndex = 1; // over the trees' shadows
+      this.haze.alphaIndex = 1; // over the apple's shadow
       this.haze.isPickable = false;
     }
 
     // The trees' meshes (see TREE_NEAR), each drawn wherever `spots` (a
-    // matrix a tree) says, and their shadows.
+    // matrix a tree) says.
     _buildTrees(container) {
       const scene = this.scene;
       const root = container.instantiateModelsToScene((n) => `tree_${n}`, false).rootNodes[0];
@@ -454,11 +434,13 @@
       };
       const [bark, canopy, apples, leaves] = ["tt_bark", "tt_canopy", "simpleapplered", "leaf_painted"].map(part);
       root.dispose();
+      // The same green near and far, so a tree changing make doesn't.
+      canopy.material.albedoColor = BABYLON.Color3.FromArray(BALL_GREEN);
+      canopy.material.emissiveColor = canopy.material.albedoColor.scale(BALL_GLOW);
       const ball = BABYLON.MeshBuilder.CreateIcoSphere("ball", { radius: CROWN_R, subdivisions: 3, flat: false }, scene);
       ball.position.y = CROWN_MID;
       ball.bakeCurrentTransformIntoVertices();
       ball.material = canopy.material.clone("tt_ball");
-      ball.material.albedoColor = BABYLON.Color3.FromArray(BALL_GREEN);
 
       // The leaves (connected pieces of the mesh), those round the back left
       // out; and a kite for each: its two corners farthest apart, and the
@@ -507,15 +489,6 @@
       Object.assign(new BABYLON.VertexData(), kites).applyToMesh(kiteLeaves);
       kiteLeaves.material = leaves.material;
 
-      const shade = BABYLON.MeshBuilder.CreateDisc("treeShadow", { radius: CROWN_R, tessellation: 24 }, scene);
-      shade.rotation.x = Math.PI / 2;
-      shade.bakeCurrentTransformIntoVertices();
-      shade.material = flatMaterial(scene, "treeShadowMat", "#000000");
-      shade.material.alpha = SHADE;
-      shade.material.disableLighting = true;
-      shade.material.fogEnabled = false; // (the ground's haze is over them)
-      shade.alphaIndex = 0;
-
       // A copy each: thin instances are kept with the geometry.
       const own = (m) => {
         const c = m.clone(m.name);
@@ -536,7 +509,6 @@
         [own(bark), own(ball), own(apples), own(kiteLeaves)],
         [own(bark), ball, kiteLeaves],
       ].map((meshes, n) => drawn(meshes, TREES_MOST[n]));
-      this.shades = drawn([shade], TREES_MOST[0] + TREES_MOST[1] + TREES_MOST[2]);
       // Each make again, for trees between two (TREE_BLEND), on copies of
       // its materials that dither: kept apart, as discarding costs on a phone.
       const blendMats = new Map();
@@ -760,8 +732,6 @@
       cam.rotation.set(this.pitch, Math.PI / 2, knocked ? 0 : (CAM_ROLL * this.bank) / BANK);
       this.field.position.set(this.camX, 0, this.camZ);
       this.haze.position.set(this.camX, HAZE_Y, this.camZ);
-      this.sky.position.set(this.camX, CAM_UP, this.camZ);
-      this.clouds.update(dt, -1);
 
       const idle = knocked ? 0 : flying ? ROTOR_FLY : ROTOR_IDLE;
       this.rotorV += (idle - this.rotorV) * (1 - Math.exp(-(knocked ? 1 : ROTOR_EASE) * dt));
@@ -811,7 +781,6 @@
       const course = this.course;
       course.grow(cam.x + SEE);
       for (const make of [...this.makes, ...this.blends]) make.n = 0;
-      this.shades.n = 0;
       const spot = (to, t, size, y, flip, fade) => {
         if (16 * to.n === to.spots.length) return;
         if (to.fades) to.fades[to.n] = fade;
@@ -826,7 +795,7 @@
         }
         return { n: 2, k: 1 };
       };
-      // (See DUCK_BEHIND; its shadow stays.)
+      // (See DUCK_BEHIND.)
       const [ax, az] = [this.x - cam.x, this.z - cam.z];
       const shown = (t) => {
         const f = clamp(((t.x - cam.x) * ax + (t.z - cam.z) * az) / (ax * ax + az * az), 0, 1);
@@ -850,10 +819,9 @@
             spot(this.blends[n], t, t.size, 0, t.flip, k);
             spot(this.blends[n + 1], t, t.size, 0, t.flip, 2 + k);
           }
-          spot(this.shades, t, t.size, SHADE_Y, false);
         }
       }
-      for (const to of [...this.makes, ...this.blends, this.shades]) {
+      for (const to of [...this.makes, ...this.blends]) {
         for (const m of to.meshes) {
           m.setEnabled(to.n > 0); // (with none, it would be drawn as itself)
           m.thinInstanceBufferUpdated("matrix");
