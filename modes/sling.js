@@ -10,10 +10,10 @@
 // it's all thrown again, whoever's ahead going last. Four rounds, the last
 // worth double; the most points wins. (Scored, as nothing else here is:
 // nobody goes out.)
-
-// The rules (apples, the boards, bots) come first and touch neither Babylon
-// nor the page, so they run headless in node (module.exports); the drawing
-// after them only when there's a BABYLON. Needs common.js, grass.js and arena3d.js.
+//
+// The rules (apples, the boards, bots) touch neither Babylon nor the page,
+// so they run headless in node (module.exports); the drawing runs only when
+// there's a BABYLON. Needs common.js, grass.js and arena3d.js.
 
 (function () {
   "use strict";
@@ -115,7 +115,6 @@
   // seconds at rest; by: whose throw last sent it on its way (its own,
   // till another knocks it; -1 once it's off the boards) }.
 
-  // A step of an apple in the air.
   function flyStep(w, a) {
     a.vy -= GRAVITY * DT;
     a.x += a.vx * DT;
@@ -218,7 +217,6 @@
         const closing = a.vx - b.vx;
         if (closing <= 0) continue;
         const j = ((1 + APPLE_E) * closing) / 2;
-        // (Whichever was going faster is the one doing the knocking.)
         if (Math.abs(a.vx) >= Math.abs(b.vx)) b.by = a.by;
         else a.by = b.by;
         a.vx -= j;
@@ -617,10 +615,8 @@
     return { x: lerp(idle.x, want.x, f), y: lerp(idle.y, want.y, f), button: true };
   }
 
-  // The game modes/digest.js plays for this game's rules fingerprint (the
-  // page's and the server's must match to play online): ten apples played
-  // by its made-up pads (the stick's two numbers the pull, as online),
-  // moved on a step by press(), each step's outcome mixed in.
+  // The game modes/digest.js plays for this game's rules fingerprint: ten
+  // apples played by its pads (the stick's two numbers the pull, as online).
   function fingerprint({ mix, press, pads }) {
     const round = new Round(12345, pads.map(() => null));
     const inputs = () => pads.map((p) => ({ x: p.x, y: p.z, button: p.b }));
@@ -775,8 +771,7 @@
     // The orchard: grass (grass.js tufts; mown short before the boards, so
     // their marks show) and Apple Toss's tree, as tall as it is there
     // against an apple, in rows behind and one off to each side; the
-    // title's clouds over them. The trees are one tree drawn many times
-    // (instances: a draw for each of its parts, not for each tree).
+    // title's clouds over them. The trees are instances of one tree.
     _buildOrchard(tree) {
       const scene = this.scene;
       const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 600, height: 600 }, scene);
@@ -997,7 +992,6 @@
       small.parent = mini;
       small.scaling.set(0.55, 0.4, 1);
       small.position.set(0.19, 0.82, 0);
-      // The marks.
       const mark = (name, mat) => {
         const b = M.CreateBox(name, { size: 1 }, scene);
         b.material = mat;
@@ -1500,7 +1494,6 @@
         v.cone.setEnabled(a.state !== "seat" && a.state !== "hop");
       }
 
-      // Its face: what it's doing.
       v.hurt -= dt;
       v.glad -= dt;
       let face = null;
@@ -1639,16 +1632,13 @@
   // by index: an apple's states, the round's phases, and what m3 brings of
   // yours.
   //
-  // The round is the server's: whose turn, the three seconds, every throw
-  // and all the points. What's played here is your own pull, while you're
-  // on the sapling (d.own: the server's word on it as of the last input it
-  // had, m3, and your inputs since: so the pull follows your finger, and the
-  // clock is the server's as it will be when what you do now gets there).
-  // When that lets go, or its time runs out, your apple's off at once along
-  // the arc it was aimed on (d.flight), a little slow: the server's leaves
-  // when it hears, and is shown later still, and by the time it comes down
-  // it has caught yours up. From there on it's the server's, as the others
-  // are, so what it hits is hit as it's seen.
+  // The round is the server's: whose turn, the clock, every throw and all
+  // the points. Only your pull is predicted here, while you're on the
+  // sapling (d.own: the server's m3 plus your inputs since). When it lets
+  // go, or time runs out, your apple's off at once along its arc
+  // (d.flight), a little slow, so the server's (which leaves later) has
+  // caught it up by the time it comes down. From there on it's the
+  // server's, so what it hits is hit as it's seen.
 
   const STATES = ["wait", "hop", "seat", "fly", "roll", "out"];
   const PHASES = ["lobby", "throw", "rest", "tally", "over"];

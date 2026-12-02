@@ -1,14 +1,13 @@
 // The clouds: where the players wait online between matches, voting on the
 // next game. Cloud platforms drift above a stationary cloud floor. Players
-// stand and hop on both by Branch Climber's own rules
-// (core.js, the lobby phase): the clouds are the branches, one-way as
-// branches are, carrying whoever stands on one along with them. Nobody's
-// ever out here: an apple that falls past the clouds drops back in from
+// stand and hop on both by Branch Climber's rules (core.js, the lobby
+// phase): the clouds are one-way branches that carry whoever stands on one.
+// Nobody's ever out: an apple that falls past the clouds drops back in from
 // above.
 //
-// The rules come first and touch neither Babylon nor the page, so the
-// server runs them too (drawvidverse's games/appleroyale/sims/clouds.ts, on
-// a copy of this file); the drawing after them only when there's a BABYLON.
+// The rules touch neither Babylon nor the page, so the server runs them too
+// (drawvidverse's games/appleroyale/sims/clouds.ts, on a copy of this file);
+// the drawing runs only when there's a BABYLON.
 // Browser: window.CLOUDS. Node: module.exports. Needs core.js.
 
 (function () {
@@ -20,11 +19,9 @@
   const { C } = CORE;
 
   // ─── The rules ───────────────────────────────────────────────────────
-  // Core units, the bottom of the sky seen at y = 0. Every screen sees
-  // HALF_W either side of the middle (as wide as an apple can go, and as a
-  // portrait phone sees Branch Climber), however much sky that is upwards;
-  // but at least MIN_HALF_H up and down from the middle of it, a wide screen
-  // seeing more either side (the clouds go on past where an apple can).
+  // Core units, the bottom of the sky at y = 0. Every screen sees HALF_W
+  // either side of the middle (as wide as an apple can go), and at least
+  // MIN_HALF_H up and down; a wide screen sees more either side.
 
   const DT = C.DT;
   const N = C.NUM_APPLES;
@@ -39,13 +36,12 @@
   const FLOOR = -6; // and once it's this far under the bottom, it comes in again
   const JOIN_LOW = 8; // an apple coming in at a height of its own comes in no lower than this
 
-  // A cloud's middle at step k (any k, a fraction too: the drawing's).
+  // A cloud's middle at step k (fractional k too: the drawing's).
   const wrap = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
   const cloudX = (c, k) => wrap(c.x0 + SPEED * k * DT);
 
   class Lobby {
-    // seed: the clouds (the same seed, the same clouds). Ten apples, none
-    // of them in yet (join).
+    // Ten apples, none of them in yet (join).
     constructor(seed) {
       const rng = CORE.mulberry32(seed);
       this.round = new CORE.Round({ seed });
@@ -68,8 +64,7 @@
       return this.round.apples;
     }
 
-    // Apple i in, dropping from the sky at x (from y, kept to the sky:
-    // the top of it, if not given); or (leave) gone.
+    // Apple i in, dropping from y (default the top of the sky) at x.
     join(i, x, y = DROP_Y) {
       const keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
       Object.assign(this.apples[i], new CORE.Apple(i, keep(x, -C.APPLE_X_LIMIT, C.APPLE_X_LIMIT), keep(y, JOIN_LOW, DROP_Y)));
@@ -79,8 +74,7 @@
       this.apples[i].alive = false;
     }
 
-    // One step. inputs: as core.js Round.step's ({ move, button } for each
-    // apple). Returns its events (stomps).
+    // inputs: as core.js Round.step's. Returns its events (stomps).
     step(inputs) {
       this.k++;
       for (const a of this.apples) this.carry(a, this.k);
@@ -90,7 +84,6 @@
       return ev;
     }
 
-    // The clouds where they are at step k.
     place(k) {
       for (const c of this.clouds) c.x = cloudX(c, k);
     }
@@ -103,9 +96,9 @@
       if (Math.abs(dx) < SPAN / 2) a.x += dx; // (not as it goes round: nobody's on it then)
     }
 
-    // Apple a, if it's fallen past the clouds: in again from above,
-    // somewhere else (worked out from where it fell, so a page predicting
-    // its own apple puts it where the server will).
+    // Apple a, if it's fallen past the clouds: in again from above, at an
+    // x worked out from where it fell, so a page predicting its own apple
+    // puts it where the server will.
     fall(a) {
       if (!a.alive || a.y > FLOOR) return;
       const x = ((((a.x * 7.31 + a.index * 3.7) % 18) + 27) % 18) - 9;
@@ -114,9 +107,8 @@
     }
   }
 
-  // The round modes/digest.js plays for the clouds' fingerprint (the page's
-  // and the server's must match to play online): apples in and out, played
-  // by its made-up pads (x the move, b the button), each step mixed in.
+  // The round modes/digest.js plays for the clouds' fingerprint: apples in
+  // and out, played by its pads (x the move, b the button).
   function fingerprint({ mix, press, pads }) {
     const lobby = new Lobby(12345);
     for (let i = 0; i < N; i += 2) lobby.join(i, 2 * i - 9);
@@ -135,16 +127,15 @@
   if (typeof BABYLON === "undefined") return;
 
   // ─── The drawing ─────────────────────────────────────────────────────
-  // The clouds the apples stand on (royale.js draws the rest, on the
-  // title's sky): each is two of the title's cloud pictures (common.js
-  // Clouds), one behind the apples and one in front, lower, so an apple
-  // standing on it sinks into it. new Row(scene, lobby); update(camera) each
-  // frame; dispose().
+  // The clouds the apples stand on (royale.js draws the rest of the sky):
+  // each is two of the title's cloud pictures, one behind the apples and
+  // one in front, lower, so an apple standing on it sinks into it.
+  // new Row(scene, lobby); update(camera) each frame; dispose().
   // Needs common.js.
 
-  // Each layer's top this far over where the cloud's stood on, it this
-  // much wider than that, this far back (the apples are at 0), in this
-  // rendering group (the apples' is 2), tinted.
+  // Each layer's top this far over the standing surface, this much wider,
+  // this far back (the apples are at 0), in this rendering group (the
+  // apples' is 2), tinted.
   const LAYERS = [
     { over: 0.8, wide: 1.3, z: 1.5, group: 1, tint: [0.84, 0.89, 0.98] },
     { over: 0.3, wide: 1.08, z: -1.5, group: 3, tint: [1, 1, 1] },
