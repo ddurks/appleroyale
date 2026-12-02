@@ -1,6 +1,5 @@
-/* What the three pages share (index.html, toss.html, run.html): the font,
-   a page pinned to the screen, all in lowercase, the game's canvas, the red
-   Menu button and the choice pills (a row of radio buttons). */
+/* The font, a page pinned to the screen, all in lowercase, the game's
+   canvas, the red Menu button and the choice pills (a row of radio buttons). */
 
 @font-face {
   font-family: "DrawvidHand";
@@ -42,9 +41,8 @@ input {
   outline: none;
 }
 
-/* Menu, at the top left: back to the title. Half the size of the title's
-   Local and Online buttons (index.html #title .play): a quarter of the
-   title's width, and half as tall as theirs with its second, small line. */
+/* Menu, at the top left: back to the title. A quarter of the title's
+   width, and half as tall as its buttons (index.html #title .play). */
 :root {
   --play-h: calc(1.47 * clamp(26px, 7vw, 34px) + 20px); /* a title button's height */
   --menu-h: calc(var(--play-h) / 2); /* the Menu button's */

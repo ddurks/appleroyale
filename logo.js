@@ -1,13 +1,13 @@
-// The logo, for all three games: "apple royale" in 3D (assets/title.glb,
+// The logo: "apple royale" in 3D (assets/title.glb,
 // made by tools/title_glb.py from the Drawvid Hand font) over an idling
 // apple. The words swell as the apple rises in its idle, and the apple pulls
 // a face now and then. Leaving it, the apple falls (Logo.startFall,
 // Logo.fallFrame): it squashes and shrinks to game size, hops, rides down
 // the screen as the view falls past the game's backdrop, and drops onto its
-// spot. The title is Apple Royale's, drawn in its world: into Royale its
-// camera falls down the tree to the lobby; into Apple Toss or Apple Run the
-// title's picture fades away (common.js Fader) as their camera swings down
-// from the sky, the logo drawn over them (Intro).
+// spot. The title is drawn in Royale's world: into Royale its camera falls
+// down the tree to the lobby; into a solo game the title's picture fades
+// away (common.js Fader) as its camera swings down from the sky, the logo
+// drawn over it (Intro).
 //
 // Needs common.js. Globals: LOGO_*, FALL_*, fallEase, Logo, INTRO_PITCH, Intro.
 
@@ -199,7 +199,7 @@ class Logo {
 }
 
 // ─── Intro ───────────────────────────────────────────────────────────
-// Into Apple Toss or Apple Run from the title: the logo, drawn over the
+// Into a solo game from the title: the logo, drawn over the
 // game just where the title's was, sends its apple down as Royale's does,
 // the game's camera swinging down from the sky (aim), the words left up
 // there; the apple lands on its spot, where the game's own takes over.

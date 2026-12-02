@@ -1,8 +1,8 @@
-// What the three games share (index.html's Apple Royale, toss.html, run.html
-// each load this first, after the engine). Everything here is global:
+// What every game on the page shares. Everything here is global:
 //
 //   V3, SKY, APPLE_R, FACES      the engine's vector; the sky; the apple's size; its faces
 //   makeScene, addLights         a scene on the page's engine, lit as the others
+//   Overlay                      a scene drawn over the others, in render pixels
 //   flatMaterial, blobShadow     plain colour; the shadow under an apple
 //   loadFaces, Face              the face pictures; one apple's face, swapped
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
@@ -118,10 +118,8 @@ class Face {
 }
 
 // ─── Colours ─────────────────────────────────────────────────────────
-// The colours an apple comes in, each its body's: you choose yours on the
-// multiplayer screen (royale.js), and Apple Ninja tosses them all. The
-// first is the model's own red. A new one wants its picture for the
-// chooser: `node tools/thumbs.js apples`.
+// The colours an apple's body comes in (null: the model's own red). A new
+// one wants its picture for the chooser: `node tools/thumbs.js apples`.
 
 const APPLE_COLOURS = [
   null,
@@ -138,8 +136,8 @@ function appleColour() {
   return APPLE_COLOURS[i] ? i : 0;
 }
 
-// The colour of the k-th other apple (from 0) in a game against bots
-// (Royale, stump sumo, timber!): the colours you didn't choose, in turn.
+// The colour of the k-th other apple (from 0) in a game against bots: the
+// colours you didn't choose, in turn.
 function otherColour(k, yours = appleColour()) {
   const others = APPLE_COLOURS.map((_, c) => c).filter((c) => c !== yours);
   return others[k % others.length];
@@ -166,8 +164,7 @@ function paintApple(node, i) {
 
 // ─── Dropping in ─────────────────────────────────────────────────────
 // A new apple drops onto its spot from DROP_FROM above, stretched as it
-// falls, and squashes once as it lands before it's ready (Apple Toss's
-// stump, Apple Run's branch).
+// falls, and squashes once as it lands before it's ready.
 
 const DROP_FROM = 7;
 const SQUASH = 0.4;
@@ -209,9 +206,8 @@ class DropIn {
 }
 
 // ─── Jolt ────────────────────────────────────────────────────────────
-// What you'd built up, lost (Apple Toss's buckets in a row; Apple Run's and
-// Apple Ninja's game): the camera shaken, the score flashed red and
-// rattled, and a phone that can buzzes.
+// What you'd built up, lost: the camera shaken, the score flashed red and
+// rattled, and the phone buzzes.
 
 const JOLT = 0.02; // the camera's first swing, radians
 const JOLT_DECAY = 9; // 1/s, as Royale's shake
@@ -329,8 +325,8 @@ class Clouds {
 }
 
 // ─── Fader ───────────────────────────────────────────────────────────
-// Going between the title and a solo game: a picture of the scene being
-// left (taken by from()), drawn over the new one and fading away.
+// A picture of the scene being left (from()), drawn over the new one and
+// fading away.
 
 const FADE_TIME = 0.7;
 

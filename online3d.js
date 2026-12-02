@@ -94,7 +94,6 @@
     // Game (its online state: the connection, the input seq, the words).
     constructor(mode, entry, game) {
       this.mode = mode;
-      this.id = entry.id;
       this.entry = entry;
       this.part = entry.online;
       this.Rules = entry.Rules;

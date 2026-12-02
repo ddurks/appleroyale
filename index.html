@@ -164,11 +164,9 @@
         font-size: 1.2em;
       }
       /* A public room's vote, in its clouds (royale.js _renderVote), at the
-         top, clear of the apples on the clouds below: the seconds left over
-         three cards, each a game's picture and name, and a dot in each
-         voter's colour; yours outlined. Each card is its own element: a tap
-         on it never reaches the canvas (the pad), so it's never a jump.
-         Then the game chosen, the others faded. */
+         top, clear of the apples: three cards, each a game's picture, name
+         and a dot in each voter's colour; yours outlined; then the game
+         chosen, the others faded. */
       #vote {
         position: absolute;
         top: 64px;
@@ -309,8 +307,8 @@
         user-select: none;
         display: none;
       }
-      /* A 3D game's what-to-do, while its lobby waits: smaller, in lines,
-         and not over the fall from the title. */
+      /* A game's what-to-do: smaller, in lines; not over the fall from the
+         title. */
       #banner.how {
         font-size: clamp(20px, 5.6vw, 30px);
         white-space: pre-line;
@@ -318,13 +316,10 @@
       body.falling #banner {
         visibility: hidden;
       }
-      /* The choice of game (body.selecting, royale.js _openSelect): after
-         Local or Online the title fades away and this fades in, in the same
-         sky. One column as wide as the title's menu: on the multiplayer
-         screen who you are and the ways online, then practice vs bots (their
-         difficulty, Random in red and each game in green under it, each
-         with its picture, the one last picked outlined); Back at the
-         bottom. */
+      /* The choice of game (body.selecting, royale.js _openSelect), fading
+         in as the title fades away: on the multiplayer screen who you are
+         and the ways online, then practice vs bots (Random in red, each game
+         in green, the one last picked outlined); Back at the bottom. */
       #games {
         display: none;
         position: absolute;
@@ -424,11 +419,9 @@
           transform: translateY(14px);
         }
       }
-      /* The title menu, under the 3D logo (royale.js TitleScreen): two
-         buttons, one over the other as an apple's leaf over its fruit: Single
-         player (leaf green: Apple Toss, Run, Ninja) and Multiplayer (red:
-         Apple Royale's games of ten apples). Each opens its choice of games
-         (#games). */
+      /* The title menu, under the 3D logo: Single player (leaf green) over
+         Multiplayer (red), as an apple's leaf over its fruit. Each opens its
+         choice of games (#games). */
       #title {
         display: none;
         position: absolute;
@@ -500,7 +493,6 @@
         font-size: 0.5em;
         opacity: 0.85;
       }
-      #title .caption,
       #games .caption {
         margin: 0 0 -4px;
         text-align: center;
@@ -508,11 +500,7 @@
         font-size: clamp(16px, 4.4vw, 19px);
         text-shadow: 0 2px 0 #000, 0 0 6px rgba(0, 0, 0, 0.8);
       }
-      #title .caption ~ .caption {
-        margin-top: 6px; /* the second section, a little apart */
-      }
-      /* Single player: as Royale's buttons (the small line first),
-         in leaf green. */
+      /* Single player's buttons, in leaf green. */
       #title .solo button,
       #games .solo button {
         height: var(--play-h);
@@ -619,9 +607,8 @@
         margin-left: 8px;
         padding: 8px;
       }
-      /* The solo games (toss.js, run.js, ninja.js, copter.js, flight.js), played on this page: their
-         score top right, Toss's wind and distance, Run's and Ninja's message; Royale's own
-         things hidden meanwhile. */
+      /* The solo games: their score top right, Toss's wind and distance, the
+         others' message; Royale's own things hidden meanwhile. */
       #soloHud,
       #wind,
       #dist,
@@ -817,9 +804,8 @@
         white-space: pre;
         pointer-events: none;
       }
-      /* Drag or tilt: on touch screens, in the lobbies and rounds of every
-         game in the tree (body.royale and body.solo-3d, royale.js) and in Apple Flight, at the
-         top as Toss's distances are, Menu, the status and your name under it. */
+      /* Drag or tilt: on touch screens, in Royale, the 3D games and Flight,
+         at the top, with Menu and the status under it. */
       #controls {
         display: none;
         position: absolute;
@@ -850,7 +836,7 @@
     <canvas id="renderCanvas"></canvas>
     <div id="names"></div>
     <div id="topleft">
-      <button id="menuBtn" class="menu-button" data-act="menu" hidden>Menu</button>
+      <button id="menuBtn" class="menu-button" hidden>Menu</button>
       <div id="hud"></div>
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>

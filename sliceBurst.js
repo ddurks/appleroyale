@@ -1,8 +1,8 @@
 // The apple slice burst: a knocked-out apple flies apart in slices.
 (function () {
-  // The pieces' speeds are measured from an earlier physics-engine version,
-  // where the overlapping pieces shoved each other at the start: they end up
-  // sharing one upward speed and lose some of their push.
+  // Speeds tuned to match an old physics version, where the overlapping
+  // pieces shoved each other at the start: they share one upward speed and
+  // lose some of their push.
   const HAND_UP = 0.88; // of the upward impulse, shared by the whole burst
   const HAND_UP_SPREAD = 0.8; // ± per piece (m/s)
   const HAND_OUT = 0.72; // of each piece's sideways impulse
@@ -15,8 +15,6 @@
       this.scene = scene;
       this.assetRoot = options.assetRoot || "./assets/";
       this.fileName = options.fileName || "appleslices.glb";
-      this.shadowGenerator = options.shadowGenerator || null;
-      this.debug = !!options.debug;
 
       this.templateRoot = null;
       this._loadPromise = null;
@@ -38,19 +36,6 @@
 
           this.templateRoot.setEnabled(false);
           this.templateRoot.isVisible = false;
-
-          if (this.shadowGenerator) {
-            for (const m of res.meshes) {
-              if (
-                m &&
-                typeof m.getTotalVertices === "function" &&
-                m.getTotalVertices() > 0
-              ) {
-                this.shadowGenerator.addShadowCaster(m, true);
-                m.receiveShadows = true;
-              }
-            }
-          }
 
           return this.templateRoot;
         })
@@ -93,20 +78,6 @@
         }
       }
 
-      if (this.debug) {
-        console.group("[Slices Debug] Burst-selected pieces");
-        burstMeshes.forEach((m, i) => {
-          const mat = m.material?.name || "(none)";
-          const parentName = m.parent?.name || "(no parent)";
-          const verts = m.getTotalVertices();
-          const subMeshCount = m.subMeshes?.length ?? 0;
-          console.log(
-            `#${i} name=${m.name} parent=${parentName} mat=${mat} verts=${verts} subMeshes=${subMeshCount}`,
-          );
-        });
-        console.groupEnd();
-      }
-
       return burstMeshes;
     }
 
@@ -135,7 +106,6 @@
 
       const lifetimeMs = options.lifetimeMs ?? 2200;
       const completeBelowY = options.completeBelowY;
-      const onComplete = options.onComplete || null;
       const mass = options.mass ?? 0.18;
       const gravity = options.gravity ?? -20;
       const lerp = BABYLON.Scalar.Lerp;
@@ -176,7 +146,6 @@
         this.scene.onBeforeRenderObservable.remove(observer);
         for (const piece of pieces) piece.mesh.dispose();
         burstRoot.dispose();
-        if (onComplete) onComplete();
       };
       observer = this.scene.onBeforeRenderObservable.add(() => {
         const dt = Math.min(this.scene.getEngine().getDeltaTime() / 1000, 0.05);
@@ -192,7 +161,7 @@
       });
       const cleanupTimer = setTimeout(finish, lifetimeMs);
 
-      return { root: burstRoot, bodies: [], dispose: finish };
+      return { root: burstRoot, dispose: finish };
     }
   }
 

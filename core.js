@@ -1,12 +1,12 @@
 // Apple Royale game core: the rules of a round, with no Babylon, DOM or
-// network. It runs identically in three places: the browser (royale.js draws
-// it), the bot lab (bots/sim.js) and, later, the multiplayer server.
+// network. It runs identically in the browser (royale.js draws it), the bot
+// lab (bots/sim.js) and the multiplayer server (drawvidverse vendors it).
 //
 // Everything advances in fixed steps of C.DT. Each apple is driven by an
 // input { move: -1..1, button: boolean } (move: a fraction of full speed,
-// rightward; button = held); a press is the
-// button going false→true, a release true→false. Randomness comes only from
-// the round's seed (branch layout) — bots bring their own rng.
+// rightward; button = held); a press is the button going false→true, a
+// release true→false. Randomness comes only from the round's seed (branch
+// layout) — bots bring their own rng.
 //
 // Phases: lobby (free roam on the ground) → transition (carried up to the
 // start branch) → countdown → playing → over. The caller decides when the

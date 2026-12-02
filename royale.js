@@ -37,12 +37,11 @@ const EYE_MAX_PITCH = 0.22;
 const EYE_LERP = 7;
 
 const LOBBY_TIME = 8; // seconds to mill about before the round starts
-// The tree: the Apple Toss tree opened down its middle and seen from the
-// front (assets/treecolumn.glb, from appletree.blend's RoyaleColumn scene):
-// its trunk up from the ground, the far half of its canopy's rounded
-// bottom, then the far half of its leafy wall, a piece that repeats
-// exactly, stacked on up for ever. It's shown big enough that its sides are
-// past the screen's (_updateBgScroll). Sizes are the model's.
+// The tree: the Apple Toss tree cut down its middle, seen from the front
+// (assets/treecolumn.glb, appletree.blend's RoyaleColumn scene): trunk, the
+// far half of the canopy's bottom, then a leafy wall piece that repeats
+// upward for ever. Scaled so its sides are past the screen's
+// (_updateBgScroll). Sizes are the model's.
 const COLUMN_R = 10; // its wall's radius
 const COLUMN_SCALE_MIN = 1.6;
 const COLUMN_Z = 60; // all of it (the near half too) behind the apples and grass, and in front of the lobby's clouds
@@ -87,14 +86,13 @@ const FALL_G = 60; // units/s²
 const FALL_GAP = 0.07; // seconds between one slot's apple setting off and the next's
 const FALL_START = { id: "start", x: 0, y: 0, w: 2 * (APPLE_X_LIMIT + 0.5) }; // the start branch, as the core makes it once they're up
 
-// Horizontal camera follow — keeps the human on screen on narrow (mobile)
-// aspect ratios; on wide screens the whole field fits and the camera stays put.
+// Horizontal camera follow, for narrow screens (_updateCameraX).
 const CAM_FOLLOW_EDGE = 12; // keep the view within ±this many world units horizontally
 const CAM_FOLLOW_LERP = 5; // follow smoothing
 
-// Screen shake. Getting stomped on: a jittery wobble ("hit"). Stomping on
-// someone: a single vertical thump that springs back ("bounce"). Pounds are
-// stronger in both cases. Knocked out: the hardest wobble.
+// Screen shake. Stomped on: a jittery wobble ("hit"). Stomping: one
+// vertical thump that springs back ("bounce"). Pounds shake harder;
+// knocked out, hardest.
 const SHAKE_STOMP = 0.18; // peak camera offset, world units
 const SHAKE_POUND = 0.32;
 const SHAKE_OUT = 0.45;
@@ -114,20 +112,18 @@ const BOT_TIERS = [
   { name: "Hard", level: 0.6 },
 ];
 const DIFFICULTY_KEY = "appleRoyale.difficulty";
-// The games of ten apples, picked after Local or Online (or one at random
-// each round): Royale (core.js) and the 3D party games (arena3d.js,
-// modes/*.js).
+// The multiplayer games: Royale (core.js) and the 3D party games
+// (arena3d.js, modes/*.js).
 const MODES = [{ id: "royale", name: "Branch Climber" }];
 const MODE_KEY = "appleRoyale.mode";
 const games = () => [...MODES, ...PARTY3D.list];
-// Every game there is, in the one order the page and the server (its
-// games.ts) list them when they compare rules; and of those, the ones played
-// online: Royale, and each 3D game with an `online` part (online3d.js).
+// Every game, in the order the page and the server (its games.ts) list them
+// when they compare rules; ONLINE_GAMES: Royale, and each 3D game with an
+// `online` part (online3d.js).
 const GAME_ORDER = ["royale", "stump", "timber", "snatch", "vine", "bunch", "sling"];
 const RULES_DIGESTS = {}; // each online game's rules fingerprint, once worked out (_goOnline)
 const ONLINE_GAMES = GAME_ORDER.filter((id) => id === "royale" || PARTY3D.list.some((m) => m.id === id && m.online));
-// The single-player games, on the single player screen (their classes:
-// _buildSolo).
+// The single-player games (their classes: _buildSolo).
 const SOLOS = [
   { id: "toss", name: "Toss" },
   { id: "run", name: "Run" },
@@ -157,8 +153,7 @@ const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
 const HOW_TO = () =>
   isTouch() ? "drag to move · tap to jump\nhold to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
 // Bot names, by seat (so every online client agrees). One fewer than the
-// seats, as at least one is a player: a bot in the last seat takes the name
-// the first player's seat leaves unused.
+// seats: a bot in the last seat takes the name a player's seat leaves unused.
 const BOT_NAMES = [
   "Jimmy", "Applebert", "Fear", "Applito", "Hugo", "Abi Al-Apple", "Urpple", "Ahhpple", "Applefonso",
 ];
@@ -199,10 +194,9 @@ class InputManager {
     });
     window.addEventListener("keyup", (e) => this._key(e.code, false));
 
-    // A finger (or a mouse) on the game view is the pad, as in every game
-    // in the tree (arena3d.js Stick): drag to move, tap to jump (to pound in
-    // the air), hold still to charge and let go to launch; a flick up jumps,
-    // one down pounds in the air. A touch also restarts a finished round.
+    // The pad (arena3d.js Stick): drag to move, tap to jump (to pound in the
+    // air), hold to charge; a flick up jumps, one down pounds in the air. A
+    // touch also restarts a finished round.
     const canvas = document.getElementById("renderCanvas");
     this.you = () => null; // your apple (core.js), for the flicks; set by Game
     this.stick = new Stick(canvas, {
@@ -262,9 +256,6 @@ function barkSide(length, diameter) {
 class RoyaleBranch {
   constructor(scene, b, mats) {
     const { x, y, w } = b;
-    this.x = x;
-    this.y = y;
-    this.w = w;
     this.prevX = x; // the core branch's position last step (for interpolation)
     this.prevY = y;
     this.target = null; // the core branch drawn
@@ -281,8 +272,6 @@ class RoyaleBranch {
   }
 
   setPosition(x, y) {
-    this.x = x;
-    this.y = y;
     this.visual.position.x = x;
     this.visual.position.y = y + 0.25 - PLATFORM_D / 2;
   }
@@ -309,12 +298,10 @@ class AppleView {
     this.index = index;
     this.isHuman = isHuman;
 
-    // Face expression
     this.face = "default";
     this.faceHeld = 0;
     this.hurt = 0;
 
-    // Animation
     this.anims = {};
     this.currentAnim = "";
 
@@ -398,7 +385,7 @@ class AppleView {
     this.idleSpeed = 1.8 + Math.random() * 0.5;
     this._play("idle");
 
-    // Eyes — glance toward the direction of travel (applied post-animation).
+    // Eye bones (updateEyes).
     this.eyeL = this.eyeR = null;
     if (inst.skeletons.length) {
       const sk = inst.skeletons[0];
@@ -412,7 +399,7 @@ class AppleView {
     this.eyeYaw = 0;
     this.eyePitch = 0;
 
-    // "You" marker — bobbing chevron above the human apple
+    // "You" marker: a bobbing chevron.
     if (this.isHuman) {
       const cone = BABYLON.MeshBuilder.CreateCylinder(
         "you",
@@ -558,9 +545,8 @@ class AppleView {
     }
   }
 
-  // Gone, with all it made: else every round would leave its clips playing
-  // on, its skeleton, its face (and that face's pictures) and its marker's
-  // material behind.
+  // Everything it made (clips, skeleton, face material and pictures,
+  // marker), or each round would leak them.
   dispose() {
     if (this.inst) {
       for (const ag of this.inst.animationGroups) ag.dispose();
@@ -638,11 +624,9 @@ function applyFullState(a, st, round) {
 }
 
 // ─── Trophy ──────────────────────────────────────────────────────────
-// What winning gets you, in the middle of the screen in place of any
-// words: a golden apple (the apple model, all gold but its face) on a low
-// block of wood with a gold plaque on each side engraved "apple royale",
-// turning round and round, level, in a gold glow; the title's "apple
-// royale" over it. Drawn in front of everything.
+// Shown mid-screen when you win, in place of words: a gold apple on a
+// turning wooden block with engraved gold plaques, in a gold glow, the
+// title's words over it. Drawn in front of everything.
 
 const TROPHY_H = 0.2; // the apple and block's height, in the view's heights
 const TROPHY_TALL = 3.64; // …and in the model's units
@@ -834,7 +818,6 @@ class Game {
     window.addEventListener("keydown", (e) => {
       if (typing(e)) return;
       if (this.state === "title") {
-        const m = /^Digit([1-3])$/.exec(e.code);
         if (e.code === "Enter" || e.code === "KeyM") this._openSelect("multi");
         if (e.code === "KeyS") this._openSelect("single");
       } else if (this.state === "select") {
@@ -880,8 +863,7 @@ class Game {
       const el = e.target.closest("[data-tier]");
       if (el) this._setDifficulty(+el.dataset.tier);
     });
-    // Drag or tilt, at the top in a lobby or a round of any game (touch
-    // screens).
+    // Drag or tilt (touch screens).
     document.getElementById("controls").addEventListener("click", (e) => {
       const el = e.target.closest("[data-ctl]");
       if (el) this._setTilt(el.dataset.ctl === "tilt");
@@ -894,8 +876,7 @@ class Game {
     // picked: _pickGame).
     if (store.get(TILT_KEY) && isTouch()) this._applyTilt(true);
 
-    // Your apple's colour: the arrows either side of your apple, by your
-    // name on the multiplayer screen.
+    // Your apple's colour: the arrows either side of it on the multiplayer screen.
     this.colour = appleColour();
     document.getElementById("me").addEventListener("click", (e) => {
       const el = e.target.closest("[data-step]");
@@ -921,8 +902,8 @@ class Game {
     this._init().then(() => {
       this.fader = new Fader(this.engine);
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
-      // One loop for the page: the title and Royale, or the solo game being
-      // played; over either, the last one's picture fading away.
+      // One loop for the page: the title and Royale, or the solo game; over
+      // either, the fader.
       this.engine.runRenderLoop(() => {
         const raw = this.engine.getDeltaTime() / 1000;
         const dt = Math.min(raw, 0.05);
@@ -977,8 +958,7 @@ class Game {
     this._renderTitleMenu();
   }
 
-  // The radio groups, showing the current choices: the title's bots, and
-  // the controls (shown in lobbies and rounds on touch screens: index.html).
+  // The radio groups: the bots' difficulty, and the controls.
   _renderTitleMenu() {
     const radio = (attr, opts, on) =>
       opts.map(([v, label]) => `<button data-${attr}="${v}" role="radio" aria-checked="${v === on}">${label}</button>`).join("");
@@ -988,8 +968,7 @@ class Game {
 
   // ── Title ──────────────────────────────────────────────────────────
 
-  // The title screen: plain sky (no round, no scenery). A message (why
-  // online play ended) shows above the menu.
+  // The title screen: sky. A message (why online play ended) shows above the menu.
   _showTitle(message) {
     this._clearRound();
     this.round = null;
@@ -1000,8 +979,7 @@ class Game {
     const camY = this.camera.position.y;
     this._placeCrown();
     this.crown.setEnabled(true);
-    // Risen to: the sky's already there (brought down with the treetop, if
-    // that stood higher for the rise).
+    // Risen to: keep the sky's clouds, moved with the treetop.
     if (this.ascent) for (const c of this.clouds.clouds) c.mesh.position.y += this.camera.position.y - camY;
     else this.clouds.scatter();
     this.ascent = null;
@@ -1089,11 +1067,9 @@ class Game {
     return camY;
   }
 
-  // Back to the title, the fall in reverse: the view rises up the tree,
-  // past its top, to the sky, where the logo fades in and then the menu.
-  // The round stays as it was. From a solo game (`solo`) the sky's already
-  // all round: its own camera swings up to it (the way in, backwards) as its
-  // picture fades from over the title's.
+  // Back to the title, the fall in reverse: the view rises up the tree to
+  // the sky, where the logo fades in, then the menu. From a solo game
+  // (`solo`) its own camera swings up to the sky as its picture fades.
   _beginAscent(message, solo) {
     const cam = this.camera;
     if (this.state === "clouds") {
@@ -1169,11 +1145,10 @@ class Game {
     if (this.logoIn === 1) this.logoIn = null;
   }
 
-  // Multiplayer or Single player (`kind`), from the title: the title fades
-  // away and, in the same sky, that choice of games fades in (index.html
-  // #games). Multiplayer's is online (a public lobby, or a private lobby
-  // made or joined by its code), then practice vs bots (their difficulty):
-  // a game or random. Called again to show the code's box.
+  // Multiplayer or Single player (`kind`), from the title: that choice of
+  // games fades in (index.html #games). Multiplayer is online (a public
+  // lobby, or a private one made or joined by code), then practice vs bots
+  // (a game or random). Called again to show the code's box.
   _openSelect(kind) {
     const multi = kind === "multi";
     document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : "Single player";
@@ -1183,8 +1158,8 @@ class Game {
     const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
     const button = (id, name, note, pic = "") =>
       `<button data-game="${id}">${pic}<span>${name}${note ? `<small>${note}</small>` : ""}</span></button>`;
-    // Practice: each game, or random (online there's no choosing: a public
-    // room votes on each game, a private room's host picks it there).
+    // Practice: each game, or random (online, a public room votes and a
+    // private room's host picks).
     const game = (m) => button(m.id, m.name, "", thumb(m.id));
     document.getElementById("gamelist").innerHTML = multi
       ? games().map(game).join("")
@@ -1223,9 +1198,9 @@ class Game {
     this.logoOut = null;
   }
 
-  // The game picked (`id`, or "random", from its button `btn`) begins: one
-  // in the tree falls from the sky into its lobby; a 3D one (built the
-  // first time, the button busy meanwhile) fades in, its own lobby first.
+  // The game picked (`id`, or "random", from its button `btn`) begins:
+  // Royale falls from the sky into its lobby; a 3D one (built the first
+  // time, the button busy meanwhile) fades in.
   async _pickGame(id, btn) {
     if (this.soloLoading) return;
     // Tilting: the tap that got here is iOS's leave to ask for it.
@@ -1263,9 +1238,8 @@ class Game {
     this._beginDescent(fromY);
   }
 
-  // Apple Toss, Apple Run, Apple Ninja or Apple Maze (`kind`), from the single player button `btn`: built
-  // the first time (the logo idles on meanwhile), then the logo's apple
-  // falls into it as the title's sky fades away.
+  // A solo game (`kind`), from its button `btn`: built the first time, then
+  // the logo's apple falls into it as the title's sky fades away.
   async _playSolo(kind, btn) {
     if (this.soloLoading) return;
     if (kind === "maze") Tilt.ask(); // steered by tilting: the tap that got here is iOS's leave to ask
@@ -1292,8 +1266,7 @@ class Game {
     this._updateBar();
   }
 
-  // A solo game or a 3D party game, built the first time it's wanted (into
-  // this.solos).
+  // A solo or 3D party game, built the first time it's wanted (into this.solos).
   _buildSolo(kind) {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
@@ -1388,11 +1361,9 @@ class Game {
     if (!this.camera) return;
     const aspect = this.engine.getAspectRatio(this.camera);
     if (this.state === "clouds") return this._skyOrtho(aspect);
-    // Narrow (portrait) screens zoom out until the whole play width fits, so
-    // mobile players see every rival. The bottom edge (kill floor / lobby
-    // ground) stays anchored at camera.y - CAMERA_HALF_HEIGHT; the extra
-    // height opens upward. The screen's bottom edge is the floor on every
-    // device (fall completely past it and you're out).
+    // Narrow (portrait) screens zoom out until the play width fits. The
+    // bottom edge (the kill floor / lobby ground) stays at camera.y -
+    // CAMERA_HALF_HEIGHT on every device; the extra height opens upward.
     const halfW = Math.max(CAMERA_HALF_HEIGHT * aspect, CAM_FOLLOW_EDGE);
     const halfH = halfW / aspect;
     this.camera.orthoTop = 2 * halfH - CAMERA_HALF_HEIGHT;
@@ -1405,15 +1376,13 @@ class Game {
     }
   }
 
-  // A local round's solid top: the top of the screen, however tall the view
-  // (a portrait phone sees twice as far up). Online it's the server's, the
-  // same for everyone.
+  // A local round's solid top: the top of the screen, however tall. Online
+  // it's the server's, the same for everyone.
   _ceiling() {
     return Math.max(VIEW_HEIGHT, CAMERA_HALF_HEIGHT + this.camera.orthoTop);
   }
 
-  // Build branches far enough ahead to fill this screen's view (taller on
-  // portrait phones). The layout is the same; it's only revealed further up.
+  // Build branches far enough ahead to fill this screen's view.
   _fillAhead() {
     return Math.max(VIEW_HEIGHT, CAMERA_HALF_HEIGHT + this.camera.orthoTop) + 6;
   }
@@ -1427,13 +1396,11 @@ class Game {
     this.camera.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
     this._updateOrtho();
 
-    // The bark picture on the platforms (the tree's own, once it's loaded:
-    // _buildColumn).
+    // The platforms' bark (replaced by the tree's own in _buildColumn).
     const bark = new BABYLON.StandardMaterial("barkWood", scene);
     bark.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
     bark.specularColor = BABYLON.Color3.Black();
     this.branchMats = { platform: bark };
-    // Load the apple once; instantiate per competitor.
     this.appleContainer = await BABYLON.SceneLoader.LoadAssetContainerAsync(
       "./assets/",
       "apple.glb",
@@ -1447,7 +1414,7 @@ class Game {
       await this.sliceBurst.preload();
     }
 
-    // Eyes follow travel direction — applied after animations evaluate.
+    // After animations, so the eyes override the animated bones.
     scene.onAfterAnimationsObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
       for (const v of this.views) v.updateEyes(dt);
@@ -1467,11 +1434,9 @@ class Game {
     paintApple(this.logo.apple.node, this.colour);
     this.trophy = new Trophy(this, titleWords);
     this._buildCrown();
-    // Clouds over the treetop (the title, and the fall from it): the view's
-    // sides, and from the treetop (at z 20; they pass just in front) to the
-    // top of the title's view, fixed to the treetop so the fall carries it
-    // away. And clouds in the lobby's sky, between the grass and the tree's
-    // leaves, behind the trunk.
+    // Clouds over the treetop (the title, and the fall from it), from the
+    // treetop up to the top of the title's view, so the fall carries them
+    // away; and clouds in the lobby's sky, behind the trunk.
     const sides = () => ({ left: this.camera.position.x + this.camera.orthoLeft, right: this.camera.position.x + this.camera.orthoRight });
     const cloudsAt = (z, band) => new Clouds(scene, { z, band, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.5 });
     this.clouds = cloudsAt(19, () => {
@@ -1517,11 +1482,8 @@ class Game {
     this.goTimer = 0;
     this.acc = 0;
 
-    // The tree background stays on — on load only its bottom shows at the top
-    // of the screen (blue sky fills the middle, green ground the bottom).
     this._buildLobby();
 
-    // Apples milling about on the ground.
     const spread = APPLE_X_LIMIT - 1.5;
     const xs = [];
     for (let i = 0; i < NUM_APPLES; i++) xs.push(-spread + Math.random() * (2 * spread));
@@ -1544,7 +1506,6 @@ class Game {
     const root = new BABYLON.TransformNode("lobbyRoot", scene);
     this.lobbyRoot = root;
 
-    // Green ground
     const groundH = 40;
     const ground = BABYLON.MeshBuilder.CreatePlane(
       "lobbyGround",
@@ -1559,15 +1520,11 @@ class Game {
     gmat.emissiveColor = gmat.diffuseColor.scale(0.3);
     gmat.specularColor = BABYLON.Color3.Black();
     ground.material = gmat;
-    this.lobbyGroundMat = gmat;
 
-    // Grass as in Apple Toss (grass.js), seen side on. In front of the
-    // apples, no higher than the ground they stand on: blades of its full
-    // height rooted from the bottom of the lobby's view up, the topmost
-    // with their tips just at the top of the green; lower ones are nearer,
-    // so they overlap as a lawn does. And behind the apples a row standing
-    // on the top of the green, two thirds of the way up them, so the
-    // ground reads as having depth.
+    // Grass (grass.js), seen side on. In front of the apples, tips no
+    // higher than the ground they stand on, lower blades nearer so they
+    // overlap as a lawn does; behind them a row on the top of the green,
+    // so the ground reads as having depth.
     const cam = this.camera;
     const depth = LOBBY_GROUND_Y - (LOBBY_CAM_Y + cam.orthoBottom); // of ground in view
     const reach = Math.min(LOBBY_GRASS_REACH, cam.orthoRight + 3);
@@ -1594,7 +1551,7 @@ class Game {
       this.lobbyRoot = null;
     }
     if (this.lobbyGrass) this.lobbyGrass.dispose();
-    this.lobbyGroundMat = this.lobbyGrass = null;
+    this.lobbyGrass = null;
   }
 
   // Lobby over: everyone is carried up into the tree, and every bot gets a
@@ -1659,7 +1616,7 @@ class Game {
     this._syncBranches(alpha);
     this._updateCameraX(dt);
 
-    // In the lobby, what to do, in a few words (as the 3D games' lobbies).
+    // In the lobby, what to do.
     const how = r.phase === "lobby" && !this.descent ? `${MODES[0].name}\n${HOW_TO()}` : "";
     if (how !== this.howShown) this.setBanner(how, !!how);
     if (r.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(r.countdown))));
@@ -1681,8 +1638,7 @@ class Game {
     for (const bv of this.branchViews.values()) bv.savePrev();
     this.prevCamY = r.cameraY;
 
-    // The lobby's countdown waits for the fall from the title to land, and
-    // you can't move till then.
+    // The lobby's countdown, and your input, wait for the fall from the title.
     if (this.state === "lobby" && !this.descent) {
       this.lobbyTimer -= DT;
       if (this.lobbyTimer <= 0) this._beginTransition();
@@ -1743,9 +1699,8 @@ class Game {
     }
   }
 
-  // Horizontally follow the human so they stay on screen. On wide screens the
-  // whole field fits (bound = 0) so the camera stays centered; on narrow mobile
-  // screens it pans to keep the player in view, clamped to the play area.
+  // Pan to keep you on screen, clamped to the play area; on wide screens the
+  // whole field fits (bound = 0) and the camera stays centered.
   _updateCameraX(dt) {
     const halfW = this.camera.orthoRight;
     const bound = Math.max(0, CAM_FOLLOW_EDGE - halfW);
@@ -1760,13 +1715,12 @@ class Game {
   // The server runs the round; we mirror it in a core Round (same branches,
   // same phases), predict our own apple with the core, and draw everyone
   // else INTERP_STEPS behind the newest snapshot, blended between two.
-  // Between matches we're in our room's clouds (below: the same, with the
-  // clouds' rules).
+  // Between matches we're in our room's clouds (the same, with the clouds'
+  // rules).
 
   // A choice on the multiplayer screen, online (`id`, from its button
-  // `btn`, busy till we're in): a public room, a private room of our own
-  // (its game the one last picked, if that's played online), or a friend's
-  // by its code.
+  // `btn`): a public room, a private room of our own (its game the one last
+  // picked, if that's played online), or a friend's by its code.
   _pickOnline(id, btn) {
     if (this.online) return; // (already on the way)
     if (id === "code") {
@@ -1881,9 +1835,8 @@ class Game {
     else o.d3.snapshot(s);
   }
 
-  // Show `g` (the clouds, or a game): from the menu, the clouds (your
-  // apple dropping into them. Let the old lobby fade off the match as it
-  // begins. A 3D game builds on its first visit and starts at the newest snapshot.
+  // Show `g` (the clouds, or a game). A 3D game builds on its first visit
+  // and starts at the newest snapshot.
   async _onlineView(g, s) {
     const o = this.online;
     if (o.switching) return;
@@ -1994,19 +1947,15 @@ class Game {
   }
 
   // ── The clouds (modes/clouds.js) ──
-  // Our room's clouds, between matches: on the title's sky, the clouds'
-  // rules (the core's, with the clouds for branches) mirrored as a match's
-  // are (_onRoyaleSnapshot, _updateOnline), our apple predicted on them.
-  // Every screen sees CLOUDS.HALF_W either side (a wide one more, to see
-  // MIN_HALF_H up and down), the bottom of the sky at the bottom of the
-  // screen (skyView).
+  // Our room's clouds, between matches: the clouds' rules (the core's, with
+  // clouds for branches) mirrored as a match's are (_onRoyaleSnapshot,
+  // _updateOnline), our apple predicted on them. View: skyView.
 
   // Into the clouds: from the multiplayer screen (from null), our apple
-  // dropping from its place there; or from a match, back in the clouds.
+  // dropping from its place there; or back from a match.
   _enterSky(from, s) {
     const o = this.online;
     if (this.solo) this._endSolo();
-    // (From the multiplayer screen: where our apple's picture is on it, and the view then.)
     const cam = this.camera;
     const pic = !from && this._pictureAt();
     const was = { l: cam.orthoLeft, r: cam.orthoRight, t: cam.orthoTop, b: cam.orthoBottom };
@@ -2049,11 +1998,10 @@ class Game {
     this._updateBar();
   }
 
-  // Our apple's picture on the multiplayer screen (between the arrows):
-  // where on the screen its feet are (fx, fy: shares of the way across and
-  // down), and how tall it is (h, a share of the screen's height); and
-  // `at`, where that is in the clouds (where the server's to drop our apple
-  // in from: _goOnline).
+  // Our apple's picture on the multiplayer screen: where its feet are (fx,
+  // fy: shares of the screen across and down), its height (h, a share of
+  // the screen's), and `at`, that spot in the clouds (where the server
+  // drops our apple in: _pickOnline).
   _pictureAt() {
     const img = document.getElementById("meApple");
     const box = img && img.getBoundingClientRect();
@@ -2066,10 +2014,9 @@ class Game {
     return { fx, fy, h: (0.7 * box.height) / canvas.height, at: [round2(halfW * (2 * fx - 1)), round2(2 * halfH * (1 - fy) + APPLE_FOOT)] };
   }
 
-  // The drop from the multiplayer screen (as the clouds' view comes in):
-  // the view as it was there, moved to have our apple (me, just in) where
-  // its picture was, and how big it's to be drawn at first to be the
-  // picture's size; easing from there into the clouds' own (_skyOrtho).
+  // The drop from the multiplayer screen: the old view, moved so our apple
+  // (me) is where its picture was, and the scale that draws it at the
+  // picture's size; _skyOrtho eases from there into the clouds' own view.
   _dropFrom(pic, was, me) {
     const cam = this.camera;
     const [w, h] = [was.r - was.l, was.t - was.b];
@@ -2078,9 +2025,8 @@ class Game {
     return { ortho: { l, r: l + w, t, b: t - h }, k: (pic.h * h) / APPLE_BODY };
   }
 
-  // The clouds' view (_updateOrtho): HALF_W either side, the bottom of the
-  // sky at the bottom of the screen. Coming from the multiplayer screen,
-  // its own view (moved: _dropFrom) eases into this.
+  // The clouds' view (_updateOrtho): the bottom of the sky at the bottom of
+  // the screen, eased into from _dropFrom's.
   _skyOrtho(aspect) {
     const cam = this.camera;
     const { halfW, halfH } = skyView(aspect);
@@ -2102,9 +2048,8 @@ class Game {
     this.sky = null;
   }
 
-  // A snapshot of the clouds: as a match's (_onRoyaleSnapshot), ours
-  // played on from the server's word of it with the clouds where they'll
-  // be at each step (the inputs not yet taken: the steps after this one).
+  // A snapshot of the clouds: as a match's (_onRoyaleSnapshot); ours replayed
+  // from the server's state with the clouds placed for each pending step.
   _onSkySnapshot(s) {
     const o = this.online;
     const sky = this.sky;
@@ -2215,8 +2160,8 @@ class Game {
     this._updateHUD();
   }
 
-  // A fresh match: a mirror round (built as the server's began, from its
-  // core lobby, unseen), the view up in the tree where it's played.
+  // A fresh match: a mirror round (started from a core lobby, as the
+  // server's was), the view up in the tree.
   _newMirror(s) {
     const o = this.online;
     this._clearRound();
@@ -2377,10 +2322,9 @@ class Game {
     this._updateHUD();
   }
 
-  // A Branch Climber match beginning (the core's carry up, the server's
-  // transition): drawn as everyone falling from the sky to their places
-  // on the start branch, one after another left to right, landing with a
-  // squash. (Each apple's x is its place already: sims/royale.ts.)
+  // A match's transition, drawn as everyone falling from the sky onto the
+  // start branch, left to right (see FALL_G). Each apple's x is its place
+  // already (the server's sims/royale.ts).
   _fallIn(dt) {
     const o = this.online;
     const m = o.mirror;
@@ -2609,8 +2553,8 @@ class Game {
     this.howShown = how ? text : ""; // (_update)
   }
 
-  // The tree: its foot standing on the lobby's ground, and
-  // copies of its repeating piece, kept round the view by _updateBgScroll.
+  // The tree, standing on the lobby's ground, with copies of its repeating
+  // piece kept round the view by _updateBgScroll.
   async _buildColumn() {
     const scene = this.scene;
     const c = await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "treecolumn.glb", scene);
@@ -2630,10 +2574,8 @@ class Game {
     this.column = column;
 
     // The near half, making the tree whole until a round begins, when it
-    // fades away to show the inside: the tree's outside (the model's
-    // column_front_* pieces: the same shapes, leaves on the outer side with
-    // their faces out), mirrored through the cut to the near side, on
-    // materials of their own to fade.
+    // fades away: the model's column_front_* pieces (leaves facing out),
+    // mirrored through the cut, on materials of their own to fade.
     const front = new BABYLON.TransformNode("columnFront", scene);
     front.parent = column;
     front.scaling.z = -1;
@@ -2659,15 +2601,13 @@ class Game {
       m.renderingGroupId = 1; // over the branches, trunk and far half, under the apples
     }
     this.columnOpen = 0; // 0 whole … 1 the near half gone
-    // The inside's leaves, not drawn while the near half covers them (its
-    // dark skin, trunk and apples stay: they show through the near leaves).
-    // Once they're drawn the skin goes instead, so it's the sky that shows
-    // between them.
+    // The inside's leaves, not drawn while the near half covers them (the
+    // dark skin shows through the near leaves instead); once they're drawn
+    // the skin goes, so the sky shows between them.
     this.columnBack = root.getChildMeshes(false).filter((m) => m.material && /leaf/.test(m.material.name));
     for (const m of this.columnBack) m.setEnabled(false);
     this.columnSkin = root.getChildMeshes(false).filter((m) => m.material && /canopy/.test(m.material.name));
 
-    // The platforms are its trunk's wood.
     this.branchMats.platform = c.materials.find((m) => /bark/.test(m.name)) || this.branchMats.platform;
 
     // Inside, the leaves darken with how deep into the tree they are (how
@@ -2676,9 +2616,8 @@ class Game {
     // Readied now, while hidden, so a round's start doesn't stall on it.
     for (const m of this.columnBack) m.material.forceCompilation(m);
 
-    // The pieces of each half: the wall's repeats, and the treetop (seen on
-    // the fall from the title: a dome the shape of the canopy's rounded
-    // bottom, standing on the last whole piece of wall under the crown).
+    // The pieces of each half: the wall's repeats, and the treetop dome
+    // (seen on the title and the fall from it).
     this.columnHalves = [[root, "column"], [frontRoot, "column_front"]].map(([r, name]) => ({
       tiles: parts(r, `${name}_tile`),
       top: parts(r, `${name}_top`)[0],
@@ -2703,9 +2642,8 @@ class Game {
     }
   }
 
-  // Hop the tree's repeats up by whole pieces so the stretch below the view
-  // always starts under the camera: the picture is unchanged, but it never
-  // ends.
+  // Hop the tree's repeats up by whole pieces to keep them round the view:
+  // the picture is unchanged, but it never ends.
   _updateBgScroll() {
     if (this.columnHalves) {
       // Wide enough for the view, whatever its shape, with room to spare.
@@ -2730,9 +2668,8 @@ class Game {
   }
 }
 
-// The tree's leaves, darker the deeper into the tree they are: added
-// to its materials' shaders (the far half's; the near half's are copies made
-// before this is).
+// The tree's leaves, darker the deeper into the tree they are: a plugin on
+// the far half's materials (the near half's are copies made before it).
 class ColumnDepth extends BABYLON.MaterialPluginBase {
   constructor(material, game) {
     super(material, "ColumnDepth", 200, { COLUMNDEPTH: false });
