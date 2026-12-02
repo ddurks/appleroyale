@@ -19,9 +19,17 @@
     </div>
     <div class="radio" id="controls" role="radiogroup" aria-label="Controls"></div>
     <div id="games">
+      <button class="menu-button" data-game="back">Back</button>
       <div>
         <div class="who">
-          <p class="caption" id="gamesCaption"></p>
+          <!-- The screen's name, arched as the logo's words (royale-menu.js _setGamesTitle). -->
+          <svg id="gamesTitle" role="heading" aria-level="1">
+            <path id="gamesArc" fill="none" />
+            <text class="edge" dy="5"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
+            <text class="edge"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
+            <text class="side" dy="5"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
+            <text class="face"><textPath href="#gamesArc" startOffset="50%"></textPath></text>
+          </svg>
           <div id="me">
             <button data-step="-1" aria-label="Previous apple colour">&lsaquo;</button>
             <img id="meApple" alt="" />
@@ -39,7 +47,6 @@
           <div class="play" id="random"></div>
           <div class="play solo" id="gamelist"></div>
         </div>
-        <button class="menu-button" data-game="back">Back</button>
       </div>
     </div>
     <div id="banner"></div>
@@ -49,10 +56,10 @@
       <p id="titlemsg"></p>
       <!-- Each with its apples (tools/thumbs.js); gone if the picture is. -->
       <div class="play solo">
-        <button data-act="single"><img src="assets/thumbs/single.webp" alt="" onerror="this.remove()" /><span>Single player<small>just you</small></span></button>
+        <button data-act="single"><img src="assets/thumbs/single.webp" alt="" onerror="this.remove()" /><span>Single player</span></button>
       </div>
       <div class="play">
-        <button data-act="multi"><img src="assets/thumbs/multi.webp" alt="" onerror="this.remove()" /><span>Multiplayer<small>online battle royale minigames</small></span></button>
+        <button data-act="multi"><img src="assets/thumbs/multi.webp" alt="" onerror="this.remove()" /><span>Multiplayer</span></button>
       </div>
     </div>
     <div id="soloHud"></div>

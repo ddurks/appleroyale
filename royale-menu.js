@@ -23,6 +23,7 @@ const SOLOS = [
 // Leaving the title, the camera falls from the sky past the treetop (its
 // crown sits CROWN_SCREENS screens of canopy above the lobby's view) and
 // down to the lobby (logo.js FALL_TIME), the logo's apple coming along.
+const GAMES_ARC = 1.1; // radians a screen's name bends through (the logo's ARC, tools/title_glb.py)
 const CROWN_SCREENS = 2;
 
 Object.assign(Game.prototype, {
@@ -252,7 +253,7 @@ Object.assign(Game.prototype, {
     const practice = kind === "practice";
     this.selectKind = kind;
     document.getElementById("games").dataset.kind = kind;
-    document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : practice ? "Practice (vs. bots)" : "Single player";
+    this._setGamesTitle(multi ? "Multiplayer" : practice ? "Practice (vs. bots)" : "Single player");
     // Your name and colour among other apples; online on Multiplayer, the bots on Practice.
     document.getElementById("me").hidden = !(multi || practice);
     for (const id of ["publicCap", "online", "privateCap", "rooms", "toPractice"]) document.getElementById(id).hidden = !multi;
@@ -283,6 +284,27 @@ Object.assign(Game.prototype, {
     document.body.classList.add("selecting");
     this.logoIn = null;
     this.logoOut = 0;
+  },
+
+  // The screen's name over it, in the logo's font, colours and arch: its
+  // length bent through GAMES_ARC radians, as tools/title_glb.py bends the
+  // logo's words.
+  _setGamesTitle(text) {
+    const svg = document.getElementById("gamesTitle");
+    svg.setAttribute("aria-label", text);
+    for (const t of svg.querySelectorAll("textPath")) t.textContent = text.toLowerCase();
+    const size = 56;
+    const ctx = (this._titleCtx ??= document.createElement("canvas").getContext("2d"));
+    ctx.font = `${size}px DrawvidHand`;
+    const r = ctx.measureText(text.toLowerCase()).width / GAMES_ARC;
+    const a = (GAMES_ARC / 2) * 1.3; // (room for the letters' ends)
+    const w = 2 * r * Math.sin(a) + size;
+    const top = size;
+    const h = top + r * (1 - Math.cos(a)) + size * 0.35;
+    const [cx, cy] = [w / 2, top + r];
+    const at = (t) => `${(cx + r * Math.sin(t)).toFixed(1)} ${(cy - r * Math.cos(t)).toFixed(1)}`;
+    document.getElementById("gamesArc").setAttribute("d", `M ${at(-a)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${at(a)}`);
+    svg.setAttribute("viewBox", `0 0 ${w.toFixed(0)} ${h.toFixed(0)}`);
   },
 
   // Back: from Practice to Multiplayer, else to the title.
