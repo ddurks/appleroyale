@@ -164,6 +164,20 @@ const CHECKS = {
       check(vines.every((v) => v.drawn <= v.laid) && vines.some((v) => v.drawn > 20), `the vines at the end: ${vines.map((v) => `${v.drawn} of ${v.laid}`).join(", ")} pieces drawn`);
     },
   },
+  balance: {
+    // Round a ring in the middle, a step up the slope from it.
+    steer: `(r, me, t) => {
+      if (!me || !me.alive) return null;
+      const gx = 2.5 * Math.cos(t / 40) - 6 * r.tilt.x, gz = 2.5 * Math.sin(t / 40) - 6 * r.tilt.z;
+      return { x: gx - me.x, z: gz - me.z };
+    }`,
+    look: `(s, r) => ({ tilt: Math.hypot(r.tilt.x, r.tilt.z), rim: r.radius })`,
+    checks(seen, check) {
+      const tilts = seen.looks.filter((l) => l.own).map((l) => l.own.tilt);
+      check(Math.max(...tilts) > 0.1, `the slice tips (to a slope of ${Math.max(...tilts).toFixed(2)})`);
+      check(seen.alive[seen.alive.length - 1] === 1 && seen.alive.every((n, k) => !k || n < seen.alive[k - 1]), `apples out one by one: ${seen.alive.join(" → ")}`);
+    },
+  },
   // Apple Bowls: turns and points, nobody out, and nothing to walk about
   // in: what's yours is the pull. (By the keys: the arrows aim, Space lets go.)
   sling: {
@@ -501,7 +515,7 @@ const play = (steer, swipe) => `(() => {
       await a.until("royale.online.room.won === 1", "the vote winner");
     } else {
       const picks = await a.run(`[...document.querySelectorAll('#room [data-pick]')].map((el) => el.dataset.pick)`);
-      check(picks.length === 7 && picks.includes(GAME), `the host's picks: ${picks.join(", ")}`);
+      check(picks.length === (await a.run("ONLINE_GAMES.length")) && picks.includes(GAME), `the host's picks: ${picks.join(", ")}`);
       check(await b.run(`!document.querySelector('#room [data-room="go"], #room [data-pick]')`), "only the host can pick or start");
       check(await a.run(`document.querySelector('#vote').hidden`), "private rooms have no vote");
       await a.run(`document.querySelector('#room [data-pick="${GAME}"]').click()`);

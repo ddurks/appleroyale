@@ -1,0 +1,567 @@
+// Balance's drawing: the slice of log on its stump, the apples and the
+// camera (modes/balance.js has the rules and the game's description). Needs
+// common.js, grass.js, sliceBurst.js, arena3d.js and balance.js; adds the
+// game to window.Balance.
+
+(function () {
+  "use strict";
+
+  const { Rules } = Balance;
+  const { Round, DT, N, R, PLAT_R, GROUND_Y } = Rules;
+  const TAU = 2 * Math.PI;
+
+  // ─── The drawing ─────────────────────────────────────────────────────
+
+  const NAME = "balance";
+  const HOW_TO = "drag to roll · the log tips where the apples are\nbump the others off: last apple on wins";
+  const KEYS = "WASD or arrows to roll";
+  const GESTURES = "drag to roll"; // on a touch screen (arena3d.js Stick)
+  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
+  const PITCH = 1; // the camera, looking down this far from level (radians)
+  const FOV = 0.8;
+  const TOP_ROOM = 0.8; // of the screen's top half kept for the slice (the HUD over the rest)
+  const SIDE_ROOM = 0.94;
+  const ZOOM = 1.5; // 1/s, the camera easing in as the slice shrinks
+  const DROP_GAP = 0.12; // seconds between apples dropping onto the slice, in the lobby
+  const CRUMBLE = new BABYLON.Color3(0.35, 0.05, 0);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  // The slice: a disc of log SLAB thick, its top the rules' plane, cut wood
+  // in rings (stump.glb's cut and dark-ring looks), a lip of bark at the
+  // rim and bark down its side; under its middle, stump.glb, stood up tall
+  // and thin from the grass (its bark 3.5 round at the top as modelled, 1.5
+  // high), its top a little under the slice's.
+  const SLAB = 1.3;
+  const SEGMENTS = 48;
+  const RINGS = [0.16, 0.3, 0.44, 0.57, 0.7, 0.82, 0.93]; // the dark rings, of the radius
+  const BAND = 0.018; // their width, of the radius
+  const LIP = 0.955; // where the bark's lip begins
+  const BARK_V = [0.816, 1]; // stump.glb's bark texture, top to foot
+  const BARK_U = 3 / TAU; // …its u, a radian round
+  const POST_TOP = 1.6; // the stump's radius at its top
+  const [M_BARK, M_CUT, M_SHADE, M_RING] = [0, 1, 2, 3]; // its materials (_sliceLook)
+
+  // The slice as triangles, in groups by material (unit radius: its scaling
+  // is the rim, crumbling).
+  function sliceShape() {
+    const groups = Array.from({ length: 4 }, () => ({ pos: [], nor: [], uv: [] }));
+    const tri = (g, vs, n, uvs) => {
+      const G = groups[g];
+      for (let i = 0; i < 3; i++) {
+        G.pos.push(...vs[i]);
+        G.nor.push(...(Array.isArray(n[0]) ? n[i] : n));
+        G.uv.push(...(uvs ? uvs[i] : [0.5, 0.5]));
+      }
+    };
+    const at = (a, r, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+    const quad = (g, p, q, s, t, n, uv) => {
+      tri(g, [p, s, q], n && Array.isArray(n[0]) ? [n[0], n[2], n[1]] : n, uv && [uv[0], uv[2], uv[1]]);
+      tri(g, [q, s, t], n && Array.isArray(n[0]) ? [n[1], n[2], n[3]] : n, uv && [uv[1], uv[2], uv[3]]);
+    };
+    const UP = [0, 1, 0];
+    // The top, ring by ring out from the middle.
+    const edges = [0];
+    for (const r of RINGS) edges.push(r - BAND / 2, r + BAND / 2);
+    edges.push(LIP, 1);
+    for (let j = 0; j < SEGMENTS; j++) {
+      const a = (j * TAU) / SEGMENTS, b = ((j + 1) * TAU) / SEGMENTS;
+      for (let k = 0; k + 1 < edges.length; k++) {
+        const [r0, r1] = [edges[k], edges[k + 1]];
+        const g = k === edges.length - 2 ? M_BARK : k % 2 ? M_RING : (k / 2) % 2 ? M_SHADE : M_CUT;
+        if (r0 === 0) tri(g, [at(a, 0, 0), at(b, r1, 0), at(a, r1, 0)], UP);
+        else quad(g, at(a, r0, 0), at(b, r0, 0), at(a, r1, 0), at(b, r1, 0), UP);
+      }
+      // Its side, bark down to the foot; and its underside.
+      const n = (t) => [Math.cos(t), 0, Math.sin(t)];
+      const uv = (t, v) => [BARK_U * t * PLAT_R * 0.35, v];
+      quad(M_BARK, at(a, 1, 0), at(b, 1, 0), at(a, 1, -SLAB), at(b, 1, -SLAB), [n(a), n(b), n(a), n(b)], [uv(a, BARK_V[0]), uv(b, BARK_V[0]), uv(a, BARK_V[1]), uv(b, BARK_V[1])]);
+      tri(M_SHADE, [at(a, 0, -SLAB), at(a, 1, -SLAB), at(b, 1, -SLAB)], [0, -1, 0]);
+    }
+    return groups;
+  }
+
+  class BalanceMode {
+    static async create(engine, canvas) {
+      const game = new BalanceMode(engine, canvas);
+      await game._init();
+      return game;
+    }
+
+    constructor(engine, canvas) {
+      this.engine = engine;
+      this.canvas = canvas;
+      Object.assign(this, makeScene(engine));
+      this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
+      this.camFx = new CamFx();
+      this.stick = new Stick(canvas);
+      this.clock = 0;
+      this.acc = 0;
+      this.view = { x: 0, z: 0, r: PLAT_R + 1.2 };
+      this.lobbyT = LOBBY_TIME;
+      this.goT = 0;
+      this.spots = Array.from({ length: N }, () => new V3());
+      this.tiltQ = BABYLON.Quaternion.Identity();
+      this.flat = BABYLON.Quaternion.RotationAxis(new V3(1, 0, 0), Math.PI / 2); // a disc lying flat
+      this.sliceM = BABYLON.Matrix.Identity();
+    }
+
+    async _init() {
+      const scene = this.scene;
+      this.camera = new BABYLON.FreeCamera("cam", new V3(0, 20, -20), scene);
+      this.camera.fov = FOV;
+      this.camera.minZ = 0.5;
+      this.camera.maxZ = 400;
+      this.faces = loadFaces(scene);
+      this.burst = new AppleSliceBurstEffect(scene);
+      this.tags = new NameTags(scene, this.camera, N);
+      const [apple, tree, stump] = await Promise.all([
+        ...["apple", "tosstree", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        this.burst.preload(),
+      ]);
+      this._buildOrchard(tree);
+      this._buildSlice(stump);
+      this._buildMarks();
+      this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
+
+      this.canvas.addEventListener("pointerdown", () => this._again());
+      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      // On a device struggling to keep up: less grass, fewer pixels.
+      this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
+      this._newRound();
+      await new Promise((r) => scene.executeWhenReady(r));
+      window.balance = this; // handy for debugging in the console
+    }
+
+    // The orchard, as Stump Sumo's (sumo-view.js _buildOrchard): bare dirt
+    // under the slice, grass beyond (tufts, then a sparser far layer), and
+    // apple trees far enough back that the camera's never in one, one tree
+    // drawn as instances (half sumo's places, for phones).
+    _buildOrchard(tree) {
+      const scene = this.scene;
+      const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 400, height: 400 }, scene);
+      ground.position.y = GROUND_Y;
+      ground.material = Grass.soil(scene);
+      ground.isPickable = false;
+      const bare = PLAT_R + 1.5;
+      this.grass = Grass.field(scene, { y: GROUND_Y, r0: bare - 0.3, r1: 30 });
+      this.grass.bare({ x: 0, z: 0, rx: bare, rz: bare, oval: true }, ground.material);
+      const far = new Float32Array(16 * 15000);
+      for (let i = 0; i < 15000; i++) {
+        const r = Math.sqrt(lerp(30 * 30, 110 * 110, Math.random()));
+        const a = TAU * Math.random();
+        Grass.blade(far, i, r * Math.cos(a), GROUND_Y, r * Math.sin(a), 0.18 + 0.08 * Math.random(), 0.5 + 0.4 * Math.random());
+      }
+      this.grass.addLayer(far, 1);
+      // Where the trees stand: sumo's two rounds, staggered, every other one.
+      const places = [];
+      for (let i = 0; i < 30; i += 2) {
+        const outer = i >= 13;
+        const k = outer ? i - 13 : i;
+        const n = outer ? 17 : 13;
+        const a = ((k + (outer ? 0.5 : 0)) / n) * TAU + 0.15 * Math.sin(i * 7);
+        const r = (outer ? 66 : 48) + 6 * ((i * 0.618) % 1);
+        const size = 1.2 + 0.4 * ((i * 0.37) % 1); // (the tree is 27 high as modelled, an apple 2.5)
+        places.push({ size, yaw: a * 5, at: new V3(r * Math.cos(a), GROUND_Y, r * Math.sin(a)) });
+      }
+      const root = tree.instantiateModelsToScene((n) => `tree_${n}`, false).rootNodes[0];
+      root.computeWorldMatrix(true);
+      for (const m of root.getChildMeshes(false)) {
+        if (!m.getTotalVertices()) continue;
+        m.setParent(null);
+        m.bakeCurrentTransformIntoVertices();
+        m.isPickable = false;
+        m.isVisible = false; // (drawn only as its instances)
+        places.forEach(({ size, yaw, at }, k) => {
+          const inst = m.createInstance(`${m.name}_${k}`);
+          inst.position.copyFrom(at);
+          inst.rotation.y = yaw;
+          inst.scaling.setAll(size);
+          inst.isPickable = false;
+          inst.freezeWorldMatrix(); // (they never move)
+        });
+      }
+      root.dispose();
+    }
+
+    // The slice (one mesh, a part for each look) and the stump it's on.
+    _buildSlice(stump) {
+      const scene = this.scene;
+      const post = meshSources(stump);
+      const node = new BABYLON.TransformNode("post", scene);
+      const k = POST_TOP / 3.5;
+      node.position.y = GROUND_Y;
+      node.scaling.set(k, (-SLAB - 0.05 - GROUND_Y) / 1.5, -k);
+      for (const m of post) {
+        const inst = m.createInstance(`post_${m.name}`);
+        inst.parent = node;
+        inst.isPickable = false;
+      }
+      // stump.glb's looks, lit by the normals as given.
+      const mat = (name) => {
+        const m = stump.materials.find((m) => m.name === name).clone(`slice_${name}`);
+        m.twoSidedLighting = false;
+        m.backFaceCulling = false;
+        return m;
+      };
+      const cut = mat("tt_cut");
+      const shade = cut.clone("slice_shade");
+      shade.albedoColor = cut.albedoColor.scale(0.93);
+      const mats = [];
+      [mats[M_BARK], mats[M_CUT], mats[M_SHADE], mats[M_RING]] = [mat("tt_bark"), cut, shade, mat("tt_cut_ring")];
+      const multi = new BABYLON.MultiMaterial("slice", scene);
+      multi.subMaterials = mats;
+      const groups = sliceShape();
+      const pos = [], nor = [], uv = [], parts = [];
+      groups.forEach((g, m) => {
+        const from = pos.length / 3;
+        pos.push(...g.pos);
+        nor.push(...g.nor);
+        uv.push(...g.uv);
+        parts.push([m, from, pos.length / 3 - from]);
+      });
+      const mesh = new BABYLON.Mesh("slice", scene);
+      const data = new BABYLON.VertexData();
+      Object.assign(data, { positions: pos, normals: nor, uvs: uv, indices: Array.from({ length: pos.length / 3 }, (_, i) => i) });
+      data.applyToMesh(mesh);
+      mesh.subMeshes = [];
+      for (const [m, from, n] of parts) if (n) new BABYLON.SubMesh(m, from, n, from, n, mesh);
+      mesh.material = multi;
+      mesh.isPickable = false;
+      mesh.overlayColor = CRUMBLE;
+      mesh.alwaysSelectAsActiveMesh = true; // (its matrix is set by hand: _drawSlice)
+      this.slice = mesh;
+    }
+
+    // What's drawn on the slice: a shadow under each apple, the ring under
+    // yours, the puffs of a bump or a thump on the grass.
+    _buildMarks() {
+      const scene = this.scene;
+      this.shadow = blobShadow(scene);
+      this.shadow.isVisible = false;
+      this.puffs = new Puffs(scene);
+      this.youRing = BABYLON.MeshBuilder.CreateTorus("youRing", { diameter: 2 * R + 0.3, thickness: 0.1, tessellation: 32 }, scene);
+      const ym = new BABYLON.StandardMaterial("youRingMat", scene);
+      ym.disableLighting = true;
+      ym.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
+      this.youRing.material = ym;
+      this.youRing.rotationQuaternion = BABYLON.Quaternion.Identity();
+    }
+
+    // An apple, as Royale's: the model (squashed from its feet), its own
+    // face, its shadow; yours with the yellow cone over it.
+    _addApple(container, i) {
+      const rig = rigApple(this.scene, container, "balance", i);
+      const v = {
+        i, ...rig,
+        face: new Face(rig.root, this.faces, `balanceFace${i}`),
+        shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotationQuaternion: BABYLON.Quaternion.Identity() }),
+        tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, roll: 0, px: 0, pz: 0, py: 0,
+        drop: new DropIn(40),
+      };
+      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
+      return v;
+    }
+
+    // ─── Rounds ──────────────────────────────────────────────────────
+
+    enter() {
+      this.active = true;
+      this.camFx.start();
+      document.getElementById("soloHud").textContent = "";
+      this._newRound();
+    }
+
+    leave() {
+      this.active = false;
+      this.state = "left";
+      this.stick.enable(false);
+      showBanner("");
+      this._hud();
+      this.tags.update([]);
+    }
+
+    // A frame while leaving (royale.js takes its picture): the camera tipped
+    // up to the sky, f (0 to 1) of the way.
+    out(dt, f) {
+      this._update(dt);
+      this.camera.rotation.x -= INTRO_PITCH * fallEase(f);
+    }
+
+    frame(dt, over) {
+      this._update(dt);
+      this.scene.render();
+      over();
+    }
+
+    _again() {
+      if (this.active && this.state === "over" && this.overT > OVER_WAIT) this.onAgain ? this.onAgain() : this._newRound();
+    }
+
+    // A new round, from its lobby: everyone dropping onto the slice, free to
+    // roll about (its edge holding them) till it starts.
+    // (Online, the server's seed: online3d.js.)
+    _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
+      const level = +store.get("appleRoyale.difficulty", "1");
+      this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
+      this.state = "lobby";
+      this.lobbyT = LOBBY_TIME;
+      this.goT = 0;
+      this.acc = 0;
+      this.youOut = false;
+      this.stick.enable(false);
+      paintOffline(this.apples);
+      this.apples.forEach((v, i) => {
+        const a = this.round.apples[i];
+        v.px = a.x;
+        v.pz = a.z;
+        v.py = a.y;
+        v.heading = Math.atan2(a.x, a.z); // facing the middle
+        v.tall = 1;
+        v.tallV = v.tilt = v.hurt = 0;
+        v.node.setEnabled(true);
+        v.shadow.setEnabled(true);
+        v.root.setEnabled(true);
+        v.face.set(null);
+        v.drop.start(DROP_FROM + 3);
+        v.dropAt = DROP_GAP * ((i * 3) % N); // not round in order
+        v.out = false;
+      });
+      this.view = { x: 0, z: 0, r: PLAT_R + 1.2 };
+      this.puffs.hide();
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
+      this._hud();
+    }
+
+    // Royale's status line, top left (royale.js _updateHUD, _aliveStatus).
+    _hud() {
+      const el = document.getElementById("hud");
+      const left = this.round.left;
+      let text = "";
+      if (!this.active) text = "";
+      else if (this.online) text = this.online.status();
+      else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
+      else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
+      if (el.textContent !== text) el.textContent = text;
+    }
+
+    // ─── A frame ─────────────────────────────────────────────────────
+
+    _update(dt) {
+      this.clock += dt;
+      this.grass.update(dt, 1 + 0.5 * Math.sin(0.25 * this.clock) + 0.3 * Math.sin(0.61 * this.clock)); // a breeze, rising and falling
+      const r = this.round;
+      const keep = () => {
+        for (const v of this.apples) {
+          const a = r.apples[v.i];
+          [v.px, v.pz, v.py] = [a.x, a.z, a.y];
+        }
+      };
+      if (this.online) this.online.update(dt); // the server's round (online3d.js)
+      else if (this.state === "lobby" || this.state === "play") {
+        this.acc += dt;
+        while (this.acc >= DT) {
+          this.acc -= DT;
+          const s = this.stick.read();
+          const you = [{ x: s.x, z: s.y }];
+          keep();
+          if (this.state === "lobby") r.lobby(you);
+          else r.step(you);
+          this._events();
+        }
+        if (this.state === "lobby") {
+          // Yours rolls once it's dropped in; at the end, the round starts
+          // from where everyone stands.
+          if (!this.stick.on && this.apples[0].drop.landed) this.stick.enable(this.active);
+          this.lobbyT -= dt;
+          if (this.lobbyT <= 0) {
+            r.start();
+            this.state = "play";
+            this.goT = GO_T;
+            if (this.active) showBanner("go!");
+          }
+        } else if (this.goT > 0 && (this.goT -= dt) <= 0 && this.active && this.state === "play") showBanner("");
+      } else {
+        // Over: the rules run on for apples still falling and the winner
+        // rolling to a stop.
+        if (this.state === "over") this.overT += dt;
+        this.acc += dt;
+        while (this.acc >= DT) {
+          this.acc -= DT;
+          keep();
+          r.step([]);
+          this._events();
+        }
+      }
+      const alpha = this.acc / DT;
+      this._drawSlice(dt);
+      for (const v of this.apples) this._drawApple(v, dt, alpha);
+      this.puffs.update(dt);
+      this._aim(dt);
+      this._hud();
+      // The names under the apples, as Royale's.
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 25 ? this.spots[v.i].copyFrom(v.node.position) : null)));
+      // The grass giving way under an apple come down onto it.
+      this.grass.press(this.apples.map((v) => (!v.out && r.apples[v.i].state === "fall" && v.node.position.y < GROUND_Y + 1.5 ? { x: v.node.position.x, y: GROUND_Y, z: v.node.position.z, r: 1.2 } : null)));
+    }
+
+    _events() {
+      const r = this.round;
+      for (const e of r.events) {
+        const v = this.apples[e.i];
+        if (e.type === "bump") {
+          // The one bumped squashed and wincing, a puff between them; yours
+          // in it, a knock and a buzz.
+          const w = this.apples[e.j];
+          const k = Math.min(1, (e.v || 3) / 7);
+          w.hurt = 0.5;
+          w.tallV -= 4 + 6 * k;
+          v.tallV -= 2 + 2 * k;
+          const a = r.apples[e.i], b = r.apples[e.j];
+          this.puffs.puff((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.5, (a.z + b.z) / 2, 0.4, 0.8 + 1.2 * k, 0.3);
+          if (e.i === 0 || e.j === 0) {
+            this.camFx.kick((e.j === 0 ? 0.03 : 0.015) * (0.5 + k));
+            navigator.vibrate?.(e.j === 0 ? 30 : 15);
+          }
+        } else if (e.type === "fall") {
+          v.face.set("woah");
+          if (e.i === 0) {
+            this.youOut = true;
+            this.stick.enable(false);
+            this.camFx.jolt.start();
+          }
+        } else if (e.type === "thump") {
+          // Down on the grass: a puff of dust, and it bursts, as Royale's.
+          const a = r.apples[e.i];
+          this.puffs.puff(a.x, GROUND_Y + 0.05, a.z, 0.4, 3, 0.8);
+          this.burst.burst({ center: new V3(a.x, GROUND_Y + 0.6, a.z), colour: v.colour, ...PARTY3D.BURST });
+          v.node.setEnabled(false);
+          v.shadow.setEnabled(false);
+          v.out = true;
+        } else if (e.type === "win") {
+          this.state = "over";
+          this.overT = 0;
+          this.stick.enable(false);
+          if (this.active) showBanner(wonWords(e.i === 0 ? "you win" : `${NameTags.nameOf(e.i)} wins`));
+        }
+      }
+      r.events.length = 0;
+    }
+
+    // The slice: its top the rules' plane (sheared to it, so its rim stays
+    // where the rules have it however far it tips), its rim crumbling in
+    // (glowing as it goes).
+    _drawSlice(dt) {
+      const r = this.round;
+      const { x: tx, z: tz } = r.tilt;
+      const s = r.radius;
+      BABYLON.Matrix.FromValuesToRef(s, -tx * s, 0, 0, 0, 1, 0, 0, 0, -tz * s, s, 0, 0, 0, 0, 1, this.sliceM);
+      this.slice.freezeWorldMatrix(this.sliceM);
+      const crumbling = r.t > 0 && s < PLAT_R && !r.over;
+      this.slice.renderOverlay = crumbling;
+      if (crumbling) this.slice.overlayAlpha = 0.12 + 0.1 * Math.sin(this.clock * 9);
+      // Turned as its top is, for what lies on it.
+      const sl = Math.hypot(tx, tz);
+      if (sl > 1e-6) BABYLON.Quaternion.RotationAxisToRef(new V3(tz / sl, 0, -tx / sl), Math.atan(sl), this.tiltQ);
+      else this.tiltQ.copyFromFloats(0, 0, 0, 1);
+    }
+
+    _drawApple(v, dt, alpha) {
+      if (v.out) return;
+      const r = this.round;
+      const a = r.apples[v.i];
+      const x = lerp(v.px, a.x, alpha);
+      const z = lerp(v.pz, a.z, alpha);
+      const top = r.heightAt(x, z);
+      let y = a.state === "roll" ? top : lerp(v.py, a.y, alpha);
+      // Dropping in, through the 3-2-1.
+      if (this.state === "lobby" || v.drop.y > 0 || v.drop.t < 0.3) {
+        if (LOBBY_TIME - this.lobbyT < v.dropAt) y = 30;
+        else {
+          const was = v.drop.landed;
+          v.drop.update(dt);
+          y = top + v.drop.y;
+          if (!was && v.drop.landed) this.puffs.puff(x, top + 0.03, z, 0.6, 1.5, 0.25);
+        }
+      }
+      v.node.position.set(x, y, z);
+
+      // Turned the way it rolls (its face is its -z), leaning into it, a
+      // wobble as it goes.
+      const speed = Math.hypot(a.vx, a.vz);
+      if (speed > 0.6 && a.state === "roll") {
+        const want = Math.atan2(-a.vx, -a.vz);
+        let d = want - v.heading;
+        d -= TAU * Math.round(d / TAU);
+        v.heading += d * (1 - Math.exp(-8 * dt));
+      }
+      v.yaw.rotation.y = v.heading;
+      v.roll += dt * speed * 2.2;
+      const stunned = a.stun > 0;
+      let tilt = a.state === "fall" ? v.tilt + 6 * dt : -Math.min(0.3, 0.045 * speed) + (stunned ? 0.25 * Math.sin(this.clock * 30) : 0);
+      if (a.state === "fall") v.tilt = tilt;
+      else v.tilt += (tilt - v.tilt) * (1 - Math.exp(-12 * dt));
+      v.lean.rotation.x = v.tilt;
+      v.lean.rotation.z = a.state === "roll" ? Math.min(0.12, 0.02 * speed) * Math.sin(v.roll) : 0;
+      // Squash: a spring for its height.
+      v.tallV += (90 * (1 - v.tall) - 9 * v.tallV) * dt;
+      v.tall += v.tallV * dt;
+      const tl = v.tall * (this.state === "lobby" ? v.drop.tall : 1);
+      const wide = 1 / Math.sqrt(Math.max(0.4, tl));
+      v.squash.scaling.set(wide, tl, wide);
+      v.squash.position.y = 0;
+      if (r.over && v.i === r.winner) {
+        // The winner jumps for joy.
+        v.hop = (v.hop || 0) + dt * 7;
+        v.squash.position.y = 0.9 * Math.abs(Math.sin(v.hop));
+      }
+
+      // Its shadow on the slice (lying along its top) or the grass.
+      const onSlice = a.state === "roll" || (Math.hypot(x, z) < r.radius && y > top - 1);
+      const ground = onSlice ? top + 0.04 : GROUND_Y + 0.03;
+      v.shadow.position.set(x, ground, z);
+      (onSlice ? this.tiltQ : BABYLON.Quaternion.Identity()).multiplyToRef(this.flat, v.shadow.rotationQuaternion);
+      v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - ground) * 0.08));
+      v.shadow.setEnabled(y < 25);
+      if (v.cone) {
+        v.cone.position.y = 2.9 + 0.15 * Math.sin(this.clock * 4);
+        this.youRing.setEnabled(a.alive && y - top < 0.01);
+        this.youRing.position.set(x, top + 0.05, z);
+        this.youRing.rotationQuaternion.copyFrom(this.tiltQ);
+      }
+
+      // Its face: what it's doing, and where it is.
+      v.hurt -= dt;
+      let face = null;
+      if (a.state === "fall") face = "woah";
+      else if (r.over && v.i === r.winner) face = "elated";
+      else if (v.hurt > 0 || stunned) face = "grimace";
+      else if (this.state === "play" && Math.hypot(x + a.vx * 0.4, z + a.vz * 0.4) > r.radius - 0.3) face = "o";
+      v.face.set(face);
+    }
+
+    // The camera: fixed, looking down at a steep three-quarter, back far
+    // enough to see the slice (and a little round it) on this screen;
+    // easing in as its rim crumbles, onto the winner at the end.
+    _aim(dt) {
+      const r = this.round;
+      let want;
+      if (r.over && r.winner >= 0) {
+        const w = r.apples[r.winner];
+        want = { x: w.x, z: w.z + 2.4, r: 3.5 }; // it low on the screen, under the words
+      } else want = { x: 0, z: 0, r: Math.max(r.radius, 2.5) + 1.2 };
+      const k = 1 - Math.exp(-ZOOM * dt);
+      const v = this.view;
+      v.x += (want.x - v.x) * k;
+      v.z += (want.z - v.z) * k;
+      v.r += (want.r - v.r) * k;
+      const D = fitRadius(FOV, PITCH, this.engine.getAspectRatio(this.camera), v.r, TOP_ROOM, SIDE_ROOM);
+      const cam = this.camera;
+      cam.position.set(v.x, D * Math.sin(PITCH), v.z - D * Math.cos(PITCH));
+      cam.rotation.set(PITCH, 0, 0);
+      this.camFx.apply(cam, dt, this.clock);
+    }
+  }
+
+  Object.assign(Balance, { Mode: BalanceMode, NAME, HOW_TO });
+})();

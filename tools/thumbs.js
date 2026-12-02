@@ -50,6 +50,7 @@ const LOOK_DEFAULT = { wait: 7, crop: [0, 0, 1] };
 const LOOK = {
   royale: { wait: 7, crop: [0.31, 0.58, 0.38] },
   stump: { wait: 6, crop: [0.27, 0.22, 0.5] },
+  balance: { wait: 6, crop: [0.2, 0.24, 0.6] },
   // Some way into a round, the vines grown (the lobby's eight seconds first).
   vine: { wait: 20, crop: [0.1, 0.12, 0.8] },
   // Seen closer, as a tree comes down.
@@ -286,7 +287,7 @@ async function gameShot(browser, base, id, kind) {
   const t = await tab(browser, SHOT_W, SHOT_H);
   await t.open(`${base}/index.html`);
   await t.until("window.royale && royale.state === 'title'", "the title");
-  await t.run(`royale._openSelect(${JSON.stringify(kind)})`);
+  await t.run(`royale._openSelect(${JSON.stringify(kind === "multi" ? "practice" : kind)})`); // (the multiplayer games' list: under Practice)
   await sleep(800);
   await t.run(`document.querySelector('#games [data-${kind === "multi" ? "game" : "solo"}="${id}"]').click()`);
   // Only the game's own picture: none of the page's words or buttons.
