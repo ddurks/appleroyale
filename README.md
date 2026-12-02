@@ -422,28 +422,24 @@ of the way (each pixel drawn or not by a pattern over the screen,
 discarding); trees behind the camera are drawn while
 their crowns can still reach over it. The trees cast no shadows, and there
 are no clouds (they'd only show as specks between the trunks); the ball
-inside each crown is the same green near and far, glowing a little so it's
-not black from underneath. So the apple's face is turned from you as it flies: it looks
+inside each crown glows a little, so it's not black from underneath. So the apple's face is turned from you as it flies: it looks
 back over its shoulder at you after a near miss ("woah") and every 250
 along (elated), turns to face you, grimacing, eyes rolling, when it's
 knocked, and faces you while it waits to set off.
 
 Every tree in sight is the same few meshes, drawn once for each (thin
-instances), in three makes by how far off it is. All but a few thousand of
-the tree's 137,000 triangles are its 813 leaves, so: within 30 of the
-camera, the leaves themselves (those round the back left out); to 70, each
-leaf a kite of two triangles; beyond, those over a plainer ball, without
-the apples. With the balls the same green the makes look alike where they
-change, so a tree changes at once, but only 3 past the change, so steering
-back and forth across it doesn't flicker it. (Dithering a tree from one make
-to the next, tried first, crawled over the big crowns as they moved.) Trees come out of a haze in the sky's colour, 42 to 120 off:
+instances), the same near and far. All but a few thousand of the model's
+137,000 triangles are its 813 leaves, so each leaf is a kite of two
+triangles (those round the back left out), over a plain green ball. (Near
+trees in their own leaves and farther ones in kites flickered, however the
+change from one to the other was made: at once, or dithered.) Trees come out of a haze in the sky's colour, 42 to 120 off:
 the scene's fog on the trees, and, as `grass.js` takes no fog, a sheet in
 the sky's colour just over the blades, clear near the camera and solid from
 120 on. The grass is three sowings, each a square of blades drawn wherever
 the camera sees ground within its reach, as many of its blades as suit how
 far off it is (about 60,000 in sight on a wide screen); it leans in the wind
 the apple flies into and flattens under the rotor. On a device that can't
-keep up: half the grass, then kites for leaves from 15 off, then fewer
+keep up: half the grass, then fewer
 pixels.
 
 ## Online

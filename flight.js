@@ -146,20 +146,16 @@
     }
   }
 
-  // The trees are thin instances in three makes by distance. Nearly all of
-  // a tree's 137,000 triangles are its 813 leaves, so: near, the leaves;
-  // farther, each leaf a two-triangle kite; far off, kites over a plain ball
-  // without the apples. Leaves round the back are in none.
-  const TREE_NEAR = 30;
-  const TREE_MID = 70;
-  const TREES_MOST = [40, 80, 200]; // of each make at once
-  // A tree changes make this far past where one takes over from the next,
-  // so steering back and forth across that doesn't change it back and forth.
-  const TREE_HOLD = 3;
-  const FADING_MOST = 8; // trees fading out of the way at once (DUCK_BEHIND), of each make
+  // The trees are thin instances, all one make, near and far: nearly all
+  // of the model's 137,000 triangles are its 813 leaves, so each leaf is a
+  // two-triangle kite, over a plain ball. (Leaves near and kites farther
+  // flickered as trees changed from one to the other.) Leaves round the
+  // back aren't made.
+  const TREES_MOST = 300; // at once
+  const FADING_MOST = 8; // trees fading out of the way at once (DUCK_BEHIND)
   const LEAF_BACK = 0.45; // leaves this far round the back (of the crown's radius) aren't made
   const KITE = 1.3; // a kite, against its leaf: bigger, to cover as much
-  const BALL_GREEN = [0.04, 0.13, 0.025]; // the ball inside the leaves (or kites), where it shows between them…
+  const BALL_GREEN = [0.04, 0.13, 0.025]; // the ball inside the kites, where it shows between them…
   const BALL_GLOW = 0.5; // …and as much again of its own, so it's not black seen from under
   const SEE = 128; // trees from this far ahead (they're all haze by HAZE[1])
   const SEE_EDGE = 6 + CROWN_R * TREE_SIZE[1]; // …and this far past the screen's edge (a crown reaches in)
@@ -263,7 +259,6 @@
       this.keys = new Set();
       this.drag = null; // a finger steering: where its stick's middle is, and where it is
       this.grassShare = 1; // (Quality)
-      this.treeNear = TREE_NEAR; // (Quality)
       this.jolt = new Jolt();
     }
 
@@ -287,7 +282,7 @@
       this.intro = await Intro.create(this);
       this._bindInput();
       // Cheaper steps for a struggling device, mildest first.
-      this.quality = new Quality([() => (this.grassShare = 0.5), () => (this.treeNear = TREE_NEAR / 2), () => this.engine.setHardwareScalingLevel(1.5)]);
+      this.quality = new Quality([() => (this.grassShare = 0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
       window.flight = this; // handy for debugging in the console
     }
@@ -419,7 +414,7 @@
       this.haze.isPickable = false;
     }
 
-    // The trees' meshes (see TREE_NEAR), each drawn wherever `spots` (a
+    // The trees' meshes (see TREES_MOST), each drawn wherever `spots` (a
     // matrix a tree) says.
     _buildTrees(container) {
       const scene = this.scene;
@@ -433,13 +428,13 @@
       };
       const [bark, canopy, apples, leaves] = ["tt_bark", "tt_canopy", "simpleapplered", "leaf_painted"].map(part);
       root.dispose();
-      // The same green near and far, so a tree changing make doesn't.
-      canopy.material.albedoColor = BABYLON.Color3.FromArray(BALL_GREEN);
-      canopy.material.emissiveColor = canopy.material.albedoColor.scale(BALL_GLOW);
       const ball = BABYLON.MeshBuilder.CreateIcoSphere("ball", { radius: CROWN_R, subdivisions: 3, flat: false }, scene);
       ball.position.y = CROWN_MID;
       ball.bakeCurrentTransformIntoVertices();
       ball.material = canopy.material.clone("tt_ball");
+      ball.material.albedoColor = BABYLON.Color3.FromArray(BALL_GREEN);
+      ball.material.emissiveColor = ball.material.albedoColor.scale(BALL_GLOW);
+      canopy.dispose();
 
       // The leaves (connected pieces of the mesh), those round the back left
       // out; and a kite for each: its two corners farthest apart, and the
@@ -460,14 +455,12 @@
       }
       const p = (c) => V3.FromArray(at, 3 * c);
       const farthest = (cs, far) => cs.reduce((a, b) => (far(b) > far(a) ? b : a));
-      const seen = [];
       const kites = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
       for (const leaf of byLeaf.values()) {
         const cs = [...new Set(leaf)];
         const tip = farthest(cs, (c) => V3.DistanceSquared(p(c), p(cs[0])));
         const stalk = farthest(cs, (c) => V3.DistanceSquared(p(c), p(tip)));
         if ((p(tip).x + p(stalk).x) / 2 > LEAF_BACK * CROWN_R) continue;
-        for (const c of leaf) seen.push(c);
         const along = p(stalk).subtract(p(tip)).normalize();
         const out = (c) => p(c).subtract(p(tip)).subtract(along.scale(V3.Dot(p(c).subtract(p(tip)), along)));
         const side = farthest(cs, (c) => out(c).lengthSquared());
@@ -483,10 +476,10 @@
         }
         kites.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
       }
-      leaves.setIndices(seen);
       const kiteLeaves = new BABYLON.Mesh("kiteLeaves", scene);
       Object.assign(new BABYLON.VertexData(), kites).applyToMesh(kiteLeaves);
       kiteLeaves.material = leaves.material;
+      leaves.dispose();
 
       // A copy each: thin instances are kept with the geometry.
       const own = (m) => {
@@ -503,13 +496,9 @@
         }
         return { meshes, spots, n: 0 };
       };
-      this.makes = [
-        [bark, canopy, apples, leaves],
-        [own(bark), own(ball), own(apples), own(kiteLeaves)],
-        [own(bark), ball, kiteLeaves],
-      ].map((meshes, n) => drawn(meshes, TREES_MOST[n]));
-      // Each make again, for trees fading out of the way, on copies of its
-      // materials that dither: kept apart, as discarding costs on a phone.
+      this.trees = drawn([bark, ball, apples, kiteLeaves], TREES_MOST);
+      // Again, for trees fading out of the way, on copies of the materials
+      // that dither: kept apart, as discarding costs on a phone.
       const fadeMats = new Map();
       const fadeMat = (mat) => {
         if (!fadeMats.has(mat)) {
@@ -519,19 +508,16 @@
         }
         return fadeMats.get(mat);
       };
-      this.fading = this.makes.map(({ meshes }) => {
-        const make = drawn(
-          meshes.map((m) => {
-            const c = own(m);
-            c.material = fadeMat(m.material);
-            return c;
-          }),
-          FADING_MOST,
-        );
-        make.fades = new Float32Array(FADING_MOST);
-        for (const m of make.meshes) m.thinInstanceSetBuffer("lodFade", make.fades, 1, false);
-        return make;
-      });
+      this.fading = drawn(
+        this.trees.meshes.map((m) => {
+          const c = own(m);
+          c.material = fadeMat(m.material);
+          return c;
+        }),
+        FADING_MOST,
+      );
+      this.fading.fades = new Float32Array(FADING_MOST);
+      for (const m of this.fading.meshes) m.thinInstanceSetBuffer("lodFade", this.fading.fades, 1, false);
     }
 
     // ─── Input ─────────────────────────────────────────────────────────
@@ -779,19 +765,11 @@
       const cam = this.camera.position;
       const course = this.course;
       course.grow(cam.x + SEE);
-      for (const make of [...this.makes, ...this.fading]) make.n = 0;
+      this.trees.n = this.fading.n = 0;
       const spot = (to, t, size, y, flip, fade) => {
         if (16 * to.n === to.spots.length) return;
         if (to.fades) to.fades[to.n] = fade;
         to.spots.set([size, 0, 0, 0, 0, size, 0, 0, 0, 0, flip ? -size : size, 0, t.x, y, t.z, 1], 16 * to.n++);
-      };
-      // The tree's make: as it was, unless it's TREE_HOLD past a change.
-      const changes = [this.treeNear, TREE_MID];
-      const make = (t, far) => {
-        let n = t.make ?? changes.filter((c) => far >= c).length;
-        while (n > 0 && far < changes[n - 1] - TREE_HOLD) n--;
-        while (n < 2 && far > changes[n] + TREE_HOLD) n++;
-        return (t.make = n);
       };
       // (See DUCK_BEHIND.)
       const [ax, az] = [this.x - cam.x, this.z - cam.z];
@@ -809,13 +787,12 @@
         for (let i = course.cell(row, cam.z - reach); i <= course.cell(row, cam.z + reach); i++) {
           const t = course.tree(row, i);
           if (!t) continue;
-          const n = make(t, Math.hypot(t.x - cam.x, t.z - cam.z));
           const fade = shown(t);
-          if (fade < 1) spot(this.fading[n], t, t.size, 0, t.flip, fade);
-          else spot(this.makes[n], t, t.size, 0, t.flip);
+          if (fade < 1) spot(this.fading, t, t.size, 0, t.flip, fade);
+          else spot(this.trees, t, t.size, 0, t.flip);
         }
       }
-      for (const to of [...this.makes, ...this.fading]) {
+      for (const to of [this.trees, this.fading]) {
         for (const m of to.meshes) {
           m.setEnabled(to.n > 0); // (with none, it would be drawn as itself)
           m.thinInstanceBufferUpdated("matrix");
