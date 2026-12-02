@@ -86,9 +86,11 @@ their baselines and adds no script file.
   for the fall-in, shake and jolt (about −40).
 - [ ] Share the two camera-framing algorithms (5 copies, about −100).
 - [ ] Add `rigApple` and `youCone` to common.js (6 modes, about −120).
-- [ ] Move the snapshot clock and reconcile code into a `SnapClock` in net.js.
-  It's in online3d.js and twice in royale.js today (about −70, medium
-  risk). Check with `online-check royale/public/stump 100`.
+- [x] Move the snapshot clock into a `SnapClock` in net.js (`reset`, `push`,
+  `advance`), used by online3d.js and twice by royale-online.js. It works on
+  the caller's own `snaps` and `renderK`, which the modes' online parts and
+  `online-check.js` read. Prediction and reconciliation stay with each
+  caller.
 - [ ] Server sim base classes (`CountSim`, `SeatSim`, `meRow`, about −60).
 - [ ] Leave the rules-side duplicates alone: `mulberry32`, `wander`, and
   the one-line math helpers.

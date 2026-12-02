@@ -6,11 +6,12 @@
 //
 // The game's round is a mirror of the server's, built from the same seed
 // (the same stump or clearing): each frame every apple is set from the
-// snapshots INTERP steps behind the newest, blended between two; yours is
-// predicted with the rules, from your stick, and quietly corrected when
-// a snapshot says otherwise. Your seat is turned round to be the game's
-// apple 0 (its "you": the cone, the camera following you), so the game's
-// drawing needs no change: apple L here is the server's seat (L + you) % N.
+// snapshots a little behind the newest (net.js SnapClock), blended
+// between two; yours is predicted with the rules, from your stick, and
+// quietly corrected when a snapshot says otherwise. Your seat is turned
+// round to be the game's apple 0 (its "you": the cone, the camera
+// following you), so the game's drawing needs no change: apple L here is
+// the server's seat (L + you) % N.
 //
 // What every game does alike is here: snapshots in, the seats turned,
 // when each thing is shown, inputs out, the bookkeeping of prediction,
@@ -70,14 +71,14 @@
 // clouds, royale.js): it begins with its countdown, the apples falling in
 // (the game's lobby drop-in, its state still "lobby" till play), then play.
 //
-// Needs arena3d.js (showBanner) and the server's snapshot fields (its
-// games/appleroyale/protocol.ts, and sims/<game>.ts for each game's own).
+// Needs net.js (SnapClock), arena3d.js (showBanner) and the server's
+// snapshot fields (its games/appleroyale/protocol.ts, and sims/<game>.ts
+// for each game's own).
 
 (function () {
   "use strict";
 
   const DT = 1 / 60;
-  const INTERP = 4; // steps behind the newest snapshot (royale.js INTERP_STEPS)
   const GO_T = 0.6; // "go!" up this long as a round starts
   const CORRECTION_DECAY = 12; // 1/s (royale.js's)
   // The fall as a match begins (_fall): from FALL_FROM over its place, each
@@ -117,8 +118,7 @@
     snapshot(s) {
       s.w ??= -1;
       if (s.seed !== this.seed) this._newMatch(s);
-      this.snaps.push(s);
-      if (this.snaps.length > 40) this.snaps.shift();
+      SnapClock.push(this, s);
       if (s.n) {
         this.names = s.n;
         this.colours = s.c;
@@ -151,11 +151,10 @@
       const m = this.mode;
       this.seed = s.seed;
       this.you = s.you;
-      this.snaps = [];
+      SnapClock.reset(this, s.k);
       this.events = [];
       this.lastEvent = 0; // event ids start again with each match
       this.pending = [];
-      this.renderK = s.k - INTERP;
       this.acc = 0;
       this.err = { x: 0, y: 0, z: 0 };
       this.prev = null;
@@ -223,7 +222,6 @@
       const o = this.o;
       const part = this.part;
       if (!this.snaps.length) return;
-      const newest = this.snaps[this.snaps.length - 1];
 
       // Our inputs: one per step, sent and (while we can move) predicted.
       this.acc = Math.min(this.acc + dt, 0.25);
@@ -244,20 +242,7 @@
 
       // Everyone else: blended between the two snapshots round renderK,
       // which runs at real time a little behind the newest.
-      const target = newest.k - INTERP;
-      this.renderK += dt / DT;
-      if (Math.abs(target - this.renderK) > 30) this.renderK = target;
-      else this.renderK += (target - this.renderK) * 0.05;
-      let s0 = this.snaps[0];
-      let s1 = newest;
-      for (let i = this.snaps.length - 1; i > 0; i--) {
-        if (this.snaps[i - 1].k <= this.renderK) {
-          s0 = this.snaps[i - 1];
-          s1 = this.snaps[i];
-          break;
-        }
-      }
-      const f = s1.k > s0.k ? Math.max(0, Math.min(1, (this.renderK - s0.k) / (s1.k - s0.k))) : 1;
+      const { s0, s1, f } = SnapClock.advance(this, dt);
       const ph = s1.ph;
       if (ph !== this.phase) {
         this.phase = ph;

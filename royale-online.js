@@ -7,9 +7,6 @@
 // scope.
 "use strict";
 
-// Online (net.js): other apples are drawn this many steps behind the newest
-// snapshot (67 ms: two snapshot gaps), so there's always one to blend toward.
-const INTERP_STEPS = 4;
 // Why a room couldn't be joined (net.js onNoRoom), on the title.
 const NO_ROOM = {
   none: "There's no lobby with that code.",
@@ -79,7 +76,8 @@ Object.assign(Game.prototype, {
   // ── Online (net.js) ──────────────────────────────────────────────
   // The server runs the round; we mirror it in a core Round (same branches,
   // same phases), predict our own apple with the core, and draw everyone
-  // else INTERP_STEPS behind the newest snapshot, blended between two.
+  // else a little behind the newest snapshot, blended between two (net.js
+  // SnapClock).
   // Between matches we're in our room's clouds (the same, with the clouds'
   // rules).
 
@@ -344,11 +342,10 @@ Object.assign(Game.prototype, {
     const lobby = new CLOUDS.Lobby(s.seed);
     o.mirror = this.round = lobby.round;
     this.sky = { lobby, seed: s.seed, row: new CLOUDS.Row(this.scene, lobby), t: 0, drop: null };
-    o.snaps = [];
+    SnapClock.reset(o, s.k);
     o.events = [];
     o.lastEvent = 0;
     o.pending = [];
-    o.renderK = s.k - INTERP_STEPS;
     this.humanIdx = s.you;
     for (let i = 0; i < CLOUDS.N; i++) {
       const v = new AppleView(this, i, i === s.you);
@@ -420,8 +417,7 @@ Object.assign(Game.prototype, {
     const sky = this.sky;
     if (!sky) return;
     const lobby = sky.lobby;
-    o.snaps.push(s);
-    if (o.snaps.length > 40) o.snaps.shift();
+    SnapClock.push(o, s);
     if (s.n) for (const v of this.views) v.paint();
     for (const e of s.ev || []) {
       if (e[0] > o.lastEvent) o.events.push(e);
@@ -482,20 +478,7 @@ Object.assign(Game.prototype, {
     }
 
     // Everyone else, blended between the two snapshots round renderK.
-    const target = newest.k - INTERP_STEPS;
-    o.renderK += dt / DT;
-    if (Math.abs(target - o.renderK) > 30) o.renderK = target;
-    else o.renderK += (target - o.renderK) * 0.05;
-    let s0 = o.snaps[0];
-    let s1 = newest;
-    for (let i = o.snaps.length - 1; i > 0; i--) {
-      if (o.snaps[i - 1].k <= o.renderK) {
-        s0 = o.snaps[i - 1];
-        s1 = o.snaps[i];
-        break;
-      }
-    }
-    const f = s1.k > s0.k ? Math.max(0, Math.min(1, (o.renderK - s0.k) / (s1.k - s0.k))) : 1;
+    const { s0, s1, f } = SnapClock.advance(o, dt);
     for (const a of lobby.apples) {
       if (a.index === this.humanIdx) continue;
       const q = s1.a[a.index];
@@ -532,11 +515,10 @@ Object.assign(Game.prototype, {
     this._clearRound();
     o.mirror = new Round({ seed: s.seed, fillAhead: this._fillAhead() });
     o.mirror.startLobby();
-    o.snaps = [];
+    SnapClock.reset(o, s.k);
     o.events = [];
     o.lastEvent = 0; // event ids start again with each match
     o.pending = [];
-    o.renderK = s.k - INTERP_STEPS;
     o.fallT = 0;
     this.round = o.mirror;
     this.humanIdx = s.you;
@@ -565,8 +547,7 @@ Object.assign(Game.prototype, {
     m.mirror({ phase: s.ph, scrollY: s.sy, scrollSpeed: s.ss, roundTime: s.rt, countdown: s.cd, transT: s.tt, winner: s.w });
     if (m.phase !== phase) this._onOnlinePhase(m.phase);
 
-    o.snaps.push(s);
-    if (o.snaps.length > 40) o.snaps.shift();
+    SnapClock.push(o, s);
     if (s.n) for (const v of this.views) v.paint(); // (o.names: _onSnapshot)
     for (const e of s.ev || []) {
       if (e[0] > o.lastEvent) o.events.push(e);
@@ -631,21 +612,7 @@ Object.assign(Game.prototype, {
 
     // Everyone else (and us, when not predicting): blended between the two
     // snapshots around renderK, which runs at real time a little behind.
-    const newest = o.snaps[o.snaps.length - 1];
-    const target = newest.k - INTERP_STEPS;
-    o.renderK += dt / DT;
-    if (Math.abs(target - o.renderK) > 30) o.renderK = target;
-    else o.renderK += (target - o.renderK) * 0.05;
-    let s0 = o.snaps[0];
-    let s1 = newest;
-    for (let i = o.snaps.length - 1; i > 0; i--) {
-      if (o.snaps[i - 1].k <= o.renderK) {
-        s0 = o.snaps[i - 1];
-        s1 = o.snaps[i];
-        break;
-      }
-    }
-    const f = s1.k > s0.k ? Math.max(0, Math.min(1, (o.renderK - s0.k) / (s1.k - s0.k))) : 1;
+    const { s0, s1, f } = SnapClock.advance(o, dt);
     const predicting = this._predicting();
     for (const a of m.apples) {
       if (a.index === this.humanIdx && predicting) continue;
