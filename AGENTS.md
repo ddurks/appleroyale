@@ -77,7 +77,7 @@ when changing a shared contract.
 | Change | Start here | Smallest useful check |
 | --- | --- | --- |
 | Branch Climber physics or bots | `core.js`, `bots/README.md` | `node bots/tools/core_check.js` |
-| One party game's rules or visuals | `modes/<mode>.js`, rules at the top and drawing below. Stump Sumo is split: `modes/sumo.js` (rules, all the server copies), `sumo-view.js`, `sumo-online.js` | Run the mode vs bots. For a rules change, also run the matching server tests. |
+| One party game | Rules and bots: `modes/<m>.js` (all the server copies; also its online STATES/ME lists). Drawing: `modes/<m>-view.js`. Online adapter and registration: `modes/<m>-online.js`. Files: sumo (Stump Sumo), timber, snatch, vine, bunch, sling. | Visuals: practice it vs bots. Rules or lists: the fingerprint (`node -e 'console.log(require("./modes/digest.js")("<id>", require("./modes/<m>.js")))'`), then the server's sync script and tests. Gestures: `node tools/gesture-check.js`. |
 | Shared gestures | `arena3d.js` and the mode's `new Stick` options | Try the changed gesture and normal movement with the relevant pointer type. |
 | Room controls and vote cards | `room-panels.js` and `#room` / `#vote` styles in `index.css` | Open a private room and vote in a public room. |
 | Lobby lifecycle and physics | Online section of `royale.js`, `modes/clouds.js`, server `engine.ts` in `worldserver/src/games/appleroyale` | Server `appleroyale.clouds.test.ts` and `node tools/online-check.js public` or the private mode ID. |
