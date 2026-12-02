@@ -630,6 +630,9 @@ before and after, and compare).
 - Browser coverage (headless Chrome, sharing `tools/browser.js`; `SHOTS=dir`
   keeps pictures): `node tools/gesture-check.js` (real mouse and touch
   swipes, drags and Space in Stump Sumo and Leaf Snatch practice),
+  `node tools/one-finger-check.js` (one finger only, on a touch screen:
+  Timber!'s hop and Branch Climber's jumps on the run, a tilt run through
+  a tap, One of the Bunch's lunge), `node tools/balance-touch-check.js`,
   `node tools/scene-fail-check.js` (a scene's asset failing to load: the
   menu, the next game built ahead, the rematch), and with a server
   `SERVER=… node tools/stall-check.js` (a swipe through a stalled

@@ -49,9 +49,15 @@
   //           the stick comes along behind it, so turning back is never a
   //           long way). Lift and come back down within CARRY_T and it
   //           carries on as it was, so a tap between drags doesn't stop you.
-  //   tap     quick and still: the button, pressed once (a jump).
+  //           Nothing under STICK_DEAD, then up to full on a gentle curve.
+  //   tap     quick and still: the button, pressed once (a jump). A tap
+  //           that came down carrying a drag on keeps steering that way
+  //           STICKY_T after it lifts (or till a finger's down again): one
+  //           thumb lifts from a run to tap a jump, and runs on through it.
   //   hold    still for HOLD_T (with `hold` on): the button held till it
-  //           lifts (a charge, a wind-up).
+  //           lifts (a charge, a wind-up). It steers as a drag does (carried
+  //           on, or slid to aim), and that way is kept STICKY_T after it
+  //           lifts, as a tap's.
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
   //   swipe  with `swipe` on, a finger lifted while still moving fast (a
   //          flick: from where it landed, or off the end of a drag, so one
@@ -62,10 +68,14 @@
   // A second finger taps and holds the same while the first steers. Drawn:
   // a faint ring where a drag's stick is, the knob under the thumb, and a
   // ripple where a tap lands; a charge or wind-up is drawn on the apple, by
-  // its game. Tilt (below), when it's on, steers while no finger drags. On
+  // its game. Tilt (below), when it's on, steers while no finger drags (a
+  // finger tapping or holding still leaves it be: tilt steers, one thumb
+  // acts). On
   // a keyboard, WASD or the arrows, and Space. new Stick(canvas, { hold,
-  // swipe, minHold, onFlick }): minHold, seconds the button stays
-  // down at the least once pressed (a tap's too). read() → { x, y, button
+  // swipe, minHold, onFlick, across }): minHold, seconds the button stays
+  // down at the least once pressed (a tap's too); across, a game steered
+  // only left and right (y always 0), so a flick up or down mid-drag
+  // leaves the run as it was. read() → { x, y, button
   // }: x right, y up the screen (away from the camera), each -1..1, length
   // at most 1.
 
@@ -79,11 +89,22 @@
   const SWIPE_V = 400; // CSS pixels a second, at least, to the finger lifting: a swipe, not steering
   const HOLD_T = 0.2; // …held still this long, a hold
   const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
+  const STICKY_T = 0.7; // seconds a tap or hold that was steering keeps steering once it lifts (a jump's time in the air)
+  const STICK_EXP = 1.3; // the response past the dead zone: finer at a crawl, full at STICK_R
   const FLICK_D = 30; // pixels up or down…
   const FLICK_T = 0.12; // …within this long: a flick
   const now = () => performance.now() / 1000;
   const stamp = (e) => (Math.abs(e.timeStamp / 1000 - now()) < 1 ? e.timeStamp / 1000 : now()); // when the finger got there
   const buzz = (ms) => navigator.vibrate?.(ms); // a tick under the thumb, where a phone can
+  // A finger's offset in pixels → the stick: nothing inside STICK_DEAD, then
+  // from 0 (not a jump to STICK_DEAD) up to 1 at STICK_R on a mild curve.
+  const shape = (dx, dy) => {
+    const len = Math.hypot(dx, dy) / STICK_R;
+    if (len < STICK_DEAD) return { x: 0, y: 0 };
+    const out = Math.min(1, (len - STICK_DEAD) / (1 - STICK_DEAD)) ** STICK_EXP / len;
+    return { x: (dx / STICK_R) * out, y: (-dy / STICK_R) * out };
+  };
+  const moving = (dx, dy) => Math.hypot(dx, dy) >= STICK_DEAD * STICK_R;
 
   class Stick {
     constructor(canvas, opts = {}) {
@@ -91,9 +112,9 @@
       this.opts = opts;
       this.on = false; // only while its game is being played
       this.keys = new Set();
-      this.fingers = new Map(); // pointer id → { x0, y0, x, y, t0, kind: "new" | "drag" | "hold", trail, flick }
+      this.fingers = new Map(); // pointer id → { x0, y0, x, y, t0, kind: "new" | "drag" | "hold", trail, flick, carried }
       this.move = null; // the finger steering, with its stick's middle (ox, oy)
-      this.carry = null; // { x, y, t }: the stick as the last drag let go
+      this.carry = null; // { x, y, t, keep }: the stick as the last drag let go (keep: a tap's or hold's, steering on STICKY_T)
       this.pulse = false; // a tap, till it's read
       this.swipe = null;
       this.downAt = -Infinity; // when the button last went down (minHold)
@@ -123,9 +144,10 @@
         this.fingers.set(e.pointerId, f);
         if (!this.move) {
           this.move = f;
-          const c = this.carry && t - this.carry.t < CARRY_T ? this.carry : { x: 0, y: 0 };
-          f.ox = p.x - c.x;
-          f.oy = p.y - c.y;
+          const c = this.carry && t - this.carry.t < (this.carry.keep ? STICKY_T : CARRY_T) ? this.carry : null;
+          f.carried = !!c;
+          f.ox = p.x - (c ? c.x : 0);
+          f.oy = p.y - (c ? c.y : 0);
         }
         this.carry = null;
         if (this.opts.hold) f.timer = setTimeout(() => this._hold(f), HOLD_T * 1000);
@@ -146,8 +168,9 @@
           clearTimeout(f.timer);
         }
         // Past full tilt, the stick follows the finger.
+        if (this.opts.across) f.oy = p.y; // (only ever across)
         const len = Math.hypot(p.x - f.ox, p.y - f.oy);
-        if (f === this.move && f.kind !== "hold" && len > STICK_R) {
+        if (f === this.move && len > STICK_R) {
           f.ox = p.x - ((p.x - f.ox) * STICK_R) / len;
           f.oy = p.y - ((p.y - f.oy) * STICK_R) / len;
         }
@@ -189,14 +212,19 @@
             this._ripple(f);
           }
         }
-        if (!this.opts.swipe && e.type === "pointerup" && f.kind === "new" && t - f.t0 < TAP_T) {
+        const tapped = !this.opts.swipe && e.type === "pointerup" && f.kind === "new" && t - f.t0 < TAP_T;
+        if (tapped) {
           this.pulse = true;
           this.downAt = t;
           buzz(8);
           this._ripple(f);
         }
         if (f === this.move) {
-          if (f.kind !== "hold" && !swiped) this.carry = { x: f.x - f.ox, y: f.y - f.oy, t };
+          // A drag let go carries on if a finger's soon back; a tap or hold
+          // that was steering steers on (through the jump it made).
+          const x = f.x - f.ox, y = f.y - f.oy;
+          const keep = (tapped && f.carried) || f.kind === "hold";
+          this.carry = !swiped && moving(x, y) && (keep || f.kind === "drag" || f.carried) ? { x, y, t, keep } : null;
           this.move = null;
         }
         this._draw();
@@ -246,17 +274,18 @@
       let x = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
       let y = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown");
       const m = this.move;
-      if (m && m.kind !== "hold") {
-        x = (m.x - m.ox) / STICK_R;
-        y = -(m.y - m.oy) / STICK_R;
-      } else if (!x && !y && Tilt.on) {
+      const c = this.carry;
+      // The finger steering (a drag; or carrying one on, or holding); else a
+      // tap's or hold's way, kept a while; else the keys; else the tilt.
+      const s = m && this._steers(m) ? shape(m.x - m.ox, m.y - m.oy) : !m && c && c.keep && now() - c.t < STICKY_T ? shape(c.x, c.y) : null;
+      if (s && (s.x || s.y)) ({ x, y } = s);
+      else if (!x && !y && Tilt.on && Math.hypot(Tilt.x, Tilt.y) >= STICK_DEAD) {
         x = Tilt.x;
         y = Tilt.y;
       }
       const hold = [...this.fingers.values()].find((f) => f.kind === "hold");
       const len = Math.hypot(x, y);
-      if (len < STICK_DEAD) x = y = 0;
-      else if (len > 1) {
+      if (len > 1) {
         x /= len;
         y /= len;
       }
@@ -265,10 +294,16 @@
       return { x, y, button: !this.opts.swipe && button };
     }
 
+    // Whether a finger steers: a drag, or one carrying a drag on, or a hold
+    // (a finger still, fresh down, is a tap or hold to come: tilt steers on).
+    _steers(f) {
+      return f.kind !== "new" || f.carried;
+    }
+
     // The ring under a drag, faint.
     _draw() {
       const m = this.move;
-      const at = m && m.kind !== "hold" && (m.kind === "drag" || m.x !== m.ox || m.y !== m.oy) ? m : null;
+      const at = m && this._steers(m) && (m.kind === "drag" || moving(m.x - m.ox, m.y - m.oy)) ? m : null;
       const show = this.on && !!at;
       this.ring.style.display = show ? "block" : "none";
       if (!show) return;

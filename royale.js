@@ -79,7 +79,7 @@ const TILT_KEY = "appleRoyale.tilt"; // steering by tilt (arena3d.js Tilt) in ev
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
-  isTouch() ? "drag to move · tap to jump\nhold to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
+  isTouch() ? "drag to move · tap or flick up to jump\nhold to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
 
 // A key pressed while typing in the name box.
 const typing = (e) => e.target && e.target.tagName === "INPUT";
@@ -118,12 +118,15 @@ class InputManager {
     window.addEventListener("keyup", (e) => this._key(e.code, false));
 
     // The pad (arena3d.js Stick): drag to move, tap to jump (to pound in the
-    // air), hold to charge; a flick up jumps, one down pounds in the air. A
-    // touch also restarts a finished round.
+    // air), hold to charge; a flick up jumps, one down pounds in the air,
+    // the drag going on as it was (steered only across). A tap or hold
+    // lifted from a run runs on through the jump. A touch also restarts a
+    // finished round.
     const canvas = document.getElementById("renderCanvas");
     this.you = () => null; // your apple (core.js), for the flicks; set by Game
     this.stick = new Stick(canvas, {
       hold: true,
+      across: true,
       onFlick: (dir) => {
         const a = this.you();
         const onBranch = a && (a.grounded || a.coyote > 0);
