@@ -8,12 +8,10 @@
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
-  // This game's part of online3d.js (its header says what each is for). The
-  // lists are the server's (drawvidverse's games/appleroyale/sims/sumo.ts),
-  // by index: an apple's states, and what m3 brings of yours.
+  // This game's part of online3d.js (its header says what each is for). Its
+  // lists, STATES and ME, are sumo.js's.
 
-  const STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out", "swipe"];
-  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed", "held"];
+  const { STATES, ME } = Rules;
 
   const online = {
     mine: ["lunge"],

@@ -686,7 +686,12 @@
     return null;
   }
 
-  const Rules = { Round, DT, N, R, LEAD, WIND_MIN, RINGS, CORE_R, WARN, GROUND_Y, LEVELS, travel, winding, lungeV, mulberry32 };
+  // The lists online3d.js mirrors (sumo-online.js), the server's too (sims/sumo.ts), by
+  // index: an apple's states, and what m3 brings of yours.
+  const STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out", "swipe"];
+  const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed", "held"];
+
+  const Rules = { Round, DT, N, R, LEAD, WIND_MIN, RINGS, CORE_R, WARN, GROUND_Y, LEVELS, travel, winding, lungeV, mulberry32, STATES, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else window.StumpSumo = { Rules };
 })();
