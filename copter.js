@@ -130,6 +130,7 @@
       const [apple, tree] = await Promise.all(["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       this._addApple(apple);
       this._buildField();
+      lightLeaves(tree); // (each leaf in a few triangles)
       this._buildTrees(tree);
       this._buildPosts(tree);
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);

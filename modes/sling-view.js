@@ -109,6 +109,7 @@
       this.tags = new NameTags(scene, this.camera, N);
       this.clouds = new Clouds(scene, { band: () => this._skyBand(), z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED });
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
+      lightLeaves(tree); // (each leaf in a few triangles)
       this._buildOrchard(tree);
       this._buildSapling(leaf);
       this._buildWood();

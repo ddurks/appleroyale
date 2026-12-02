@@ -328,6 +328,7 @@
       this.grass.bare({ x: 0, z: 0, rx: AX, rz: AZ, oval: true }, ground.material);
 
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
+      lightLeaves(tree); // (each leaf in a few triangles)
       this.vineBark = new BABYLON.Texture("./assets/bark.png", scene);
       this.vineBark.level = 2.2; // (bark.png is dark: lightened, so the vines' colours show)
       this._addTrees(tree);
