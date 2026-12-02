@@ -59,8 +59,8 @@
 - [ ] Split `royale.js` (2,780 lines) into views, core game, menu, online and
   HUD files, with methods attached to `Game.prototype`. Do the online part
   first. No server resync is needed.
-- [ ] Have `CLAUDE.md` load `AGENTS.md` (owner's call). Today Claude sessions
-  load a copy of the generic guidance and miss the change map.
+- [x] Have `CLAUDE.md` load `AGENTS.md`, so Claude sessions get the change map
+  without a second copy of the generic guidance.
 - [x] Cut cruft, dead code and restating comments across the page. Done in
   parallel by file, with comment-stripped (uglifyjs) diffs confirming that
   only the listed dead code changed.
