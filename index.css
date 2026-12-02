@@ -337,6 +337,11 @@ body.selecting #games {
   width: min(420px, 100%);
   max-height: 100%;
   overflow-y: auto;
+  scrollbar-width: none;
+  /* Room inside the scrolling for the picked one's outline (button.last)
+     and the buttons' shadows, given back outside. */
+  padding: 4px 4px 8px;
+  margin: -4px -4px -8px;
   animation: gamesIn 0.5s 0.2s ease-out both;
 }
 #games .who,
@@ -382,11 +387,9 @@ body.selecting #games {
   #games #gamelist {
     gap: 8px;
   }
-  #games .play button {
-    height: auto;
-    padding: 4px 0 3px;
-    font-size: 22px;
-  }
+}
+#games > div::-webkit-scrollbar {
+  display: none;
 }
 #games button.last {
   outline: 3px solid #ffd23f;
@@ -418,20 +421,24 @@ body.selecting #games {
     padding-top: 8px;
     padding-bottom: 8px;
   }
-  /* Back beside the name, not a row of its own. */
-  #games > div {
-    position: relative;
+  /* Back beside the name, not a row of its own (taking back its height
+     and the gap after it; over the rule below). */
+  #games > div > .menu-button[data-game="back"] {
+    grid-row: 1;
+    justify-self: start;
+    height: 42px;
+    margin-bottom: -50px;
   }
-  #games .menu-button[data-game="back"] {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 1;
+  #games .who {
+    grid-row: 1;
   }
 }
-/* Back, at the top of the column, on its left: a full button, as the
-   others (not the small Menu one). */
+/* Back, at the top of the column, on its left, staying there as the
+   column scrolls: a full button, as the others (not the small Menu one). */
 #games .menu-button[data-game="back"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   align-self: flex-start;
   justify-self: start;
   width: auto;
@@ -453,6 +460,19 @@ body.selecting #games {
   border-color: #16300f;
   box-shadow: 0 5px 0 #16300f;
 }
+/* Invite's and Join's envelopes (royale-menu.js), before the word. */
+#games #rooms button {
+  justify-content: center;
+  gap: 8px;
+}
+#games #rooms span {
+  flex: none;
+}
+#games #rooms .icon {
+  flex: none;
+  height: 1.3em;
+  margin: -0.2em 0 -0.15em;
+}
 #games #rooms button:active {
   box-shadow: 0 1px 0 #16300f;
 }
@@ -468,6 +488,13 @@ body.selecting #title {
   display: flex;
   pointer-events: none;
   animation: titleOut 0.3s ease-in both;
+}
+/* Straight to a choice of game (royale-menu.js _openSelect): no title. */
+body.direct.selecting #title {
+  display: none;
+}
+body.direct #games > div {
+  animation-delay: 0s;
 }
 @keyframes titleOut {
   to {
@@ -531,19 +558,42 @@ body.falling #names {
   display: flex;
   gap: 12px;
 }
+/* Every menu button but Back, one height: a game's picture (--pic-w
+   wide, 4:3) and the padding round it. */
+:root {
+  --pic-w: 104px;
+  --row-pad: 6px;
+  --row-h: calc(var(--pic-w) * 3 / 4 + 2 * var(--row-pad) + 6px); /* and the borders */
+}
+@media (max-height: 480px) {
+  :root {
+    --pic-w: 68px;
+    --row-pad: 3px;
+  }
+}
 #title .play button,
 #games .play button {
   flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: var(--row-h);
   font: inherit;
-  font-size: clamp(26px, 7vw, 34px);
+  font-size: clamp(24px, 6.4vw, 30px);
   color: #fff;
   background: #d8262b;
   border: 3px solid #2a1208;
   border-radius: 14px;
-  padding: 8px 0 6px;
+  padding: var(--row-pad) 10px var(--row-pad) var(--row-pad);
   box-shadow: 0 5px 0 #2a1208;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
+}
+#title .play button span,
+#games .play button span {
+  flex: 1;
+  min-width: 0;
 }
 #title .play button:active,
 #games .play button:active {
@@ -566,8 +616,6 @@ body.falling #names {
 /* Single player's buttons, in leaf green. */
 #title .solo button,
 #games .solo button {
-  height: var(--play-h);
-  padding: 0;
   background: #4e8a37;
   border-color: #16300f;
   box-shadow: 0 5px 0 #16300f;
@@ -583,18 +631,13 @@ body.falling #names {
 /* The title's buttons: their apples (tools/thumbs.js) standing on the
    bottom edge at the left and up out of the top, the words beside. */
 #title .play button {
-  display: flex;
-  align-items: center;
-  height: var(--play-h);
+  gap: 0;
   padding: 0 10px 0 0;
 }
 #title .play button img {
   align-self: flex-end;
   height: calc(100% + 14px);
   margin: 0 0 3px 10px;
-}
-#title .play button span {
-  flex: 1;
 }
 /* Single player's apple at the right, across from multiplayer's. */
 #title .solo button {
@@ -605,29 +648,29 @@ body.falling #names {
   margin: 0 10px 3px 0;
 }
 /* A game, or Play online: its picture (tools/thumbs.js) on the left,
-   its name and line on the right. */
-#games .which button,
-#games #online button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: auto;
-  padding: 6px 10px 6px 6px;
+   its name and line on the right; words alone, in the middle. */
+#games .play button {
   text-align: left;
-  font-size: clamp(24px, 6.4vw, 30px);
 }
-#games .which button img,
-#games #online button img {
+#games .play button span:only-child {
+  text-align: center;
+}
+#games .play button img {
   flex: none;
-  width: 104px;
+  width: var(--pic-w);
   aspect-ratio: 4 / 3;
   border-radius: 8px;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
 }
-#games .which button span,
-#games #online button span {
-  flex: 1;
-  min-width: 0;
+/* A single player game's best, at the right. */
+#games .which button .best {
+  flex: none;
+  font-weight: inherit;
+  font-size: 0.8em;
+  text-align: center;
+}
+#games .which button .best small {
+  font-size: 0.6em;
 }
 /* Apple Royale online's trophy, turning: tools/trophy-sprite.js's frames
    side by side, stepped through. */
@@ -635,7 +678,7 @@ body.falling #names {
   flex: none;
   display: flex;
   justify-content: center;
-  width: 104px;
+  width: var(--pic-w);
   aspect-ratio: 4 / 3;
 }
 #games #online .trophy i {
@@ -655,15 +698,8 @@ body.falling #names {
   }
 }
 @media (max-height: 480px) {
-  #games .which button,
-  #games #online button {
-    padding: 3px 8px 3px 3px;
+  #games .play button {
     font-size: 22px;
-  }
-  #games .which button img,
-  #games #online button img,
-  #games #online .trophy {
-    width: 68px;
   }
 }
 /* You, on the multiplayer screen: your apple (a picture in each colour,

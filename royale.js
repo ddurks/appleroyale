@@ -407,7 +407,9 @@ class Game {
     this.lobbyClouds = cloudsAt(130, () => ({ ...sides(), bottom: LOBBY_GROUND_Y, top: LOBBY_SKY_TOP }));
     this.lobbyClouds.show(true);
     this.lobbyClouds.scatter();
+    const kind = { "/singleplayer": "single", "/multiplayer": "multi" }[location.pathname];
     this._showTitle();
+    if (kind) this._openSelect(kind, true); // opened at that choice of game's address
   }
 
 

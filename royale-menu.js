@@ -12,14 +12,42 @@ const LOGO_OUT_TIME = 0.3; // the logo fading as the choice of game comes in
 const LOGO_IN_TIME = 0.7; // …where the logo fades in over this long, from when the view's all but there
 const SOLO_OUT = [0.35, 0.9]; // a solo game's picture fades from over the sky between these shares of the way up
 // The single-player games (their classes: _buildSolo).
+// `best`: your best, as each game keeps it, for its button ("" if none).
 const SOLOS = [
-  { id: "toss", name: "Toss" },
-  { id: "run", name: "Run" },
-  { id: "ninja", name: "Ninja" },
-  { id: "maze", name: "Maze" },
-  { id: "copter", name: "Copter" },
-  { id: "flight", name: "Flight" },
+  { id: "toss", name: "Toss", best: () => +store.get(`toss.best${+store.get("toss.dist", 0) % 3}`, 0) || "" }, // at the distance you play
+  { id: "run", name: "Run", best: () => (+store.get("run.best", 0) ? `${store.get("run.best")} m` : "") },
+  { id: "ninja", name: "Ninja", best: () => +store.get("ninja.best", 0) || "" },
+  { id: "maze", name: "Maze", best: mazeBest },
+  { id: "copter", name: "Copter", best: () => +store.get("copter.best", 0) || "" },
+  { id: "flight", name: "Flight", best: () => +store.get("flight.best", 0) || "" },
 ];
+// Maze's furthest level done: past the last made one, the deepest; else
+// how many have a best time (they're done in order).
+function mazeBest() {
+  let n = +store.get("maze.deepest", 0);
+  if (!n) while (+store.get(`maze.best${n}`, 0)) n++;
+  return n ? `Level ${n}` : "";
+}
+// Each choice of game's own address (index.html, served there too: deploy.sh,
+// serve.json); the title's is "/".
+const MENU_PATHS = { single: "/singleplayer", multi: "/multiplayer", practice: "/multiplayer" };
+// Invite's and Join's pictures: an envelope with the game's apple
+// (assets/thumbs/apple-0.webp) inside, in white, and the same one open,
+// the apple coming out.
+// The same view, envelope and apple, so they match.
+const ENVELOPE_INK = 'fill="#fff8ec" stroke="#16300f" stroke-width="2.5" stroke-linejoin="round"';
+const INVITE_ICON = `<svg class="icon" viewBox="0 0 64 60" aria-hidden="true">
+  <rect x="2" y="24" width="60" height="34" rx="2" ${ENVELOPE_INK}/>
+  <filter id="appleWhite"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="0.35" intercept="0.7"/><feFuncG type="linear" slope="0.35" intercept="0.7"/><feFuncB type="linear" slope="0.35" intercept="0.7"/></feComponentTransfer></filter>
+  <image href="assets/thumbs/apple-0.webp" x="19" y="28" width="26" height="26" filter="url(#appleWhite)"/>
+  <path d="M2 24 L32 40 L62 24" fill="none" stroke="#16300f" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>`;
+const JOIN_ICON = `<svg class="icon" viewBox="0 0 64 60" aria-hidden="true">
+  <path d="M2 24 L32 4 L62 24 Z" fill="#efe0c4" stroke="#16300f" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="2" y="24" width="60" height="34" fill="#efe0c4" stroke="#16300f" stroke-width="2.5"/>
+  <image href="assets/thumbs/apple-0.webp" x="19" y="14" width="26" height="26"/>
+  <path d="M2 24 L32 40 L62 24 L62 56 Q62 58 60 58 L4 58 Q2 58 2 56 Z" ${ENVELOPE_INK}/>
+</svg>`;
 // Leaving the title, the camera falls from the sky past the treetop (its
 // crown sits CROWN_SCREENS screens of canopy above the lobby's view) and
 // down to the lobby (logo.js FALL_TIME), the logo's apple coming along.
@@ -84,6 +112,7 @@ Object.assign(Game.prototype, {
     this.logo.show(true);
     document.body.classList.remove("arriving", "royale");
     document.body.classList.add("titlescreen");
+    this._setPath("/");
     document.getElementById("titlemsg").textContent = message || (this.invite ? `You're invited to lobby ${this.invite}: Multiplayer to join.` : "");
     this._renderTitleMenu();
     this.setBanner("");
@@ -167,7 +196,10 @@ Object.assign(Game.prototype, {
   // Back to the title, the fall in reverse: the view rises up the tree to
   // the sky, where the logo fades in, then the menu. From a solo game
   // (`solo`) its own camera swings up to the sky as its picture fades.
+  // Without a message, it's to the choice of game it was picked from
+  // instead (`menu`), with no logo.
   _beginAscent(message, solo) {
+    const menu = !message && this.selectKind;
     const cam = this.camera;
     if (this.state === "clouds") {
       this.state = "ascent";
@@ -189,14 +221,14 @@ Object.assign(Game.prototype, {
     document.getElementById("titlemsg").textContent = message || "";
     document.body.classList.remove("royale");
     document.body.classList.add("arriving");
-    this.logo.show(true);
+    this.logo.show(!menu);
     this.logo.fade(0);
-    this.logoIn = 0;
+    this.logoIn = menu ? null : 0;
     this.descent = null;
     document.body.classList.remove("falling");
     const you = this.views[this.humanIdx];
     if (you) you.mesh.setEnabled(true);
-    this.ascent = { t: 0, from, to, message, solo };
+    this.ascent = { t: 0, from, to, message, solo, menu };
     this.state = "ascent";
     if (solo) this.fader.from(solo.scene, solo.camera);
     this._clearLabels();
@@ -221,7 +253,9 @@ Object.assign(Game.prototype, {
     }
     this.logo.update(dt);
     if (e > 0.97) this._fadeLogoIn(dt);
-    if (a.t >= ASCENT_TIME) this._showTitle(a.message);
+    if (a.t < ASCENT_TIME) return;
+    this._showTitle(a.message);
+    if (a.menu) this._openSelect(a.menu, true);
   },
 
   // The logo, fading out as the choice of game comes in.
@@ -246,11 +280,13 @@ Object.assign(Game.prototype, {
   // index.html #games, fading in from the title. Multiplayer is online: the
   // public lobby, or a private one made (Invite) or joined by code; its
   // Practice button opens practice vs bots (a game or random). Called again
-  // to show the code's box.
-  _openSelect(kind) {
+  // to show the code's box. `direct`: straight there, not from the title
+  // (no title or logo fading out).
+  _openSelect(kind, direct) {
     const multi = kind === "multi";
     const practice = kind === "practice";
     this.selectKind = kind;
+    this._setPath(MENU_PATHS[kind]);
     document.getElementById("games").dataset.kind = kind;
     this._setGamesTitle(kind, multi ? "Multiplayer" : practice ? "Practice" : "Single player");
     // Your name and colour among other apples; online on Multiplayer, the bots on Practice.
@@ -265,24 +301,29 @@ Object.assign(Game.prototype, {
     const game = (m) => button(m.id, m.name, "", thumb(m.id));
     document.getElementById("gamelist").innerHTML = practice
       ? games().map(game).join("")
-      : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("");
+      : SOLOS.map((m) => {
+          const best = m.best();
+          return `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span>${best ? `<b class="best"><small>Best:</small>${best}</b>` : ""}</button>`;
+        }).join("");
     // The trophy turning (assets/thumbs/trophy-spin.webp, tools/trophy-sprite.js).
     document.getElementById("online").innerHTML = button("online", "Apple Royale online", "", '<span class="trophy" aria-hidden="true"><i></i></span>');
     document.getElementById("random").innerHTML = button("random", "Random", "", thumb("random"));
-    document.getElementById("toPractice").innerHTML = button("practice", "Practice (vs. bots)", "");
+    document.getElementById("toPractice").innerHTML = button("practice", "Practice — vs. bots", "");
     // Private: a lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
-    if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "") + button("private", "Invite", "");
-    else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "")}`;
-    else rooms.innerHTML = button("private", "Invite", "") + button("code", "Join", "");
+    if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "", JOIN_ICON) + button("private", "Invite", "", INVITE_ICON);
+    else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "", JOIN_ICON)}`;
+    else rooms.innerHTML = button("private", "Invite", "", INVITE_ICON) + button("code", "Join", "", JOIN_ICON);
     if (this.codeEntry && multi) document.getElementById("code").focus();
     if (practice) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
     if (this.state === "select") return;
     this.state = "select";
     document.body.classList.remove("titlescreen");
     document.body.classList.add("selecting");
+    document.body.classList.toggle("direct", !!direct);
     this.logoIn = null;
-    this.logoOut = 0;
+    this.logoOut = direct ? null : 0;
+    if (direct) this.logo.show(false);
   },
 
   // The screen's name over it: the logo's words made with its text
@@ -291,6 +332,11 @@ Object.assign(Game.prototype, {
     const img = document.getElementById("gamesTitle");
     img.src = `assets/thumbs/title-${kind}.webp`;
     img.alt = text;
+  },
+
+  // The address shown (`path`), keeping its query (?room, ?server).
+  _setPath(path) {
+    if (location.pathname !== path) history.replaceState(null, "", path + location.search + location.hash);
   },
 
   // Back: from Practice to Multiplayer, else to the title.
@@ -309,6 +355,7 @@ Object.assign(Game.prototype, {
     }
     this.codeEntry = false;
     this.state = "title";
+    this._setPath("/");
     document.body.classList.remove("selecting");
     document.body.classList.add("titlescreen");
     this.logo.show(true);

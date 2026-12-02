@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/singleplayer", "destination": "/index.html" },
+    { "source": "/multiplayer", "destination": "/index.html" }
+  ]
+}
