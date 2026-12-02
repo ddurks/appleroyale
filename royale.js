@@ -840,7 +840,7 @@ class Game {
       } else if (this.state === "select") {
         const m = /^Digit([1-3])$/.exec(e.code);
         if (m) this._setDifficulty(+m[1] - 1);
-        const main = document.querySelector("#random [data-game]"); // Random, or online Play online
+        const main = document.querySelector("#online [data-game]"); // Play online
         if (e.code === "Enter" && main && !main.disabled) this._pickGame(main.dataset.game, main);
         if (e.code === "Escape") this._closeSelect();
         return;
@@ -854,11 +854,9 @@ class Game {
       const el = e.target.closest("[data-act]");
       if (el && this.state === "title") this._openSelect(el.dataset.act);
     });
-    // The choice of game: vs bots or online, one, random, or back.
+    // The choice of game: online, one to practice, random, or back.
     document.getElementById("games").addEventListener("click", (e) => {
       if (this.state !== "select") return;
-      const where = e.target.closest("[data-where]");
-      if (where) return this._openSelect("multi", where.dataset.where === "online");
       const el = e.target.closest("[data-game], [data-solo]");
       if (!el || el.disabled) return;
       if (el.dataset.solo) this._playSolo(el.dataset.solo, el);
@@ -1173,45 +1171,33 @@ class Game {
 
   // Multiplayer or Single player (`kind`), from the title: the title fades
   // away and, in the same sky, that choice of games fades in (index.html
-  // #games). Multiplayer's is vs bots (their difficulty) or online, then a
-  // game or random; online, a public lobby of one, or a private lobby made or
-  // joined by its code (open online at once for an invite). Called again
-  // to switch between vs bots and online.
-  _openSelect(kind, online = !!this.invite) {
+  // #games). Multiplayer's is online (a public lobby, or a private lobby
+  // made or joined by its code), then practice vs bots (their difficulty):
+  // a game or random. Called again to show the code's box.
+  _openSelect(kind) {
     const multi = kind === "multi";
-    this.selectOnline = multi && online;
     document.getElementById("gamesCaption").textContent = multi ? "Multiplayer" : "Single player";
-    const radio = (attr, opts, on) =>
-      opts.map(([v, label]) => `<button data-${attr}="${v}" role="radio" aria-checked="${v === on}">${label}</button>`).join("");
-    const where = document.getElementById("where");
-    where.innerHTML = multi ? radio("where", [["bots", "vs bots"], ["online", "online"]], online ? "online" : "bots") : "";
-    where.hidden = document.getElementById("me").hidden = !multi; // your name and colour: only among other apples
-    document.getElementById("tiers").hidden = !multi || online; // online, the server's bots
+    // Your name and colour, online and practice: only among other apples.
+    for (const id of ["me", "online", "rooms", "practice", "tiers", "random"]) document.getElementById(id).hidden = !multi;
     // Each game's picture (assets/thumbs, made by tools/thumbs.js), left out if it has none.
     const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
     const button = (id, name, note, pic = "") =>
       `<button data-game="${id}">${pic}<span>${name}${note ? `<small>${note}</small>` : ""}</span></button>`;
-    // Online there's no choosing: a public room votes on each game (a
-    // private room's host picks it there).
+    // Practice: each game, or random (online there's no choosing: a public
+    // room votes on each game, a private room's host picks it there).
     const game = (m) => button(m.id, m.name, "", thumb(m.id));
-    document.getElementById("gamelist").innerHTML = !multi
-      ? SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("")
-      : online
-        ? ""
-        : games().map(game).join("");
-    document.getElementById("random").innerHTML = !multi
-      ? ""
-      : online
-        ? button("online", "Play online", "vote on each game", thumb("random"))
-        : button("random", "Random", "", thumb("random"));
+    document.getElementById("gamelist").innerHTML = multi
+      ? games().map(game).join("")
+      : SOLOS.map((m) => `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span></button>`).join("");
+    document.getElementById("online").innerHTML = button("online", "Play online", "vote on each game", thumb("random"));
+    document.getElementById("random").innerHTML = button("random", "Random", "", thumb("random"));
     // Online: a private lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
-    rooms.hidden = !this.selectOnline;
     if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "your friend's lobby") + button("private", "Private lobby", "invite friends");
     else if (this.codeEntry) rooms.innerHTML = `<input id="code" maxlength="5" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby code" />${button("join", "Join", "their lobby")}`;
     else rooms.innerHTML = button("private", "Private lobby", "invite friends") + button("code", "Join with code", "a friend's lobby");
-    if (this.codeEntry && this.selectOnline) document.getElementById("code").focus();
-    if (multi && !online) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    if (this.codeEntry && multi) document.getElementById("code").focus();
+    if (multi) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
     if (this.state === "select") return;
     this.state = "select";
     document.body.classList.remove("titlescreen");
@@ -1244,7 +1230,7 @@ class Game {
     if (this.soloLoading) return;
     // Tilting: the tap that got here is iOS's leave to ask for it.
     if (Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false));
-    if (this.selectOnline) return this._pickOnline(id, btn);
+    if (["online", "private", "code", "join"].includes(id)) return this._pickOnline(id, btn);
     this.pick = id;
     store.set(MODE_KEY, id);
     const game = this._chooseGame();
@@ -1785,7 +1771,7 @@ class Game {
     if (this.online) return; // (already on the way)
     if (id === "code") {
       this.codeEntry = true;
-      return this._openSelect("multi", true);
+      return this._openSelect("multi");
     }
     let entry;
     if (id === "private") entry = { t: "mk", g: ONLINE_GAMES.includes(this.pick) ? this.pick : "royale" };

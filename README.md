@@ -118,11 +118,11 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   Multiplayer's has your apple, with arrows either side that change its
   colour (`APPLE_COLOURS` in `common.js`: remembered, the logo's apple's
   and yours in every game, and seen by the others online), and your name
-  (shown under your apple), **vs bots** or
-  **online**, the bots' difficulty **Easy / Normal / Hard** (vs bots; keys
-  **1–3**), then **Random** (a different game each round; **Enter**) or
-  **Branch Climber** (Royale), **stump sumo** or **timber!** (online, Royale only); all
-  remembered. Royale falls into the tree's lobby; a 3D game fades into its
+  (shown under your apple), then **online** (**Play online**, **Enter**;
+  **Private lobby**; **Join with code**: see "Online") and, below,
+  **Practice vs bots**: the bots' difficulty **Easy / Normal / Hard** (keys
+  **1–3**), then **Random** (a different game each round) or any one game,
+  played here against bots; all remembered. Royale falls into the tree's lobby; a 3D game fades into its
   own lobby. Played out, it's on to the next (the same, or at random
   another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze, Apple
   Copter and Apple Flight (the
@@ -416,7 +416,7 @@ pixels.
 
 ## Online
 
-**Online** on the multiplayer screen plays the games the server runs
+The multiplayer screen's online buttons play the games the server runs
 against people (all seven: Branch Climber, stump sumo, timber!, leaf snatch,
 Vine Line, One of the Bunch and Apple Bowls; see "Putting a game
 online"):
