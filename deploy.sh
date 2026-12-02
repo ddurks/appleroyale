@@ -35,8 +35,13 @@ for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylo
 done
 
 # The page and its scripts: no-cache, so a release shows up on the next load.
-echo "==> Uploading page + scripts (no-cache)"
-for f in index.html common.css royale.js core.js wire.js net.js bots.js sliceBurst.js grass.js common.js logo.js toss.html toss.js run.html run.js ninja.js maze.js copter.js flight.js arena3d.js online3d.js room-panels.js modes/*.js; do
+# index.html goes up stamped (tools/stamp-assets.js): each script's URL
+# carries its content's hash, and the page its commit.
+RELEASE=$(git rev-parse --short=12 HEAD)$([ -z "$(git status --porcelain)" ] || echo -dirty)
+echo "==> Uploading page + scripts (no-cache), release ${RELEASE}"
+node tools/stamp-assets.js index.html "$RELEASE" | aws s3 cp - "s3://${BUCKET}/index.html" --only-show-errors \
+  --content-type "text/html; charset=utf-8" --cache-control "no-cache"
+for f in common.css royale.js core.js wire.js net.js bots.js sliceBurst.js grass.js common.js logo.js toss.html toss.js run.html run.js ninja.js maze.js copter.js flight.js arena3d.js online3d.js room-panels.js modes/*.js; do
   aws s3 cp "$f" "s3://${BUCKET}/$f" --only-show-errors --cache-control "no-cache"
 done
 
