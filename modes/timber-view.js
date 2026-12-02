@@ -96,12 +96,12 @@
     return m;
   }
 
-  // The grass (tufts, as grass.js has it for a camera looking steeply
-  // down): short in the clearing, so feet and shadows show; longer out
-  // under the trees; sparser and plainer far off.
-  function sowGrass(scene) {
-    const grass = Grass.field(scene, { r1: CLEAR_R, tall: [0.25, 0.45] });
-    grass.ring(CLEAR_R, RING_R + 10, 2, [0.5, 0.95], [0.16, 0.24], 2); // mostly under the trees: fewer, plainer
+  // The clearing: bare earth, as Leaf Snatch's and Vine Line's, its edge
+  // ragged with short grass; grass (tufts, as grass.js has it for a camera
+  // looking steeply down) from there out under the trees, plainer further.
+  function sowGrass(scene, soil) {
+    const grass = Grass.field(scene, { r0: CLEAR_R - 0.5, r1: RING_R + 10, per: 2, tall: [0.5, 0.95], wide: [0.16, 0.24], levels: 2 });
+    grass.bare({ x: 0, z: 0, rx: CLEAR_R, rz: CLEAR_R, oval: true }, soil);
     grass.ring(RING_R + 10, 80, 0.35, [0.5, 0.9], [0.2, 0.3], 1);
     return grass;
   }
@@ -138,7 +138,7 @@
       ground.rotation.x = Math.PI / 2;
       ground.material = Grass.soil(scene);
       ground.isPickable = false;
-      this.grass = sowGrass(scene);
+      this.grass = sowGrass(scene, ground.material);
 
       const [apple, tree, leaf, stump] = await Promise.all(
         ["apple", "tosstree", "leaf", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
