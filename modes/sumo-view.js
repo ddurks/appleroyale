@@ -184,6 +184,7 @@
         BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "stump.glb", scene),
         this.burst.preload(),
       ]);
+      lightLeaves(tree); // (each leaf in a few triangles)
       this._buildOrchard(tree);
       this._stumpLook(stump);
       this._buildMarks();
