@@ -655,6 +655,15 @@ before and after, and compare).
   six private rooms in ten minutes: start it again when the check says
   it was turned away. By hand: the page with
   `?server=ws://localhost:<port>` (and `&lag=100`).
+- Browser coverage (headless Chrome, sharing `tools/browser.js`; `SHOTS=dir`
+  keeps pictures): `node tools/gesture-check.js` (real mouse and touch
+  swipes, drags and Space in Stump Sumo and Leaf Snatch practice),
+  `node tools/scene-fail-check.js` (a scene's asset failing to load: the
+  menu, the next game built ahead, the rematch), and with a server
+  `SERVER=… node tools/stall-check.js` (a swipe through a stalled
+  connection and after a reconnect) and `SERVER=… node
+  tools/mobile-check.js` (title, multiplayer, a private room's clouds and
+  a match on an emulated phone, both ways up).
 - Vs bots it must play as before: `node tools/thumbs.js <id>` still gets
   its picture (then `git checkout -- assets/thumbs`).
 
