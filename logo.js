@@ -15,6 +15,13 @@ const LOGO_PULSE = 0.06; // how much the words swell as the apple rises
 const LOGO_APPLE_H = 0.75; // the apple's height, in the words' heights
 const LOGO_FACE_EVERY = 2.2; // seconds between faces (±40%)
 const LOGO_FACE_HOLD = 1.1;
+// Its eyes on the pointer, a tap or a hold (_bindEyes): turned as far as
+// (yaw, pitch, radians), toward a point as if it were this many CSS pixels
+// in front of them, easing there; a tap held to for a second after it lifts.
+const LOGO_EYE_MAX = [0.5, 0.35];
+const LOGO_EYE_DEPTH = 450;
+const LOGO_EYE_LERP = 10;
+const LOGO_TAP_LOOK = 1000; // ms
 // The fall (heights as shares of the view's, durations in seconds): the
 // apple squashes and shrinks, hops, rides down and, in the last part of the
 // ride, falls to its spot, landing at FALL_TIME; then (Royale) bounces twice
@@ -63,7 +70,56 @@ class Logo {
     for (const ag of this.apple.inst.animationGroups) ag.stop();
     this.idle = this.apple.inst.animationGroups.find((ag) => ag.name.toLowerCase().includes("idle"));
     this.scale = 1;
+    this._bindEyes(scene);
     this.show(false);
+  }
+
+  // The apple's eyeballs (its bones, as royale-views.js turns them), the
+  // way they look (gaze) and want to (lookTo), and where the pointer is.
+  _bindEyes(scene) {
+    const bones = this.apple.inst.skeletons[0]?.bones ?? [];
+    this.eyes = ["eyeball.l", "eyeball.r"]
+      .map((name) => bones.find((b) => b.name === name)?.getTransformNode())
+      .filter((node) => node?.rotationQuaternion)
+      .map((node) => ({ node, rest: node.rotationQuaternion.clone() }));
+    this.gaze = { yaw: 0, pitch: 0 };
+    this.lookTo = { yaw: 0, pitch: 0 };
+    this.pointer = null; // { x, y } in client pixels, and until when (a lifted touch)
+    const at = (e) => (this.pointer = { x: e.clientX, y: e.clientY, until: Infinity });
+    window.addEventListener("pointerdown", at);
+    window.addEventListener("pointermove", (e) => (e.pointerType === "mouse" || e.buttons) && at(e));
+    const lift = (e) => {
+      if (e.pointerType !== "mouse" && this.pointer) this.pointer.until = performance.now() + LOGO_TAP_LOOK;
+    };
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", lift);
+    document.documentElement.addEventListener("mouseleave", () => (this.pointer = null));
+    // After animations, so the eyes override the animated bones.
+    scene.onAfterAnimationsObservable.add(() => {
+      if (!this.eyes.length || !this.root.isEnabled()) return;
+      const f = 1 - Math.exp(-LOGO_EYE_LERP * (scene.getEngine().getDeltaTime() / 1000));
+      this.gaze.yaw += (this.lookTo.yaw - this.gaze.yaw) * f;
+      this.gaze.pitch += (this.lookTo.pitch - this.gaze.pitch) * f;
+      const q = BABYLON.Quaternion.FromEulerAngles(this.gaze.pitch, this.gaze.yaw, 0);
+      for (const e of this.eyes) e.node.rotationQuaternion = q.multiply(e.rest);
+    });
+  }
+
+  // Where the eyes want to look: at the pointer, from where they are on
+  // screen (the camera looking straight down -z, as _layout has it).
+  _aimEyes() {
+    const p = this.pointer;
+    if (p && performance.now() > p.until) this.pointer = null;
+    if (!this.pointer || !this.eyes.length) return (this.lookTo.yaw = this.lookTo.pitch = 0);
+    const cam = this.camera;
+    const box = cam.getEngine().getRenderingCanvas().getBoundingClientRect();
+    const perPx = (cam.orthoTop - cam.orthoBottom) / box.height;
+    const mid = this.eyes.reduce((m, e) => m.addInPlace(e.node.getAbsolutePosition()), BABYLON.Vector3.Zero()).scaleInPlace(1 / this.eyes.length);
+    const dx = p.x - (box.left + (mid.x - cam.position.x - cam.orthoLeft) / perPx);
+    const dy = p.y - (box.top + (cam.position.y + cam.orthoTop - mid.y) / perPx);
+    const turn = (d, max) => Math.max(-max, Math.min(max, Math.atan2(d, LOGO_EYE_DEPTH)));
+    this.lookTo.yaw = turn(dx, LOGO_EYE_MAX[0]);
+    this.lookTo.pitch = turn(dy, LOGO_EYE_MAX[1]);
   }
 
   show(on) {
@@ -84,6 +140,7 @@ class Logo {
     const a = this.idle && this.idle.animatables[0];
     const phase = a ? (a.masterFrame - this.idle.from) / (this.idle.to - this.idle.from) : 0;
     this.words.node.scaling.setAll(this.scale * (1 + LOGO_PULSE * Math.cos(2 * Math.PI * phase)));
+    this._aimEyes();
 
     this.faceT -= dt;
     if (this.faceT > 0) return;
@@ -102,6 +159,8 @@ class Logo {
   // it's to be in the game (its scale there).
   startFall(gameScale = 1) {
     const n = this.apple.node;
+    this.pointer = null; // (eyes front)
+    this.lookTo.yaw = this.lookTo.pitch = 0;
     this.fall = { x0: n.position.x, y0: n.position.y, k0: n.scaling.y, k1: gameScale, off0: 0, prevY: null, face: null };
   }
 
