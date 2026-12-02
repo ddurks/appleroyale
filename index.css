@@ -441,7 +441,7 @@ body.selecting #games {
   left: 14px;
   z-index: 1;
 }
-/* Private servers' Invite and Join, in leaf green; Practice, a paler red. */
+/* Private servers' Invite and Join, in leaf green; Practice, grey. */
 #games #rooms button {
   background: #4e8a37;
   border-color: #16300f;
@@ -451,7 +451,7 @@ body.selecting #games {
   box-shadow: 0 1px 0 #16300f;
 }
 #games #toPractice button {
-  background: #b9605d;
+  background: #7d8087;
 }
 #games [hidden],
 #games .play[hidden],
