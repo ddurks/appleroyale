@@ -14,6 +14,8 @@
 //   SHOTS  a folder for pictures of the first page: the lobby, twice in the
 //          round, the end
 //   SMOKE=1 stops a private check after both clients enter the match.
+//   RENDER_SCALE draws at 1/n resolution (Babylon's hardware scaling), and
+//   SLOW multiplies every wait: for slow machines such as CI runners.
 //
 // Checked for any game: both in the same lobby, each other's names, your
 // hold and release to jump and the other page seeing it, "go!", the same
@@ -34,6 +36,8 @@ const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/M
 const SERVER = process.env.SERVER || "ws://localhost:7781";
 const SHOTS = process.env.SHOTS;
 const SMOKE = process.env.SMOKE === "1";
+const RENDER_SCALE = +process.env.RENDER_SCALE || 0;
+const SLOW = +process.env.SLOW || 1;
 const [GAME, LAG = "0"] = process.argv.slice(2);
 const T0 = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -343,7 +347,7 @@ async function tab(browser, name) {
     },
     async until(expression, what, seconds = 60) {
       for (let i = 0; !(await run(expression)); i++) {
-        if (i > seconds * 10) throw new Error(`${name}: waited too long for ${what}`);
+        if (i > seconds * 10 * SLOW) throw new Error(`${name}: waited too long for ${what}`);
         await sleep(100);
       }
     },
@@ -439,6 +443,7 @@ const play = (steer, swipe) => `(() => {
     const enter = async (t, url, name, action) => {
       await t.open(url);
       await t.until("window.royale && royale.state === 'title'", "the title");
+      if (RENDER_SCALE) await t.run(`royale.engine.setHardwareScalingLevel(${RENDER_SCALE})`);
       await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
       await t.run(`(() => {
         const input = document.getElementById("name");
