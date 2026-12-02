@@ -64,6 +64,6 @@ if ! "$ready"; then
   exit 1
 fi
 
-export SERVER="ws://127.0.0.1:$port" SMOKE=1
+export SERVER="ws://127.0.0.1:$port" SMOKE=${SMOKE:-1}
 node "$page/tools/online-check.js" public
 node "$page/tools/online-check.js" stump

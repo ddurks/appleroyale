@@ -13,7 +13,8 @@
 //          start one on a port of your own); default ws://localhost:7781
 //   SHOTS  a folder for pictures of the first page: the lobby, twice in the
 //          round, the end
-//   SMOKE=1 stops a private check after both clients enter the match.
+//   SMOKE=1 stops a private check after both clients enter the match;
+//   SMOKE=select once the server has started it (no 3D game drawn: CI).
 //   RENDER_SCALE draws at 1/n resolution (Babylon's hardware scaling), and
 //   SLOW multiplies every wait: for slow machines such as CI runners.
 //   CHROME_FLAGS adds Chrome switches (e.g. --disable-gpu, as a GPU-less CI runner).
@@ -36,7 +37,8 @@ const ROOT = path.join(__dirname, "..");
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SERVER = process.env.SERVER || "ws://localhost:7781";
 const SHOTS = process.env.SHOTS;
-const SMOKE = process.env.SMOKE === "1";
+const SMOKE_SELECT = process.env.SMOKE === "select";
+const SMOKE = process.env.SMOKE === "1" || SMOKE_SELECT;
 const RENDER_SCALE = +process.env.RENDER_SCALE || 0;
 const SLOW = +process.env.SLOW || 1;
 const [GAME, LAG = "0"] = process.argv.slice(2);
@@ -511,63 +513,71 @@ const play = (steer, swipe) => `(() => {
       await start();
     }
 
-    for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && ["countdown", "transition"].includes(royale.online.phase)`, "the selected match counting down");
-    await a.shot("countdown");
-    if (pub || SMOKE) {
-      for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && royale.online.phase === "playing"`, "playing the selected game");
-      [la, lb] = await Promise.all([look(a), look(b)]);
-      check(la.seed === lb.seed && la.you !== lb.you, `both seated in the same ${match} match`);
+    if (SMOKE_SELECT) {
+      // Only as far as the server starting the selected match (its snapshots
+      // name it), not the 3D game itself: for runners with no GPU.
+      for (const t of [a, b]) await t.until(`royale.online.latest && royale.online.latest.g === "${match}"`, "the server starting the selected match");
+      const [sa, sb] = await Promise.all([a, b].map((t) => t.run("({ seed: royale.online.latest.seed, you: royale.online.latest.you })")));
+      check(sa.seed === sb.seed && sa.you !== sb.you, `both placed in the same ${match} match by the server`);
     } else {
-      const game = CHECKS[match] || {};
-      for (const t of [a, b]) {
-        if (match === "sling") await t.until("royale.online.phase === 'playing' && royale.solo.stick.on", "Apple Bowls input enabled");
-        await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer, match === "stump" || match === "snatch")}`);
-      }
-      const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
-      const words = (s) => s.replace(/\d+/g, "N");
-      let correction = 0;
-      for (let i = 0; ; i++) {
+      for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && ["countdown", "transition"].includes(royale.online.phase)`, "the selected match counting down");
+      await a.shot("countdown");
+      if (pub || SMOKE) {
+        for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && royale.online.phase === "playing"`, "playing the selected game");
+        [la, lb] = await Promise.all([look(a), look(b)]);
+        check(la.seed === lb.seed && la.you !== lb.you, `both seated in the same ${match} match`);
+      } else {
+        const game = CHECKS[match] || {};
+        for (const t of [a, b]) {
+          if (match === "sling") await t.until("royale.online.phase === 'playing' && royale.solo.stick.on", "Apple Bowls input enabled");
+          await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer, match === "stump" || match === "snatch")}`);
+        }
+        const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
+        const words = (s) => s.replace(/\d+/g, "N");
+        let correction = 0;
+        for (let i = 0; ; i++) {
+          [la, lb] = [await look(a), await look(b)];
+          seen.looks.push(la);
+          seen.looksB.push(lb);
+          if (la.banner) seen.banners.add(words(la.banner));
+          if (lb.banner) seen.bannersB.add(words(lb.banner));
+          seen.status.add(words(la.hud));
+          seen.statusB.add(words(lb.hud));
+          if (la.mine) seen.mine.add(words(la.mine));
+          if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
+          correction = Math.max(correction, la.err);
+          if (i === 60 || i === 125) await a.shot(`round${i}`);
+          if (la.ph === "over" && lb.ph === "over") break;
+          if (i > 3000) throw new Error("the round never ended");
+          await sleep(100);
+        }
+        await sleep(700);
         [la, lb] = [await look(a), await look(b)];
         seen.looks.push(la);
         seen.looksB.push(lb);
-        if (la.banner) seen.banners.add(words(la.banner));
-        if (lb.banner) seen.bannersB.add(words(lb.banner));
-        seen.status.add(words(la.hud));
-        seen.statusB.add(words(lb.hud));
-        if (la.mine) seen.mine.add(words(la.mine));
         if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
-        correction = Math.max(correction, la.err);
-        if (i === 60 || i === 125) await a.shot(`round${i}`);
-        if (la.ph === "over" && lb.ph === "over") break;
-        if (i > 3000) throw new Error("the round never ended");
-        await sleep(100);
-      }
-      await sleep(700);
-      [la, lb] = [await look(a), await look(b)];
-      seen.looks.push(la);
-      seen.looksB.push(lb);
-      if (seen.alive[seen.alive.length - 1] !== la.alive) seen.alive.push(la.alive);
-      await a.shot("over");
-      log("A's words:", [...seen.banners].map((s) => s.replace(/\n/g, " / ")).join(" | "));
-      log("B's words:", [...seen.bannersB].map((s) => s.replace(/\n/g, " / ")).join(" | "));
-      log("A's status line:", [...seen.status].join(" | "));
-      if (seen.mine.size) log("A's top right:", [...seen.mine].join(" | "));
-      log(`apples left, as A saw: ${seen.alive.join(" → ")}; A tapped ${await a.run("window.__taps")} times; its largest correction ${correction.toFixed(2)}`);
-      check([seen.banners, seen.bannersB].every((banners) => [...banners].some((text) => /^go!$/i.test(text))), `"go!" on both`);
-      check(la.w === lb.w && la.w >= 0, `the same winner on both (seat ${la.w})`);
-      const won = (l) => l.trophy || (l.w === l.you ? /you win/i : /wins\s+—\s+next round soon/i).test(l.banner);
-      check(won(la) && won(lb), `the winner's words: "${la.banner}", "${lb.banner}"`);
-      if (game.status) check([...seen.status].some((h) => game.status.test(h)), `the status line: ${game.status}`);
-      else check([...seen.status].some((h) => /left/i.test(h)), "the status line counts who's left");
-      if (game.watch) Object.assign(seen, { watched: [await a.run("window.__watch"), await b.run("window.__watch")], you: { A: la.you, B: lb.you } });
-      if (game.checks) game.checks(seen, check);
+        await a.shot("over");
+        log("A's words:", [...seen.banners].map((s) => s.replace(/\n/g, " / ")).join(" | "));
+        log("B's words:", [...seen.bannersB].map((s) => s.replace(/\n/g, " / ")).join(" | "));
+        log("A's status line:", [...seen.status].join(" | "));
+        if (seen.mine.size) log("A's top right:", [...seen.mine].join(" | "));
+        log(`apples left, as A saw: ${seen.alive.join(" → ")}; A tapped ${await a.run("window.__taps")} times; its largest correction ${correction.toFixed(2)}`);
+        check([seen.banners, seen.bannersB].every((banners) => [...banners].some((text) => /^go!$/i.test(text))), `"go!" on both`);
+        check(la.w === lb.w && la.w >= 0, `the same winner on both (seat ${la.w})`);
+        const won = (l) => l.trophy || (l.w === l.you ? /you win/i : /wins\s+—\s+next round soon/i).test(l.banner);
+        check(won(la) && won(lb), `the winner's words: "${la.banner}", "${lb.banner}"`);
+        if (game.status) check([...seen.status].some((h) => game.status.test(h)), `the status line: ${game.status}`);
+        else check([...seen.status].some((h) => /left/i.test(h)), "the status line counts who's left");
+        if (game.watch) Object.assign(seen, { watched: [await a.run("window.__watch"), await b.run("window.__watch")], you: { A: la.you, B: lb.you } });
+        if (game.checks) game.checks(seen, check);
 
-      // On into the same clouds, then another match.
-      for (const t of [a, b]) await t.run("window.__stop = true");
-      for (const t of [a, b]) await t.until(inClouds, "back in the clouds", 30);
-      check((await look(a)).seed === (await look(b)).seed, "both returned to the same lobby");
-      await start();
-      await b.until(`royale.online.view === "${GAME}" && royale.online.phase === "playing"`, "the next match playing");
+        // On into the same clouds, then another match.
+        for (const t of [a, b]) await t.run("window.__stop = true");
+        for (const t of [a, b]) await t.until(inClouds, "back in the clouds", 30);
+        check((await look(a)).seed === (await look(b)).seed, "both returned to the same lobby");
+        await start();
+        await b.until(`royale.online.view === "${GAME}" && royale.online.phase === "playing"`, "the next match playing");
+      }
     }
     for (const t of [a, b]) check(!t.errors.length, `${t.name}: no errors in the console${t.errors.length ? `: ${t.errors.join(" ; ")}` : ""}`);
   } catch (e) {
