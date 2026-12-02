@@ -6,6 +6,10 @@
 //   a short swipe (30 px, quick)  an attack, at low power
 //   a long swipe (110 px, quick)  an attack at higher power, wound up longer
 //   a slow drag, held             your apple steered, and no attack
+//   a drag, then a flick up off the end of it (one thumb, never lifted
+//                                 between)  an attack, up the screen
+//   a quick nudge that slows to lift (40 px, lifted at 0.23 s: a re-grip)
+//                                 no attack
 //   Space, held                   no attack
 //
 // Each with the mouse, then with a finger (touch emulation, a fresh page).
@@ -37,12 +41,15 @@ const WATCH = `(() => {
   window.__log = [];
   const set = r._set;
   r._set = function (a, state) {
-    if (a === r.apples[0]) __log.push({ to: state, from: a.state, st: a.st, charge: a.charge, speed: Math.hypot(a.vx, a.vz) });
+    if (a === r.apples[0]) __log.push({ to: state, from: a.state, st: a.st, charge: a.charge, speed: Math.hypot(a.vx, a.vz), fz: a.fz });
     return set.call(this, a, state);
   };
   // (Its clock held at 4 s to go: everyone dropped in, as the drawing
   // goes by it, and the round never starting.)
   Object.defineProperty(s, "lobbyT", { get: () => 4, set() {}, configurable: true });
+  // (And the others out of the shoving, so a bot strolling by doesn't
+  // stop yours: the gestures are what's checked.)
+  for (const a of r.apples.slice(1)) a.alive = false;
   // The stroke as the page got it: its pointer, length and time.
   const c = s.stick.canvas;
   c.addEventListener("pointerdown", (e) => (window.__down = { type: e.pointerType, x: e.clientX, y: e.clientY, t: performance.now() }));
@@ -51,6 +58,34 @@ const WATCH = `(() => {
 })()`;
 const ME = `(() => { const a = royale.solo.round.apples[0]; return { x: a.x, z: a.z, state: a.state, cool: a.cool }; })()`;
 const READY = `(() => { const a = royale.solo.round.apples[0]; return a.state === "free" && a.cool <= 0; })()`;
+
+// A stroke in legs ({ dx, dy, ms }, each from the one before,
+// moved through in `steps`), lifted at the last: as the tools/browser.js
+// tab's stroke, each event sent at its time.
+async function legs(t, kind, { x, y }, list) {
+  const sent = [];
+  const start = Date.now();
+  const when = async (ms, fn) => {
+    await sleep(Math.max(0, start + ms - Date.now()));
+    sent.push(fn());
+  };
+  const mouse = (type, p, buttons) => () => t.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1, pointerType: "mouse" });
+  const touch = (type, p) => () => t.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p.x, y: p.y, id: 1, radiusX: 4, radiusY: 4, force: 1 }] : [] });
+  const move = (p) => (kind === "mouse" ? mouse("mouseMoved", p, 1) : touch("touchMove", p));
+  if (kind === "mouse") await when(0, mouse("mouseMoved", { x, y }, 0));
+  await when(0, kind === "mouse" ? mouse("mousePressed", { x, y }, 1) : touch("touchStart", { x, y }));
+  let p = { x, y }, ms = 0;
+  for (const leg of list) {
+    const from = p, t0 = ms;
+    for (let i = 1; i <= leg.steps; i++) {
+      p = { x: from.x + (leg.dx * i) / leg.steps, y: from.y + (leg.dy * i) / leg.steps };
+      ms = t0 + (leg.ms * i) / leg.steps;
+      await when(ms, move(p));
+    }
+  }
+  await when(ms, kind === "mouse" ? mouse("mouseReleased", p, 0) : touch("touchEnd"));
+  await Promise.all(sent);
+}
 
 (async () => {
   const server = await serve();
@@ -97,6 +132,11 @@ const READY = `(() => { const a = royale.solo.round.apples[0]; return a.state ==
         check(long.attacked && short.attacked && long.windT > short.windT + 0.1 && long.speed > short.speed, `${tag}: the long swipe winds up longer (${long.windT.toFixed(2)} s vs ${short.windT.toFixed(2)} s) and goes faster (${long.speed.toFixed(1)} vs ${short.speed.toFixed(1)})`);
         const drag = await gesture("slow drag", () => t.stroke(kind, mid, 90, 0, 700, { steps: 14, hold: 600 }), 600);
         check(!drag.wound && !drag.attacked && drag.moved > 1, `${tag}: a slow drag steers (moved ${drag.moved.toFixed(2)}) and doesn't attack`);
+        const flick = await gesture("drag, then flick up off its end", () => legs(t, kind, mid, [{ dx: 60, dy: 0, ms: 600, steps: 12 }, { dx: 0, dy: -80, ms: 60, steps: 3 }]));
+        const up = flick.logged.find((e) => e.to === G.attack);
+        check(flick.attacked && up.fz > 0.9, `${tag}: a flick off the end of a drag attacks, up the screen (facing z ${up ? up.fz.toFixed(2) : "-"})`);
+        const nudge = await gesture("quick nudge, slowing to lift", () => t.stroke(kind, mid, 40, 0, 150, { steps: 6, hold: 80 }), 800);
+        check(!nudge.wound && !nudge.attacked, `${tag}: a quick nudge that slows to lift (a re-grip) doesn't attack`);
         const space = await gesture("Space", async () => {
           await t.key("Space", "keyDown");
           await sleep(700);

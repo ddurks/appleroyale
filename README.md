@@ -169,8 +169,13 @@ play again). Drag, tilt, or use WASD/arrows to move. Each game explains its acti
 Babylon, in fixed steps, and were tuned by playing bots against exploit
 bots.
 
-- **stump sumo** (`sumo.js` rules, `sumo-view.js` drawing, `sumo-online.js`): swipe with a finger or mouse to lunge in that
-  direction. A longer swipe hits harder and takes longer to wind up. Knock
+- **stump sumo** (`sumo.js` rules, `sumo-view.js` drawing, `sumo-online.js`): drag to move, flick with a finger or mouse to lunge in that
+  direction: a fresh flick, or one off the end of a drag, so one thumb
+  does both (a finger slowing to lift doesn't lunge). A longer flick hits
+  harder and takes longer to wind up. Apples have weight: speed builds
+  and keeps, turns and brakes grip, letting go of the stick plants your
+  feet (braced, heavier), a lunge keeps part of your run-up, and hits and
+  shoves trade momentum by stance. Knock
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
@@ -558,7 +563,7 @@ before and after, and compare).
   joining the list already tells an old page to reload).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
-  must not have moved: royale `6be13e22`, stump `9ed5ccc6`, timber
+  must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, snatch `de264bda`, vine `57d3f6a0`, bunch `af989757`,
   sling `720c765b`, clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.

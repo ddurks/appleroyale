@@ -54,8 +54,12 @@
   //           lifts (a charge, a wind-up). With `sling` on, dragging it
   //           aims, as a slingshot does: the stick points away from the pull.
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
-  //   swipe  with `swipe` on, a quick release sends the stroke's direction
-  //          and length as one button step. Space and taps do not act.
+  //   swipe  with `swipe` on, a finger lifted while still moving fast (a
+  //          flick: from where it landed, or off the end of a drag, so one
+  //          thumb steers and lunges) sends the flick's direction and
+  //          length as one button step, with a buzz; a finger slowing to
+  //          lift (letting go, a re-grip) doesn't, and nothing carries on
+  //          after a flick. Space and taps do not act.
   //   pull    with `pull` on (a number of pixels: a full pull), a drag is a
   //           slingshot drawn back and nothing else: from where the finger
   //           landed (which stays put) the stick points away from the pull,
@@ -77,12 +81,14 @@
   const TAP_T = 0.3; // seconds: lifted sooner (and still), a tap
   const SWIPE_MIN = 24; // CSS pixels
   const SWIPE_FULL = 120;
-  const SWIPE_T = 0.24; // seconds, to distinguish a swipe from steering
+  const SWIPE_T = 0.24; // seconds of a stroke looked back on for a swipe
+  const SWIPE_V = 400; // CSS pixels a second, at least, to the finger lifting: a swipe, not steering
   const HOLD_T = 0.2; // …held still this long, a hold
   const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
   const FLICK_D = 30; // pixels up or down…
   const FLICK_T = 0.12; // …within this long: a flick
   const now = () => performance.now() / 1000;
+  const stamp = (e) => (Math.abs(e.timeStamp / 1000 - now()) < 1 ? e.timeStamp / 1000 : now()); // when the finger got there
   const buzz = (ms) => navigator.vibrate?.(ms); // a tick under the thumb, where a phone can
 
   class Stick {
@@ -124,7 +130,7 @@
         } catch {}
         const p = local(e);
         const t = now();
-        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t, x: p.x, y: p.y }], flick: 0 };
+        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t: stamp(e), x: p.x, y: p.y }], flick: 0 };
         this.fingers.set(e.pointerId, f);
         if (!this.move) {
           this.move = f;
@@ -140,11 +146,12 @@
         const f = this.fingers.get(e.pointerId);
         if (!f) return;
         const p = local(e);
-        const t = now();
+        const t = stamp(e);
         f.x = p.x;
         f.y = p.y;
         f.trail.push({ t, x: p.x, y: p.y });
-        while (f.trail.length > 2 && f.trail[1].t < t - FLICK_T) f.trail.shift();
+        const keep = this.opts.swipe ? SWIPE_T : FLICK_T;
+        while (f.trail.length > 2 && f.trail[1].t < t - keep) f.trail.shift();
         if (f.kind === "new" && Math.hypot(p.x - f.x0, p.y - f.y0) > SLOP) {
           f.kind = "drag";
           clearTimeout(f.timer);
@@ -175,13 +182,22 @@
         this.fingers.delete(e.pointerId);
         clearTimeout(f.timer);
         const t = now();
-        if (this.opts.swipe && e.type === "pointerup" && t - f.t0 <= SWIPE_T) {
+        let swiped = false;
+        if (this.opts.swipe && e.type === "pointerup") {
+          // The stroke it was still moving fast in, back from where it
+          // lifted (each step at least half SWIPE_V), fast enough to the lift.
           const p = local(e);
-          const dx = p.x - f.x0, dy = f.y0 - p.y;
+          const tr = f.trail;
+          let s = tr.length - 1;
+          while (s > 0 && Math.hypot(tr[s].x - tr[s - 1].x, tr[s].y - tr[s - 1].y) >= (SWIPE_V / 2) * (tr[s].t - tr[s - 1].t)) s--;
+          const dx = p.x - tr[s].x, dy = tr[s].y - p.y;
           const length = Math.hypot(dx, dy);
-          if (length >= SWIPE_MIN) {
+          if (length >= SWIPE_MIN && length >= SWIPE_V * (stamp(e) - tr[s].t)) {
             const power = Math.min(1, length / SWIPE_FULL);
             this.swipe = { x: dx * power / length, y: dy * power / length, button: true };
+            swiped = true;
+            buzz(10);
+            this._ripple(f);
           }
         }
         if (!this.opts.swipe && e.type === "pointerup" && f.kind === "new" && t - f.t0 < TAP_T) {
@@ -191,7 +207,7 @@
           this._ripple(f);
         }
         if (f === this.move) {
-          if (f.kind !== "hold") this.carry = { x: f.x - f.ox, y: f.y - f.oy, t };
+          if (f.kind !== "hold" && !swiped) this.carry = { x: f.x - f.ox, y: f.y - f.oy, t };
           this.move = null;
         }
         this._draw();
