@@ -6,9 +6,8 @@
 // last apple left wins.
 //
 // The rules (apples, vines, bots) come first and use neither the engine nor
-// the page, so they run in node too (module.exports); the drawing after.
-
-// Needs common.js, grass.js, sliceBurst.js and arena3d.js (in the page).
+// the page, so they run in node too (module.exports); the drawing after
+// needs common.js, grass.js, sliceBurst.js and arena3d.js.
 
 (function () {
   "use strict";
@@ -1425,9 +1424,6 @@
     }
 
     // ─── The camera ────────────────────────────────────────────────────
-    // High over the clearing, tipped steeply down, back as far as it must
-    // be to see all of it on this screen (below the HUD); turned a quarter
-    // round on a wide screen.
 
     _fit() {
       const w = this.engine.getRenderWidth();

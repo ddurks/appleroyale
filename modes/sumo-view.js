@@ -28,12 +28,12 @@
   const CRACK = new BABYLON.Color3(0.15, 0.03, 0);
   const lerp = (a, b, t) => a + (b - a) * t;
 
-  // The stump is stump.glb, the foot of Apple Toss's tree, big: its bark's edge is the outermost ring's, its top the plane y = 0,
-  // its roots' flare going into the ground (GROUND_Y). Its shape as modelled (it's
-  // round): the bark, from the flare up to the top, as [radius, height, the
-  // bark texture's v], and its normals there (out, up); the cut top's edge,
-  // inside a lip of bark; how wide its dark rings are. Each round it's cut
-  // up into that round's rings (pieceShape), in its own materials.
+  // The stump is stump.glb (the foot of Apple Toss's tree), scaled so its
+  // bark's edge is the outermost ring's, its top at y = 0, its roots' flare
+  // going into the ground (GROUND_Y). Its round shape as modelled: the bark
+  // from the flare up, as [radius, height, bark texture v], and its normals
+  // there (out, up); the cut top's edge, inside a lip of bark; the dark
+  // rings' width. Each round it's cut into that round's rings (pieceShape).
   const STUMP_K = RINGS[0].r / 3.5;
   const STUMP_H = 1.5;
   const BARK = [[4.6, 0, 1], [3.96, 0.71, 0.913], [3.5, 1.5, 0.816]];
@@ -203,12 +203,10 @@
       window.sumo = this; // handy for debugging in the console
     }
 
-    // The orchard: bare dirt beneath the stump, grass swaying beyond it, and
-    // apple trees round about, as tall as Apple Toss's against an apple
-    // (some fifteen to twenty apples), far enough back that the camera's
-    // never in one. The trees are one tree drawn thirty times (instances:
-    // a draw for each of its parts, not for each tree, and only the trees
-    // in view, most of them out of it, each some 70k vertices).
+    // The orchard: bare dirt under the stump, grass beyond, and apple trees
+    // (some fifteen to twenty apples tall) far enough back that the camera's
+    // never in one. One tree (some 70k vertices) drawn thirty times as
+    // instances: a draw for each of its parts, not for each tree.
     _buildOrchard(tree) {
       const scene = this.scene;
       const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 400, height: 400 }, scene);
@@ -566,9 +564,7 @@
       const r = this.round;
       for (const e of r.events) {
         const v = this.apples[e.i];
-        if (e.type === "crack") {
-          // (drawn by _drawStump)
-        } else if (e.type === "lunge") {
+        if (e.type === "lunge") {
           v.tallV += 4;
         } else if (e.type === "hit" || e.type === "clash") {
           const w = this.apples[e.j];
@@ -609,7 +605,6 @@
       r.events.length = 0;
     }
 
-    // The apple burst into slices, in its own colour.
     _burst(v, a) {
       this.burst.burst({
         center: new V3(a.x, GROUND_Y + 0.6, a.z),

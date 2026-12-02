@@ -147,8 +147,7 @@
     // One step of the lobby, before the round (whose clock waits at -LEAD):
     // everyone moves, bumps and dashes as in the round, but there are no
     // leaves; the bots just wander. start() then begins the round from where
-    // they stand. (A round played straight through, as headless, never comes
-    // here.)
+    // they stand.
     lobby(inputs = []) {
       this.turn = ((this.turn || 0) + 1) % N;
       for (let k = 0; k < N; k++) {
@@ -385,12 +384,10 @@
   // not already chased by others, open after a missed dash) and runs it
   // down, dashing once it's in reach. With one, it runs to wherever's
   // farthest from the leafless (and the clearing's edge, where it'd be
-  // cornered), and dashes clear when one comes too near. Levels differ in
-  // how often they look, how well they aim and lead, how well they judge
-  // reach, how often they dash clear, and whether they wait, with the wind
-  // a way off, for a dash they can't miss (`stalk`). Normal (the default) is
-  // about as quick and as rough as someone playing casually on a phone, who
-  // should win about one round in ten against nine of them.
+  // cornered), and dashes clear when one comes too near. `stalk`: with the
+  // wind a way off, it waits for a dash it can't miss. Normal (the default)
+  // plays like someone casual on a phone, who should win about one round in
+  // ten against nine of them.
 
   const LEVELS = [
     { think: 0.35, aim: 0.35, lead: 0, reach: 0.8, flee: 0.8, escape: 0.15, snap: 0.3, stalk: 0, spread: 0, wall: 0.3 }, // easy
@@ -625,13 +622,10 @@
       window.snatch = this; // handy for debugging in the console
     }
 
-    // The clearing: a round patch of bare earth, the grass at its edge
-    // where an apple stops, long out under the trees (grass.js tufts, as it
-    // says for a steep camera, and its bare patch); Apple
-    // Toss's tree, as tall as it is there against an apple, round about
-    // but for the near side (nothing tall between you and the camera; a
-    // few stumps there). The trees are one tree drawn many times
-    // (instances: a draw for each of its parts, not for each tree).
+    // The clearing: bare earth, grass from its edge out under the trees
+    // (grass.js tufts, for a steep camera); Apple Toss's tree round about but
+    // for the near side (nothing tall between you and the camera; a few
+    // stumps there), one tree drawn as instances.
     _buildOrchard(tree, stump) {
       const scene = this.scene;
       const ground = BABYLON.MeshBuilder.CreateDisc("ground", { radius: 120, tessellation: 48 }, scene);
@@ -1038,7 +1032,6 @@
       r.events.length = 0;
     }
 
-    // The apple burst into slices, in its own colour.
     _burst(v, x, y, z) {
       this.burst.burst({
         center: new V3(x, y, z),
@@ -1147,7 +1140,6 @@
         v.glow.scaling.set(pulse, 1, pulse);
       }
 
-      // Its shadow.
       v.shadow.position.set(x, 0.03, z);
       v.shadow.scaling.setAll(Math.max(0.3, 1 - y * 0.08));
       v.shadow.setEnabled(y < 25);

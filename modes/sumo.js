@@ -1,15 +1,12 @@
-// Stump Sumo: ten apples on the sawn top of a huge old stump in an orchard,
-// shoving each other off it (Mario Party's Bumper Balls). Hold the button to
-// swipe to wind up a lunge; one that lands sends the other apple
-// flying, one that misses can carry you over the edge. The stump's outer
-// rings crack off piece by piece as the round goes on. The last apple on it
-// wins.
-
+// Stump Sumo: ten apples on a huge stump, shoving each other off it (Mario
+// Party's Bumper Balls). Swipe to lunge: one that lands sends the other apple
+// flying, one that misses can carry you over the edge. The stump's rings
+// crack off piece by piece. The last apple on it wins.
+//
 // This file is the rules (apples, the stump, bots): no Babylon, no page, so
-// they run headless in node (module.exports) and on the server, which copies
-// it. The browser also loads sumo-view.js (the drawing) and sumo-online.js
-// (its part of online3d.js, and signing up with PARTY3D), which find these
-// on window.StumpSumo.
+// they run in node (module.exports) and on the server, which copies it.
+// sumo-view.js (the drawing) and sumo-online.js (online3d.js's part, and
+// PARTY3D) find them on window.StumpSumo.
 
 (function () {
   "use strict";
@@ -57,13 +54,11 @@
   // miss is off balance: a lunge that lands on it knocks it this much
   // further. So a lunge at nothing is an opening for whoever's watching.
   const OFF_BALANCE = 1.5;
-  // And every lunge an apple takes bruises it: each one sends it this much
-  // further the next time, so there's no sitting in the middle soaking them up.
+  // Each lunge an apple takes sends it this much further the next time, so
+  // there's no sitting in the middle soaking them up.
   const BRUISE = 0.03;
-  // And lunging tires you: a lunge sends whoever it lands on less far the
-  // sooner it comes after your last (down to TIRED of the way, straight
-  // after; all of it from TIRE_T on), so jabbing away at whoever's near
-  // doesn't pay; a lunge picked with care does.
+  // Lunging tires you: a lunge lands weaker the sooner it follows your last
+  // (TIRED of full straight after, full from TIRE_T on), so jabbing doesn't pay.
   const TIRE_T = 4;
   const TIRED = 0.25;
   const punchOf = (a, t) => Math.min(1, TIRED + ((1 - TIRED) * (t - a.lungedAt)) / TIRE_T);
@@ -255,7 +250,6 @@
     // everyone moves, shoves and lunges as in the round, but nothing cracks
     // and the stump's edge holds whoever's on it; the bots just wander.
     // start() then begins the round from where they stand, with no 3-2-1.
-    // (A round played straight through, as headless, never comes here.)
     lobby(inputs = []) {
       this.turn = ((this.turn || 0) + 1) % N;
       for (let k = 0; k < N; k++) {
@@ -504,11 +498,9 @@
   // A bot picks the apple it can most likely push off (near it, near an
   // edge), gets round to its middle side, and lunges at it once it's lined
   // up and in reach; it keeps clear of edges and cracking wood, and steps out
-  // of the way of a lunge being wound up at it. Levels differ in how often
-  // they look, how well they aim and judge reach, how much room they leave
-  // the edge and how often they dodge. Normal (the default) is about as
-  // quick and as rough as someone playing casually on a phone, who should
-  // win about one round in ten against nine of them; Hard is for the good.
+  // of the way of a lunge being wound up at it. Normal (the default) plays
+  // like someone casual on a phone, who should win about one round in ten
+  // against nine of them; Hard is for the good.
 
   const LEVELS = [
     { think: 0.4, aim: 0.3, pace: 0.7, margin: 1.2, dodge: 0.2, reach: 0.75, crackSeen: 1.2, lead: 0, risk: 0.5, edgeEye: 1.5, wary: false, heart: 0 },
@@ -517,7 +509,7 @@
   ];
 
   function newBot(level, rng) {
-    return { level, p: LEVELS[level], rng, next: rng() * 0.3, move: { x: 0, z: 0 }, hold: false, want: 0, target: -1, dodgeT: 0 };
+    return { level, p: LEVELS[level], rng, next: rng() * 0.3, move: { x: 0, z: 0 }, hold: false, want: 0, target: -1 };
   }
 
   // Whether a bot thinks (x, z) is safe to stand on: held up, and not on
@@ -563,7 +555,6 @@
         b.want = Math.min(1, Math.max(b.want, chargeFor(d / p.reach)));
       }
       b.hold = (a.st < WIND_MIN + DT || a.charge < b.want) && a.st < WIND_MIN + WIND_FULL + 0.3;
-      // A dodge beats finishing the wind-up, for a bot that sees it coming.
       return steer();
     }
     if (b.next > 0) return steer();
@@ -572,15 +563,12 @@
     if (a.state !== "free" && a.state !== "recover") return steer();
 
     const room = edgeRoom(round, a.x, a.z, p);
-    // In: to the middle of what's left, or for a bot that can read the
-    // rings, the heart.
-    // (A share of a level's bots, `heart`, can read them; the rest go by
-    // the middle of what's left, so neither spot is left to whoever stands
-    // there.)
+    // In: to the heart for the share of a level's bots (`heart`) that read
+    // the rings, else the middle of what's left, so neither spot is left to
+    // whoever stands there.
     const mid = ((a.i * 0.618) % 1) < p.heart ? round.heart : round.middle();
     const r = Math.hypot(mid.x - a.x, mid.z - a.z) || 1;
     const inward = { x: (mid.x - a.x) / r, z: (mid.z - a.z) / r };
-    let mx = 0, mz = 0;
 
     // A lunge coming its way.
     const threat = threatTo(round, a);
