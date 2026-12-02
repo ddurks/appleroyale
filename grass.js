@@ -308,6 +308,19 @@ class Grass {
     return mesh;
   }
 
+  // A ring of blades round the middle from r0 out to r1, `per` to a unit of
+  // ground, tall and wide as Grass.field's, as a layer of its own.
+  ring(r0, r1, per, tall, wide, levels) {
+    const n = Math.round(per * Math.PI * (r1 * r1 - r0 * r0));
+    const m = new Float32Array(16 * n);
+    for (let i = 0; i < n; i++) {
+      const r = Math.sqrt(r0 * r0 + Math.random() * (r1 * r1 - r0 * r0));
+      const a = 2 * Math.PI * Math.random();
+      Grass.blade(m, i, r * Math.cos(a), 0, r * Math.sin(a), wide[0] + (wide[1] - wide[0]) * Math.random(), tall[0] + (tall[1] - tall[0]) * Math.random());
+    }
+    return this.addLayer(m, levels);
+  }
+
   // One blade, a strip tapering to a blunt tip and curved forward a
   // little, a unit tall and wide, in `levels` pieces up its length; or a
   // tuft of them splayed out round the root, of different heights. Drawn
@@ -372,7 +385,7 @@ class Grass {
   // from r0 out to r1, `per` to a unit of ground (at most `most`), each
   // between tall[0] and tall[1] tall and wide[0] and wide[1] wide; `skip(x,
   // z)` true where none should grow. Returns the Grass. For a second,
-  // sparser ring farther out, sow it with Grass.blade into addLayer.
+  // sparser ring farther out, ring() on what it returns.
   static field(scene, { x = 0, y = 0, z = 0, r0 = 0, r1 = 20, per = 4, tall = [0.45, 0.85], wide = [0.14, 0.22], skip = null, most = 40000, tuft = 3, levels = 3 } = {}) {
     const n = Math.min(most, Math.round(per * Math.PI * (r1 * r1 - r0 * r0)));
     const m = new Float32Array(16 * n);

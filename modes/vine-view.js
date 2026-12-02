@@ -17,10 +17,9 @@
   const NAME = "Vine Line";
   const HOW_TO = "Steer: you can't stop, and a vine grows behind you\nTouch a vine or the edge and you're out\nSlip through the gaps, or tap to hop one";
   const LEVEL_KEY = "appleRoyale.difficulty";
-  const LOBBY_TIME = 8; // seconds walking about the clearing before the round (as royale.js)
-  const GO_TIME = 0.6; // "GO!" stays up this long (royale.js GO_BANNER_TIME)
-  const DESCEND = 1.1; // seconds coming down from the sky as you come in
-  const OVER_WAIT = 1; // before a tap starts again
+  // Walking about the clearing LOBBY_TIME before the round; "GO!" up
+  // GO_TIME; DESCEND coming down from the sky as you come in.
+  const { LOBBY_TIME, GO_T: GO_TIME, FALL_IN: DESCEND, OVER_WAIT } = PARTY3D.T;
 
   // The camera: high over the clearing and tipped steeply down, back as far
   // as it must be to see all of it (below the HUD); on a screen wider than
@@ -60,17 +59,6 @@
   ];
 
   const HOP_SEGS = 28; // the ring round your feet: how near your next hop is
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   // ─── A vine, drawn ───────────────────────────────────────────────────
 
@@ -367,7 +355,7 @@
     // Apple Toss's tree round the clearing, far enough out that its crown
     // doesn't hide the edge; one tree drawn many times (instances).
     _addTrees(container) {
-      const meshes = sources(container);
+      const meshes = meshSources(container);
       for (let i = 0; i < TREES; i++) {
         const a = (2 * Math.PI * (i + 0.3 * Math.sin(i * 7))) / TREES;
         const out = 12 + 4 * ((i * 0.618) % 1);
@@ -416,15 +404,7 @@
         blob.position.y = 0.05;
         this.apples.push({ node, yaw, root, body, red: body.material, anims, playing: "", rate: 0, face: new Face(root, textures, `vineFace${i}`), blob, turn: 0, squash: 0, squashV: 0, px: 0, py: 0, pz: 0, gone: false, dying: 0 });
       }
-      const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 1.0, diameterTop: 0, diameterBottom: 0.9, tessellation: 6 }, scene);
-      const cm = new BABYLON.StandardMaterial("youMat", scene);
-      cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-      cm.disableLighting = true;
-      cone.material = cm;
-      cone.rotation.x = Math.PI;
-      cone.isPickable = false;
-      cone.renderingGroupId = 1;
-      this.cone = cone;
+      this.cone = youCone(scene, null, 1.0, 0.9); // (over yours)
       this._addHopRing();
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }
@@ -457,11 +437,7 @@
     // Who's which colour this round: you yours, the bots' as in Royale; the
     // vines to match.
     _paint() {
-      const mine = appleColour();
-      this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? mine : otherColour(i - 1, mine);
-        v.body.material = appleSkin(v.red, v.colour);
-      });
+      paintOffline(this.apples);
       this._tint();
     }
 
@@ -794,9 +770,6 @@
     // HUD; and which way it looks.
     _frame(aspect) {
       const yaw = aspect > 1.15 ? Math.PI / 2 : 0;
-      const tan = Math.tan(FOV / 2);
-      const sp = Math.sin(PITCH);
-      const cp = Math.cos(PITCH);
       // The oval's rim, as the camera sees the ground: across (x) and along
       // (z) the way it looks.
       const rim = [];
@@ -804,45 +777,11 @@
         const a = (2 * Math.PI * k) / 48;
         const x = (AX + SEEN) * Math.cos(a);
         const z = (AZ + SEEN) * Math.sin(a);
-        rim.push([x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)]);
+        rim.push([x * Math.cos(yaw) - z * Math.sin(yaw), 0, x * Math.sin(yaw) + z * Math.cos(yaw)]);
       }
-      const project = (x, y, z, tz, dist) => {
-        const ry = y - dist * sp;
-        const rz = z - tz + dist * cp;
-        const depth = -ry * sp + rz * cp;
-        return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
-      };
-      const fits = (tz, dist) => {
-        for (const [x, z] of rim) {
-          for (const y of [0, 1.5]) {
-            const [sx, sy] = project(x, y, z, tz, dist);
-            if (Math.abs(sx) > 0.97 || sy > VIEW_TOP || sy < VIEW_BOTTOM) return false;
-          }
-        }
-        return true;
-      };
-      let tz = 0;
-      let dist = 10;
-      for (let pass = 0; pass < 3; pass++) {
-        let lo = 5;
-        let hi = 600;
-        for (let it = 0; it < 30; it++) {
-          dist = (lo + hi) / 2;
-          if (fits(tz, dist)) hi = dist;
-          else lo = dist;
-        }
-        dist = hi;
-        let top = -Infinity;
-        let bottom = Infinity;
-        for (const [x, z] of rim) {
-          const sy = project(x, 0, z, tz, dist)[1];
-          top = Math.max(top, sy);
-          bottom = Math.min(bottom, sy);
-        }
-        const shift = (top + bottom - (VIEW_TOP + VIEW_BOTTOM)) / 2;
-        tz += shift * dist * tan * 0.9;
-      }
-      return { yaw, dist, tz };
+      const points = rim.flatMap(([x, , z]) => [[x, 0, z], [x, 1.5, z]]);
+      const { dist, shift } = fitPoints(FOV, PITCH, aspect, points, rim, VIEW_TOP, VIEW_BOTTOM, 0.97);
+      return { yaw, dist, tz: shift };
     }
   }
 

@@ -17,8 +17,7 @@
   const HOW_TO = "stop nearest the flag: most points wins";
   const KEYS = "arrows to aim, Space to let go\nstop by the flag and hold it\nknock the others off";
   const GESTURES = "pull back anywhere, let go\nstop by the flag and hold it\nknock the others off"; // on a touch screen (arena3d.js Stick)
-  const LOBBY_TIME = 8; // seconds to throw for nothing, before the round (royale.js's)
-  const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T; // (in the lobby, throws for nothing)
   const ROUND_T = 1.1; // …and each later round's number
   const YOURS_T = 0.9; // …and "your throw", if you've not pulled back by then
   // The camera: side on, a little above, looking a touch down, back far
@@ -33,8 +32,6 @@
   const TOP_ROOM = 0.86; // of the screen's top half (the HUD over the rest)
   const LOW_ROOM = 0.96;
   const GROUND_AT = 0.3; // on a tall screen, the grass's top this far up it
-  const FALL_IN = 1.1; // seconds of the camera tipping down from the sky, coming in
-  const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping in, in the lobby
   // Your pull: a drag of PULL_PX (CSS pixels) from where the finger landed
   // is a full one (arena3d.js Stick's `pull`); on a keyboard, the arrows
@@ -66,17 +63,6 @@
   const RED = [0.75, 0.08, 0.06]; // the apple's own colour, for the flag (common.js APPLE_COLOURS has none for it)
   const NTH = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"];
 
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
-
   // A mesh painted one colour (its vertices': the wood shares a material).
   function tint(mesh, hex) {
     const c = BABYLON.Color3.FromHexString(hex);
@@ -99,15 +85,13 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.jolt = new Jolt();
+      this.camFx = new CamFx();
       this.stick = new Stick(canvas, { pull: PULL_PX });
-      this.shake = 0;
       this.clock = 0;
       this.acc = 0;
       this.stop = 0; // seconds of hit-stop left
       this.high = VIEW_HIGH; // how high the camera's keeping in view
       this.fenceHalf = 6; // how far either side of the view's middle the apples on the fence go (_aim)
-      this.puffs = [];
       this.lobbyT = LOBBY_TIME;
       this.goT = this.roundT = 0;
       this.yourT = Infinity; // seconds since you might throw
@@ -166,7 +150,7 @@
       }
       this.grass.addLayer(far, 1);
       const places = [[-11, 40], [9, 48], [-34, 52], [32, 56], [-58, 84], [-24, 88], [3, 94], [30, 88], [56, 92], [-80, 124], [-44, 130], [-10, 134], [24, 128], [62, 132], [-30, 16], [31, 18]];
-      const meshes = sources(tree).filter((m) => !/applered/.test(m.material.name)); // (no apples in them: the only apples here are the ones playing)
+      const meshes = meshSources(tree).filter((m) => !/applered/.test(m.material.name)); // (no apples in them: the only apples here are the ones playing)
       places.forEach(([x, z], k) => {
         const node = new BABYLON.TransformNode(`tree${k}`, scene);
         const size = 0.85 + 0.25 * ((k * 0.37) % 1);
@@ -205,7 +189,7 @@
       bark.diffuseColor = new BABYLON.Color3(1.5, 1.6, 1.1); // (young wood: paler than the trees behind)
       bark.emissiveColor = new BABYLON.Color3(0.42, 0.38, 0.2);
       bark.specularColor = BABYLON.Color3.Black();
-      const [leafSrc] = sources(leaf);
+      const [leafSrc] = meshSources(leaf);
       const s = {
         rootX: SEAT_X - 2.2,
         z: 0.25,
@@ -434,19 +418,7 @@
       this.trail = dots("trail", TRAIL);
       this.trailN = 0;
       this.trailT = 0;
-      // A thin ring, for puffs: lying flat (a landing) or facing you (a knock).
-      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation: 24 }, scene);
-      const pm = new BABYLON.StandardMaterial("puffMat", scene);
-      pm.disableLighting = true;
-      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
-      ring.material = pm;
-      ring.setEnabled(false);
-      for (let i = 0; i < 12; i++) {
-        const m = ring.clone(`puff${i}`);
-        m.isPickable = false;
-        m.setEnabled(false);
-        this.puffs.push({ mesh: m, t: 1, life: 1, grow: 1 });
-      }
+      this.puffs = new Puffs(scene, 12, 24); // lying flat (a landing) or facing you (a knock)
     }
 
     // The words drawn over the play, with the names (index.html #names):
@@ -469,27 +441,11 @@
     // middle, which is where the rules have it), its own face, its shadow;
     // yours with the yellow cone over it (but on the sapling).
     _addApple(container, i) {
-      const scene = this.scene;
-      const node = new BABYLON.TransformNode(`sling${i}`, scene);
-      const lean = new BABYLON.TransformNode(`slingLean${i}`, scene);
-      const squash = new BABYLON.TransformNode(`slingSquash${i}`, scene);
-      lean.parent = node;
-      squash.parent = lean;
-      const inst = container.instantiateModelsToScene((n) => `g${i}_${n}`, false);
-      const root = inst.rootNodes[0];
-      root.parent = squash;
-      root.position.y = -R; // (the model's origin is its feet)
-      for (const ag of inst.animationGroups) ag.stop();
-      const idle = inst.animationGroups.find((ag) => /idle/i.test(ag.name));
-      if (idle) {
-        idle.start(true, 1.8 + 0.5 * Math.random());
-        idle.goToFrame(idle.from + Math.random() * (idle.to - idle.from));
-      }
-      const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
+      const rig = rigApple(this.scene, container, "sling", i, { yaw: false });
+      rig.root.position.y = -R; // (the model's origin is its feet)
       const v = {
-        i, node, lean, squash, root, body,
-        red: body.material,
-        face: new Face(root, this.faces, `slingFace${i}`),
+        i, ...rig,
+        face: new Face(rig.root, this.faces, `slingFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         px: 0, py: 0, // where the rules had it a step ago
         lagX: 0, lagY: 0, // how far it's drawn off from where the rules have it (catching up, as it's thrown)
@@ -500,17 +456,7 @@
         tall: 1, tallV: 0, roll: 0, spin: 0, hurt: 0, glad: 0, hop: 0,
         drop: new DropIn(40),
       };
-      if (i === 0) {
-        const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 0.9, diameterTop: 0, diameterBottom: 0.8, tessellation: 6 }, scene);
-        const cm = new BABYLON.StandardMaterial("youMat", scene);
-        cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-        cm.disableLighting = true;
-        cone.material = cm;
-        cone.rotation.x = Math.PI;
-        cone.parent = node;
-        cone.renderingGroupId = 1; // over everything: yours is never lost
-        v.cone = cone;
-      }
+      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
       return v;
     }
 
@@ -518,7 +464,7 @@
 
     enter() {
       this.active = true;
-      this.fallIn = 0;
+      this.camFx.start();
       document.getElementById("soloHud").textContent = this.mine = "";
       this._newRound();
     }
@@ -566,11 +512,8 @@
       this.key.on = this.key.let = false;
       this.stick.enable(false);
       this.flag.x = this.round.flag;
-      // Colours: yours as picked on the title, the bots' as in Royale.
-      const yours = appleColour();
+      paintOffline(this.apples);
       this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? yours : otherColour(i - 1, yours);
-        v.body.material = appleSkin(v.red, v.colour);
         const a = this.round.apples[i];
         v.px = a.x;
         v.py = a.y;
@@ -585,7 +528,7 @@
         v.drop.start(DROP_FROM + 3);
         v.dropAt = DROP_GAP * ((i * 3) % N); // not in order
       });
-      for (const p of this.puffs) p.mesh.setEnabled(false);
+      this.puffs.hide();
       for (const el of this.pops) el.style.display = "none";
       this._clearTrail();
       const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -703,7 +646,7 @@
       const row = r.apples.filter((a) => a.state === "roll").sort((a, b) => a.x - b.x);
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this._drawFlag(dt);
-      this._drawPuffs(dt);
+      this.puffs.update(dt);
       this._drawArc(dt);
       this._aim(dt);
       this._hud();
@@ -756,7 +699,7 @@
           if (a.state === "fly") v.spin += (a.x < b.x ? -1 : 1) * 0.3 * e.v;
           this._puff((a.x + b.x) / 2, (a.y + b.y) / 2, 0.4, 1.4, 0.3, false);
           if (e.i === 0 || e.j === 0) {
-            this.shake = Math.max(this.shake, 0.004 + 0.0012 * e.v);
+            this.camFx.kick(0.004 + 0.0012 * e.v);
             if (a.by === 0) this.stop = HIT_STOP;
             navigator.vibrate?.(25);
           }
@@ -767,7 +710,7 @@
           v.tallV -= Math.min(9, 0.6 * e.v);
           v.hurt = OUT_LIE + 0.5;
           this._puff(r.apples[e.i].x, 0.05, 0.5, 1.6, 0.3, true);
-          if (e.i === 0) (this.shake = Math.max(this.shake, 0.012)), navigator.vibrate?.(30);
+          if (e.i === 0) this.camFx.kick(0.012), navigator.vibrate?.(30);
         } else if (e.type === "win") {
           this._pop(v, `+${e.pts}`);
           if (e.how !== "hold") v.glad = 0.8;
@@ -909,25 +852,7 @@
 
     // A ring spreading and fading: a knock (facing you), a landing (flat).
     _puff(x, y, size, grow, life, flat) {
-      const p = this.puffs.find((q) => q.t >= q.life) || this.puffs[0];
-      p.t = 0;
-      p.life = life;
-      p.size = size;
-      p.grow = grow;
-      p.mesh.position.set(x, y, flat ? 0 : -0.5);
-      p.mesh.rotation.x = flat ? 0 : Math.PI / 2;
-      p.mesh.setEnabled(true);
-    }
-
-    _drawPuffs(dt) {
-      for (const p of this.puffs) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        const f = Math.min(1, p.t / p.life);
-        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
-        p.mesh.visibility = 1 - f;
-        if (f >= 1) p.mesh.setEnabled(false);
-      }
+      this.puffs.puff(x, y, flat ? 0 : -0.5, size, grow, life).rotation.x = flat ? 0 : Math.PI / 2;
     }
 
     // Where a point of the play is on the screen (CSS pixels).
@@ -991,14 +916,7 @@
       const mid = clamp((1 - 2 * GROUND_AT) * half, this.high - TOP_ROOM * half, VIEW_LOW + LOW_ROOM * half);
       cam.position.set((VIEW_L + VIEW_R) / 2, mid + D * Math.sin(PITCH), -D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
-      if (this.fallIn < FALL_IN) {
-        this.fallIn += dt;
-        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / FALL_IN)));
-      }
-      this.shake *= Math.exp(-10 * dt);
-      cam.rotation.x += this.shake * Math.cos(47 * this.clock);
-      cam.rotation.y += this.shake * Math.sin(61 * this.clock);
-      this.jolt.update(dt, cam);
+      this.camFx.apply(cam, dt, this.clock);
     }
   }
 

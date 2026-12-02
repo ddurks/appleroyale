@@ -14,16 +14,13 @@
 
   const NAME = "leaf snatch";
   const HOW_TO = "swipe to dash and steal a leaf · longer swipes wind up longer and hit harder\nno leaf when the wind comes? you're out!";
-  const LOBBY_TIME = 8; // seconds in the clearing, no leaves yet, before the round (royale.js's)
-  const GO_T = 0.6; // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
   const WIND_T = 0.9; // "wind!" up this long, at a cut
   const PITCH = 1; // the camera, looking down this far from level (radians)
   const FOV = 0.8;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the clearing (the HUD over the rest)
   const SIDE_ROOM = 0.94;
   const ZOOM = 1.5; // 1/s, the camera easing onto the winner
-  const FALL_IN = 1.1; // seconds of the camera tipping down from the sky, coming in
-  const OVER_WAIT = 1; // before a tap plays again
   const DROP_GAP = 0.12; // seconds between apples dropping into the clearing, in the lobby
   const BLOW_T = 0.5; // an apple caught leafless, blown up and away before it bursts
   // A leaf on a stem: leaf.glb (3.7 long as modelled, its stalk's end 1.53
@@ -33,17 +30,6 @@
   const LOOSE = 48; // loose leaves at once, at most
   const LEAF_GLOW = new BABYLON.Color3(0.12, 0.32, 0);
   const lerp = (a, b, t) => a + (b - a) * t;
-
-  // A model's meshes, added to the scene to be drawn only as instances.
-  function sources(container) {
-    container.addAllToScene();
-    const meshes = container.meshes.filter((m) => m.getTotalVertices() > 0);
-    for (const m of meshes) {
-      m.isVisible = false;
-      m.isPickable = false;
-    }
-    return meshes;
-  }
 
   class Snatch {
     static async create(engine, canvas) {
@@ -57,12 +43,10 @@
       this.canvas = canvas;
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.jolt = new Jolt();
+      this.camFx = new CamFx();
       this.stick = new Stick(canvas, { swipe: true });
-      this.shake = 0;
       this.clock = 0;
       this.acc = 0;
-      this.puffs = [];
       this.loose = [];
       this.looseNext = 0;
       this.view = { x: 0, z: 0, r: CLEAR_R + 0.6 };
@@ -111,17 +95,7 @@
       ground.isPickable = false;
       this.grass = Grass.field(scene, { r0: CLEAR_R - 0.5, r1: 28, per: 2.5, tall: [0.5, 0.9], wide: [0.16, 0.24], levels: 2 });
       this.grass.bare({ x: 0, z: 0, rx: CLEAR_R, rz: CLEAR_R, oval: true }, ground.material);
-      const ring = (r0, r1, per, tall, wide, levels) => {
-        const n = Math.round(per * Math.PI * (r1 * r1 - r0 * r0));
-        const m = new Float32Array(16 * n);
-        for (let i = 0; i < n; i++) {
-          const r = Math.sqrt(lerp(r0 * r0, r1 * r1, Math.random()));
-          const a = TAU * Math.random();
-          Grass.blade(m, i, r * Math.cos(a), 0, r * Math.sin(a), lerp(wide[0], wide[1], Math.random()), lerp(tall[0], tall[1], Math.random()));
-        }
-        this.grass.addLayer(m, levels);
-      };
-      ring(28, 90, 0.3, [0.5, 0.9], [0.2, 0.3], 1);
+      this.grass.ring(28, 90, 0.3, [0.5, 0.9], [0.2, 0.3], 1);
 
       // The trees: a ring just out from the clearing, another behind, and
       // more far off, none on the near side.
@@ -136,7 +110,7 @@
       round(8, 21, 2, 1);
       round(11, 33, 4, 0.8);
       round(14, 52, 8, 0.5);
-      const meshes = sources(tree);
+      const meshes = meshSources(tree);
       places.forEach(({ size, yaw, at }, k) => {
         const node = new BABYLON.TransformNode(`tree${k}`, scene);
         node.position.copyFrom(at);
@@ -150,7 +124,7 @@
         node.getChildMeshes().forEach((m) => m.freezeWorldMatrix());
       });
       // Stumps on the near side, where trees once stood.
-      const stumps = sources(stump);
+      const stumps = meshSources(stump);
       [[-2.2, 17], [-1.5, 19], [-0.9, 16]].forEach(([a, r], k) => {
         const node = new BABYLON.TransformNode(`stump${k}`, scene);
         node.position.set(r * Math.cos(a), 0, r * Math.sin(a));
@@ -193,18 +167,8 @@
       glow.isVisible = false;
       glow.isPickable = false;
       this.glow = glow;
-      // A thin ring lying flat, for puffs and for yours.
-      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation: 32 }, scene);
-      const pm = new BABYLON.StandardMaterial("puffMat", scene);
-      pm.disableLighting = true;
-      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
-      ring.material = pm;
-      ring.setEnabled(false);
-      for (let i = 0; i < 10; i++) {
-        const m = ring.clone(`puff${i}`);
-        m.setEnabled(false);
-        this.puffs.push({ mesh: m, t: 1, life: 1, grow: 1 });
-      }
+      this.puffs = new Puffs(scene);
+      // A thin ring lying flat under yours.
       this.youRing = BABYLON.MeshBuilder.CreateTorus("youRing", { diameter: 2 * R + 0.3, thickness: 0.1, tessellation: 32 }, scene);
       const ym = new BABYLON.StandardMaterial("youRingMat", scene);
       ym.disableLighting = true;
@@ -215,7 +179,7 @@
     // leaf.glb: the big leaf on a stem (its own material, lit up a little so
     // it shows bright against the grass), and loose leaves, flung about.
     _leafLook(container) {
-      const [src] = sources(container);
+      const [src] = meshSources(container);
       const bright = src.material.clone("heldLeaf");
       bright.emissiveColor = LEAF_GLOW;
       this.leafSrc = src;
@@ -236,28 +200,11 @@
     // off, so a bare stem reads as no leaf.
     _addApple(container, i) {
       const scene = this.scene;
-      const node = new BABYLON.TransformNode(`snatch${i}`, scene);
-      const yaw = new BABYLON.TransformNode(`snatchYaw${i}`, scene);
-      const lean = new BABYLON.TransformNode(`snatchLean${i}`, scene);
-      const squash = new BABYLON.TransformNode(`snatchSquash${i}`, scene);
-      yaw.parent = node;
-      lean.parent = yaw;
-      squash.parent = lean;
-      const inst = container.instantiateModelsToScene((n) => `n${i}_${n}`, false);
-      const root = inst.rootNodes[0];
-      root.parent = squash;
-      for (const ag of inst.animationGroups) ag.stop();
-      const idle = inst.animationGroups.find((ag) => /idle/i.test(ag.name));
-      if (idle) {
-        idle.start(true, 1.8 + 0.5 * Math.random());
-        idle.goToFrame(idle.from + Math.random() * (idle.to - idle.from));
-      }
-      const meshes = root.getChildMeshes(false);
-      const body = meshes.find((m) => /body$/.test(m.name));
-      for (const m of meshes) if (/leaves$/.test(m.name)) m.setEnabled(false);
+      const rig = rigApple(scene, container, "snatch", i);
+      for (const m of rig.root.getChildMeshes(false)) if (/leaves$/.test(m.name)) m.setEnabled(false);
       // The leaf, at the stem's top, leaning out; it sways on its node.
       const stalk = new BABYLON.TransformNode(`snatchStalk${i}`, scene);
-      stalk.parent = squash;
+      stalk.parent = rig.squash;
       stalk.position.y = 2.45;
       const leaf = this.leafSrc.clone(`snatchLeaf${i}`);
       leaf.isVisible = true;
@@ -269,25 +216,14 @@
       const glow = this.glow.createInstance(`glow${i}`);
       glow.setEnabled(false);
       const v = {
-        i, node, yaw, lean, squash, root, body, stalk, glow,
-        red: body.material,
-        face: new Face(root, this.faces, `snatchFace${i}`),
+        i, ...rig, stalk, glow,
+        face: new Face(rig.root, this.faces, `snatchFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, glad: 0, hop: 0,
         had: false, pop: 1, blow: 0,
         drop: new DropIn(40),
       };
-      if (i === 0) {
-        const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height: 0.9, diameterTop: 0, diameterBottom: 0.8, tessellation: 6 }, scene);
-        const cm = new BABYLON.StandardMaterial("youMat", scene);
-        cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-        cm.disableLighting = true;
-        cone.material = cm;
-        cone.rotation.x = Math.PI;
-        cone.parent = node;
-        cone.renderingGroupId = 1; // over everything: yours is never lost
-        v.cone = cone;
-      }
+      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
       return v;
     }
 
@@ -295,7 +231,7 @@
 
     enter() {
       this.active = true;
-      this.fallIn = 0;
+      this.camFx.start();
       document.getElementById("soloHud").textContent = this.mine = "";
       this._newRound();
     }
@@ -338,11 +274,8 @@
       this.acc = 0;
       this.youOut = false;
       this.stick.enable(false);
-      // Colours: yours as picked on the title, the bots' as in Royale.
-      const yours = appleColour();
+      paintOffline(this.apples);
       this.apples.forEach((v, i) => {
-        v.colour = i === 0 ? yours : otherColour(i - 1, yours);
-        v.body.material = appleSkin(v.red, v.colour);
         const a = this.round.apples[i];
         v.px = a.x;
         v.pz = a.z;
@@ -357,7 +290,7 @@
         v.dropAt = DROP_GAP * ((i * 3) % N); // not round in order
         v.out = false;
       });
-      for (const p of this.puffs) p.mesh.setEnabled(false);
+      this.puffs.hide();
       for (const l of this.loose) (l.life = 0), l.mesh.setEnabled(false);
       this.view = { x: 0, z: 0, r: CLEAR_R + 0.6 };
       if (this.active) showBanner(`${NAME}\n${HOW_TO}`, true);
@@ -450,7 +383,7 @@
       }
       const alpha = this.acc / DT;
       for (const v of this.apples) this._drawApple(v, dt, alpha);
-      this._drawPuffs(dt);
+      this.puffs.update(dt);
       this._drawLoose(dt);
       this._aim(dt);
       this._hud();
@@ -473,13 +406,13 @@
           w.tallV -= 8;
           v.tallV -= 3;
           const a = r.apples[e.i], b = r.apples[e.j];
-          this._puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
+          this.puffs.puff((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2, 0.5, 1.6, 0.3);
           if (e.type === "snatch") {
             v.glad = 0.8;
             this._fling(5, b.x, 2.8, b.z, 0.5, 2.5);
             if (e.i === 0 || e.j === 0) navigator.vibrate && navigator.vibrate(e.i === 0 ? 30 : [40, 40, 40]);
           }
-          if (e.i === 0 || e.j === 0) this.shake = Math.max(this.shake, e.j === 0 && e.type === "snatch" ? 0.03 : 0.012);
+          if (e.i === 0 || e.j === 0) this.camFx.kick(e.j === 0 && e.type === "snatch" ? 0.03 : 0.012);
         } else if (e.type === "bump") {
           this.apples[e.j].tallV -= 3;
         } else if (e.type === "cut") {
@@ -497,7 +430,7 @@
             this.youOut = true;
             this.youRing.setEnabled(false);
             this.stick.enable(false);
-            this.jolt.start();
+            this.camFx.jolt.start();
           }
         } else if (e.type === "win") {
           this.state = "over";
@@ -510,16 +443,7 @@
     }
 
     _burst(v, x, y, z) {
-      this.burst.burst({
-        center: new V3(x, y, z),
-        colour: v.colour,
-        lifetimeMs: 1800,
-        radialMin: 0.6,
-        radialMax: 1.6,
-        upMin: 3.5,
-        upMax: 5.5,
-        gravity: -26,
-      });
+      this.burst.burst({ center: new V3(x, y, z), colour: v.colour, ...PARTY3D.BURST });
     }
 
     _drawApple(v, dt, alpha) {
@@ -536,7 +460,7 @@
           const was = v.drop.landed;
           v.drop.update(dt);
           y = v.drop.y;
-          if (!was && v.drop.landed) this._puff(x, 0.03, z, 0.6, 1.5, 0.25);
+          if (!was && v.drop.landed) this.puffs.puff(x, 0.03, z, 0.6, 1.5, 0.25);
         }
       }
       // Blown away: up and out, spinning, then burst.
@@ -676,28 +600,6 @@
       }
     }
 
-    // A ring spreading and fading: a dash landing, a landing.
-    _puff(x, y, z, size, grow, life) {
-      const p = this.puffs.find((q) => q.t >= q.life) || this.puffs[0];
-      p.t = 0;
-      p.life = life;
-      p.size = size;
-      p.grow = grow;
-      p.mesh.position.set(x, y, z);
-      p.mesh.setEnabled(true);
-    }
-
-    _drawPuffs(dt) {
-      for (const p of this.puffs) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        const f = Math.min(1, p.t / p.life);
-        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
-        p.mesh.visibility = 1 - f;
-        if (f >= 1) p.mesh.setEnabled(false);
-      }
-    }
-
     // The camera: fixed, looking down at a steep three-quarter, back far
     // enough to see the whole clearing on this screen; onto the winner at
     // the end.
@@ -713,50 +615,11 @@
       v.x += (want.x - v.x) * k;
       v.z += (want.z - v.z) * k;
       v.r += (want.r - v.r) * k;
-      const D = this._fit(v.r);
+      const D = fitRadius(FOV, PITCH, this.engine.getAspectRatio(this.camera), v.r, TOP_ROOM, SIDE_ROOM);
       const cam = this.camera;
       cam.position.set(v.x, D * Math.sin(PITCH), v.z - D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
-      if (this.fallIn < FALL_IN) {
-        this.fallIn += dt;
-        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / FALL_IN)));
-      }
-      this.shake *= Math.exp(-10 * dt);
-      cam.rotation.x += this.shake * Math.cos(47 * this.clock);
-      cam.rotation.y += this.shake * Math.sin(61 * this.clock);
-      this.jolt.update(dt, cam);
-    }
-
-    // How far back the camera has to be for a circle of radius rad on the
-    // ground (and apples, and their leaves, standing on its rim) to fit
-    // the screen (sumo's).
-    _fit(rad) {
-      const aspect = this.engine.getAspectRatio(this.camera);
-      const tanV = Math.tan(FOV / 2);
-      const tanH = tanV * aspect;
-      const sp = Math.sin(PITCH), cp = Math.cos(PITCH);
-      const fits = (D) => {
-        for (let i = 0; i < 16; i++) {
-          const px = rad * Math.cos((i * Math.PI) / 8);
-          const pz = rad * Math.sin((i * Math.PI) / 8);
-          for (const py of [0, 2.4]) {
-            // From the camera (looking at the origin from D back).
-            const dx = px, dy = py - D * sp, dz = pz + D * cp;
-            const depth = -dy * sp + dz * cp;
-            const up = dy * cp + dz * sp;
-            if (Math.abs(dx) > SIDE_ROOM * tanH * depth) return false;
-            if (up > TOP_ROOM * tanV * depth || up < -SIDE_ROOM * tanV * depth) return false;
-          }
-        }
-        return true;
-      };
-      let lo = 3, hi = 300;
-      for (let n = 0; n < 24; n++) {
-        const mid = (lo + hi) / 2;
-        if (fits(mid)) hi = mid;
-        else lo = mid;
-      }
-      return hi;
+      this.camFx.apply(cam, dt, this.clock);
     }
   }
 

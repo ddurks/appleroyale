@@ -13,21 +13,32 @@
 //       `online` on the Mode (an Online3D): its frame then shows the server's
 //       round (online.update(dt)), with online.status() for its status line.
 //   PARTY3D.list                            the games signed up, in order
+//   PARTY3D.T, PARTY3D.BURST                timings and the slice burst they share
 //   Stick                                   the controls: one thumb on the whole
 //       screen (Royale's too), drag to move, tap, hold, flick
 //   Tilt                                    steering by leaning the phone, if chosen
 //   NameTags                                each apple's name under it, as in Royale
+//   Puffs                                   rings of dust spreading on the ground
+//   CamFx                                   the camera coming in from the sky, shaken, jolted
+//   fitRadius, fitPoints                    how far back a camera goes to fit the play
 //   showBanner(text, how)                   Royale's big words mid-screen (index.html
 //       #banner); `how` for a game's what-to-do, smaller, in lines
 //   wonWords(who)                           the end of a round, in every game alike:
 //       "<who> wins — tap to play again" (R on a keyboard)
 //
-// Needs common.js.
+// Needs common.js and logo.js.
 
 (function () {
   "use strict";
 
   const list = [];
+  // The games' timings, alike in each (PARTY3D.T).
+  const T = {
+    LOBBY_TIME: 8, // seconds as yourselves before the round (royale.js's)
+    GO_T: 0.6, // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
+    FALL_IN: 1.1, // seconds of the camera tipping down from the sky, coming in
+    OVER_WAIT: 1, // before a tap plays again
+  };
 
   // ─── Stick ───────────────────────────────────────────────────────────
   // The controls every game in the tree has (Royale's too: royale.js
@@ -375,6 +386,168 @@
     }
   }
 
+  // ─── Puffs and the camera's moves ────────────────────────────────────
+
+  // Thin white rings lying flat, each spreading and fading: a hit, a
+  // landing, a thump. A pool of `count`, the first reused when all are out.
+  class Puffs {
+    constructor(scene, count = 10, tessellation = 32) {
+      const ring = BABYLON.MeshBuilder.CreateTorus("puff", { diameter: 2, thickness: 0.12, tessellation }, scene);
+      const pm = new BABYLON.StandardMaterial("puffMat", scene);
+      pm.disableLighting = true;
+      pm.emissiveColor = new BABYLON.Color3(1, 1, 1);
+      ring.material = pm;
+      ring.setEnabled(false);
+      this.list = [];
+      for (let i = 0; i < count; i++) {
+        const m = ring.clone(`puff${i}`);
+        m.isPickable = false;
+        m.setEnabled(false);
+        this.list.push({ mesh: m, t: 1, life: 1, grow: 1 });
+      }
+    }
+
+    // One at x, y, z: `size` across to start, `grow` more as it spreads,
+    // over `life` seconds. Returns its mesh (to turn it, say).
+    puff(x, y, z, size, grow, life) {
+      const p = this.list.find((q) => q.t >= q.life) || this.list[0];
+      p.t = 0;
+      p.life = life;
+      p.size = size;
+      p.grow = grow;
+      p.mesh.position.set(x, y, z);
+      p.mesh.setEnabled(true);
+      return p.mesh;
+    }
+
+    update(dt) {
+      for (const p of this.list) {
+        if (p.t >= p.life) continue;
+        p.t += dt;
+        const f = Math.min(1, p.t / p.life);
+        p.mesh.scaling.setAll(p.size + p.grow * (1 - (1 - f) ** 2));
+        p.mesh.visibility = 1 - f;
+        if (f >= 1) p.mesh.setEnabled(false);
+      }
+    }
+
+    hide() {
+      for (const p of this.list) p.mesh.setEnabled(false);
+    }
+  }
+
+  // What happens to a game's camera once it's aimed each frame: tipped up
+  // to the sky and coming down over T.FALL_IN as you come in (start()),
+  // shaken by a knock (kick(amount): two out-of-step sines, dying away),
+  // and jolted as you go out (jolt.start(): common.js Jolt).
+  class CamFx {
+    constructor() {
+      this.fallIn = T.FALL_IN; // (not coming in till start())
+      this.shake = 0;
+      this.jolt = new Jolt();
+    }
+
+    start() {
+      this.fallIn = 0;
+    }
+
+    kick(amount) {
+      this.shake = Math.max(this.shake, amount);
+    }
+
+    // `clock`: the game's seconds, for the shake.
+    apply(cam, dt, clock) {
+      if (this.fallIn < T.FALL_IN) {
+        this.fallIn += dt;
+        cam.rotation.x -= INTRO_PITCH * (1 - fallEase(Math.min(1, this.fallIn / T.FALL_IN)));
+      }
+      this.shake *= Math.exp(-10 * dt);
+      cam.rotation.x += this.shake * Math.cos(47 * clock);
+      cam.rotation.y += this.shake * Math.sin(61 * clock);
+      this.jolt.update(dt, cam);
+    }
+  }
+
+  // ─── Framing ─────────────────────────────────────────────────────────
+  // How far back a camera has to be to fit what's played on this screen.
+  // It looks down `pitch` radians from level along +z, with vertical field
+  // of view `fov`, on a screen `aspect` wide against its height. Screen
+  // room is a share of half the screen, out from its middle.
+
+  // A circle of radius `rad` round where it looks (and apples standing on
+  // its rim) inside `side` of the width and under `top`.
+  function fitRadius(fov, pitch, aspect, rad, top, side) {
+    const tanV = Math.tan(fov / 2);
+    const tanH = tanV * aspect;
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const fits = (D) => {
+      for (let i = 0; i < 16; i++) {
+        const px = rad * Math.cos((i * Math.PI) / 8);
+        const pz = rad * Math.sin((i * Math.PI) / 8);
+        for (const py of [0, 2.4]) {
+          // From the camera (looking at the origin from D back).
+          const dx = px, dy = py - D * sp, dz = pz + D * cp;
+          const depth = -dy * sp + dz * cp;
+          const up = dy * cp + dz * sp;
+          if (Math.abs(dx) > side * tanH * depth) return false;
+          if (up > top * tanV * depth || up < -side * tanV * depth) return false;
+        }
+      }
+      return true;
+    };
+    let lo = 3, hi = 300;
+    for (let n = 0; n < 24; n++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  }
+
+  // Every one of `points` ([x, y, z] round where it looks) inside `side`
+  // of the width and between `bottom` and `top` (-1 to 1, up the screen);
+  // and the middle it looks at moved `shift` on along z, so that `ends`
+  // (the highest and lowest on the screen of them) sit midway in that room.
+  // Back (to `far` at most) till it fits, then the middle moved, three
+  // times. Returns { dist, shift }: the camera at (0, dist sin pitch,
+  // shift - dist cos pitch).
+  function fitPoints(fov, pitch, aspect, points, ends, top, bottom, side, far = 600) {
+    const tan = Math.tan(fov / 2);
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
+    // A point's place on the screen (−1 to 1 each way).
+    const project = (x, y, z, shift, dist) => {
+      const ry = y - dist * sp;
+      const rz = z - shift + dist * cp;
+      const depth = -ry * sp + rz * cp;
+      return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
+    };
+    const fits = (shift, dist) => {
+      for (const [x, y, z] of points) {
+        const [sx, sy] = project(x, y, z, shift, dist);
+        if (Math.abs(sx) > side || sy > top || sy < bottom) return false;
+      }
+      return true;
+    };
+    let shift = 0, dist = 10;
+    for (let pass = 0; pass < 3; pass++) {
+      let lo = 3, hi = far;
+      for (let n = 0; n < 30; n++) {
+        dist = (lo + hi) / 2;
+        if (fits(shift, dist)) hi = dist;
+        else lo = dist;
+      }
+      dist = hi;
+      let high = -Infinity, low = Infinity;
+      for (const [x, y, z] of ends) {
+        const sy = project(x, y, z, shift, dist)[1];
+        high = Math.max(high, sy);
+        low = Math.min(low, sy);
+      }
+      shift += ((high + low - (top + bottom)) / 2) * dist * tan * 0.9;
+    }
+    return { dist, shift };
+  }
+
   // ─── Words ───────────────────────────────────────────────────────────
 
   function showBanner(text, how = false) {
@@ -395,10 +568,18 @@
     add(mode) {
       list.push(mode);
     },
+    T,
+    // An apple knocked out bursting into slices (sliceBurst.js), as burst({
+    // center, colour, ...PARTY3D.BURST }).
+    BURST: { lifetimeMs: 1800, radialMin: 0.6, radialMax: 1.6, upMin: 3.5, upMax: 5.5, gravity: -26 },
   };
   window.Stick = Stick;
   window.Tilt = Tilt;
   window.NameTags = NameTags;
+  window.Puffs = Puffs;
+  window.CamFx = CamFx;
+  window.fitRadius = fitRadius;
+  window.fitPoints = fitPoints;
   window.showBanner = showBanner;
   window.wonWords = wonWords;
 })();
