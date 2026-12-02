@@ -449,9 +449,9 @@ pixels.
 ## Online
 
 The multiplayer screen's online buttons play the games the server runs
-against people (all seven: Branch Climber, stump sumo, timber!, leaf snatch,
-Vine Line, One of the Bunch and Apple Bowls; see "Putting a game
-online"):
+against people (all eight: Branch Climber, stump sumo, timber!, leaf snatch,
+Vine Line, One of the Bunch, Apple Bowls and Big Apple; see "Putting a
+game online"):
 
 - **Play online** joins a public cloud lobby. Tap one of the three game
   cards to vote. The winning game starts after the vote closes.
@@ -507,7 +507,7 @@ whose is whose): its Sim is its own, its `online` part has `me`, `place`,
 argument).
 
 The games have one order, everywhere they're listed or their fingerprints
-compared: **`royale, stump, timber, snatch, vine, bunch, sling`**. A new
+compared: **`royale, stump, timber, snatch, vine, bunch, sling, bigapple`**. A new
 one goes in at its place in that.
 
 How it works, in short (`online3d.js`'s header has the rest): the server
@@ -551,8 +551,9 @@ before and after, and compare).
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
     (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch), `va
-    vv` (vine), `ba bp bm` (bunch), `wa ws wo` (sling). A snapshot can
-    have 53 fields in all (34 are taken), so keep a game to four or so: a
+    vv` (vine), `ba bp bm` (bunch), `wa ws wo` (sling), `jb jw`
+    (bigapple, which sends its apples in Royale's `a`, as the clouds
+    do). A snapshot can have 53 fields in all (36 are taken), so keep a game to four or so: a
     list of rows, not a field for each thing. The server won't start with
     a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
@@ -574,7 +575,7 @@ before and after, and compare).
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, snatch `de264bda`, vine `57d3f6a0`, bunch `af989757`,
-  sling `720c765b`, clouds `40533e47`. Run it again after
+  sling `720c765b`, bigapple `331c10be`, clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.snatch.test.ts` (a match of humans and bots played
