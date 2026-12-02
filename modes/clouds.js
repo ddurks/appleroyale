@@ -129,17 +129,19 @@
   // ─── The drawing ─────────────────────────────────────────────────────
   // The clouds the apples stand on (royale.js draws the rest of the sky):
   // each is two of the title's cloud pictures, one behind the apples and
-  // one in front, lower, so an apple standing on it sinks into it.
+  // one in front, its standing surface a third of the way up, so an apple
+  // on it sinks into it. The bank along the bottom is solid white.
   // new Row(scene, lobby); update(camera) each frame; dispose().
   // Needs common.js.
 
-  // Each layer's top this far over the standing surface, this much wider,
-  // this far back (the apples are at 0), in this rendering group (the
-  // apples' is 2), tinted.
+  // Each layer's standing surface this far up a cloud (of its height), its
+  // top this far over the bank's edge, this much wider, this far back (the
+  // apples are at 0), in this rendering group (the apples' is 2), tinted.
   const LAYERS = [
-    { over: 0.8, wide: 1.3, z: 1.5, group: 1, tint: [0.84, 0.89, 0.98] },
-    { over: 0.3, wide: 1.08, z: -1.5, group: 3, tint: [1, 1, 1] },
+    { rise: 2 / 3, over: 0.8, wide: 1.3, z: 1.5, group: 1, tint: [0.84, 0.89, 0.98] },
+    { rise: 2 / 3, over: 0.3, wide: 1.08, z: -1.5, group: 3, tint: [1, 1, 1] },
   ];
+  const SOLID = LAYERS.length - 1; // the bank's material: the front layer's white
 
   class Row {
     constructor(scene, lobby) {
@@ -160,11 +162,11 @@
       );
       // The bank is drawn across the viewport and stays pinned to its bottom.
       this.bank = Array.from({ length: 10 }, (_, i) =>
-        LAYERS.map((_, j) => this.makePiece(scene, (i * 0.37) % 1, j, 1)),
+        LAYERS.map((_, j) => this.makePiece(scene, (i * 0.37) % 1, j, 1, SOLID)),
       );
     }
 
-    makePiece(scene, look, j, w) {
+    makePiece(scene, look, j, w, mat = j) {
       const layer = LAYERS[j];
       const [rx, ry, rw, rh] = CLOUD_RECTS[Math.floor(((look * 7.3 + j * 0.41) % 1) * CLOUD_RECTS.length)];
       const mesh = BABYLON.MeshBuilder.CreatePlane("skyCloud", { size: 1, updatable: true }, scene);
@@ -172,7 +174,7 @@
       mesh.updateVerticesData(BABYLON.VertexBuffer.UVKind, [u0, v0, u1, v0, u1, v1, u0, v1]);
       const h = (w * rh) / rw;
       mesh.scaling.set((look * 10) % 2 < 1 === !j ? w : -w, h, 1);
-      mesh.material = this.mats[j];
+      mesh.material = this.mats[mat];
       mesh.renderingGroupId = layer.group;
       mesh.isPickable = false;
       return { mesh, h, layer };
@@ -180,7 +182,7 @@
 
     update(camera) {
       this.lobby.clouds.forEach((c, i) => {
-        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.over - h / 2, layer.z);
+        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.rise * h - h / 2, layer.z);
       });
       const left = camera.position.x + camera.orthoLeft;
       const bottom = camera.position.y + camera.orthoBottom;
