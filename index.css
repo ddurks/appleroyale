@@ -818,9 +818,9 @@ body.falling #names {
   align-items: center;
   gap: 4px;
 }
-/* The colour arrows: the gem over yours, light grey and on its side,
-   turning (assets/thumbs/gem-spin.webp, tools/gem-sprite.js), the left one
-   mirrored; a pop when pressed. */
+/* The colour arrows: the gem over yours, light grey and on its side, held
+   still (the trophy below turns; the first of assets/thumbs/gem-spin.webp,
+   tools/gem-sprite.js), the left one mirrored; a pop when pressed. */
 #me button {
   flex: none;
   width: 40px;
@@ -839,16 +839,10 @@ body.falling #names {
   width: 100%;
   height: 100%;
   background: url("assets/thumbs/gem-spin.webp") 0 0 / 2400% 100% no-repeat;
-  animation: gemTurn 2s steps(24, jump-none) infinite;
   filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.35));
 }
 #me button.pop i {
-  animation: gemTurn 2s steps(24, jump-none) infinite, gemPop 0.26s ease-out;
-}
-@keyframes gemTurn {
-  to {
-    background-position: 100% 0;
-  }
+  animation: gemPop 0.26s ease-out;
 }
 @keyframes gemPop {
   40% {

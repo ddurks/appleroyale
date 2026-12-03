@@ -60,6 +60,7 @@ for m in $MODES; do
   [ "$m" = copterclash ] && run copterclash node tools/copterclash-check.js
   [ "$m" = juggle ] && run juggle node tools/juggle-check.js
 done
+[ -n "$RULES" ] && run engines node tools/engines-check.js # (rules alike in Chrome and Safari)
 for m in $NET; do [ "$ONLINE" ] && run "online-$(id "$m")" env SMOKE=1 node tools/online-check.js "$(id "$m")"; done
 has '^(index\.(css|html)|royale-menu\.js|room-panels\.js)$' && run mobile node tools/mobile-check.js
 [ -z "$ONLINE" ] && [ -n "$NET" ] && echo "(no server at 7781: online checks skipped)"

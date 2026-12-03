@@ -74,6 +74,19 @@
   const CROWN_TOP = TOP + 2;
 
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  // Maths that comes out the same in every browser and on the server:
+  // Math.hypot, exp, sin and cos may differ in the last digit from engine
+  // to engine (Safari's to Chrome's), and rules mustn't, so only + − × ÷
+  // and sqrt (exact everywhere) here.
+  const hypot = (x, y) => Math.sqrt(x * x + y * y);
+  function exp(x) {
+    const k = Math.round(x / 0.6931471805599453); // e^x = 2^k e^r, |r| ≤ ln 2 / 2
+    const r = x - k * 0.6931471805599453;
+    let term = 1, sum = 1;
+    for (let i = 1; i < 18; i++) sum += term *= r / i;
+    for (let i = Math.abs(k); i > 0; i--) sum *= k < 0 ? 0.5 : 2;
+    return sum;
+  }
   const lerp = (a, b, t) => a + (b - a) * t;
   const hardness = (t) => Math.max(0, t) / HARD_T;
   const mix = ([a, b], h) => lerp(a, b, h);
@@ -97,8 +110,8 @@
     const [under, over] = post.sizes;
     const lo = post.gapY - post.gapH / 2 - CROWN_R * under; // the crowns' middles
     const hi = post.gapY + post.gapH / 2 + CROWN_R * over;
-    const crown = (cy, size) => Math.hypot(dx, y - cy) - CROWN_R * size;
-    const wood = (dy, size) => Math.hypot(Math.max(0, Math.abs(dx) - WOOD_R * size), Math.max(0, dy));
+    const crown = (cy, size) => hypot(dx, y - cy) - CROWN_R * size;
+    const wood = (dy, size) => hypot(Math.max(0, Math.abs(dx) - WOOD_R * size), Math.max(0, dy));
     return Math.min(crown(lo, under), crown(hi, over), wood(y - lo, under), wood(hi - y, over)) - HIT_R;
   }
 
@@ -208,7 +221,7 @@
       }
       a.held = b;
       const want = clamp(input ? input.x || 0 : 0, -1, 1) * MOVE;
-      a.vx += (want - a.vx) * (1 - Math.exp(-GRIP * DT));
+      a.vx += (want - a.vx) * (1 - exp(-GRIP * DT));
       a.vy = Math.max(-FALL_MAX, a.vy - GRAVITY * DT);
       a.x += (this.speed + a.vx) * DT;
       a.y += a.vy * DT;
@@ -226,7 +239,7 @@
           const b = list[n];
           let nx = b.x - a.x;
           let ny = b.y - a.y;
-          const d = Math.hypot(nx, ny);
+          const d = hypot(nx, ny);
           if (d >= 2 * BUMP_R || d === 0) continue;
           nx /= d;
           ny /= d;
@@ -379,7 +392,7 @@
     }
     // (A shove's one bump: done once they touch.)
     const t = b.target >= 0 ? round.apples[b.target] : null;
-    if (t && (b.shoveT <= 0 || t.state !== "fly" || Math.hypot(t.x - a.x, t.y - a.y) < 2 * BUMP_R + 0.1)) b.target = -1;
+    if (t && (b.shoveT <= 0 || t.state !== "fly" || hypot(t.x - a.x, t.y - a.y) < 2 * BUMP_R + 0.1)) b.target = -1;
     const target = b.target >= 0 ? round.apples[b.target] : null;
 
     // Along: its spot, or over the one it's after; away from the left edge.

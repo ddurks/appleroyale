@@ -52,6 +52,26 @@
   const I = 0.4 * R * R; // a ball's moment of inertia (a solid sphere, mass 1)
 
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  // Maths that comes out the same in every browser and on the server:
+  // Math.hypot, exp, sin and cos may differ in the last digit from engine
+  // to engine (Safari's to Chrome's), and rules mustn't, so only + − × ÷
+  // and sqrt (exact everywhere) here.
+  const hypot = (x, y) => Math.sqrt(x * x + y * y);
+  function exp(x) {
+    const k = Math.round(x / 0.6931471805599453); // e^x = 2^k e^r, |r| ≤ ln 2 / 2
+    const r = x - k * 0.6931471805599453;
+    let term = 1, sum = 1;
+    for (let i = 1; i < 18; i++) sum += term *= r / i;
+    for (let i = Math.abs(k); i > 0; i--) sum *= k < 0 ? 0.5 : 2;
+    return sum;
+  }
+  function sin(x) {
+    x -= Math.round(x / (2 * Math.PI)) * 2 * Math.PI; // (to within ±π)
+    let term = x, sum = x;
+    for (let i = 1; i < 12; i++) sum += term *= (-x * x) / (2 * i * (2 * i + 1));
+    return sum;
+  }
+  const cos = (x) => sin(x + Math.PI / 2);
   const lerp = (a, b, t) => a + (b - a) * t;
   const gravityAt = (t) => Math.min(G_MAX, lerp(G[0], G[1], Math.max(0, t) / HARD_T));
 
@@ -185,8 +205,8 @@
         this._collide(playing);
       }
       for (const a of playing) {
-        a.w = clamp(a.w * Math.exp(-SPIN_DAMP * DT), -SPIN_MAX, SPIN_MAX);
-        const v = Math.hypot(a.vx, a.vy);
+        a.w = clamp(a.w * exp(-SPIN_DAMP * DT), -SPIN_MAX, SPIN_MAX);
+        const v = hypot(a.vx, a.vy);
         if (v > V_MAX) (a.vx *= V_MAX / v), (a.vy *= V_MAX / v);
         a.hitNow = false;
       }
@@ -204,7 +224,7 @@
         let y = clamp(+input.y || 0, FLOOR - BR, TOP - BR);
         if (a.on) {
           const dx = x - a.bx, dy = y - a.by;
-          const d = Math.hypot(dx, dy);
+          const d = hypot(dx, dy);
           const most = BUMP_V_MAX * DT;
           if (d > most) (x = a.bx + (dx * most) / d), (y = a.by + (dy * most) / d);
         } else (a.bx0 = x), (a.by0 = y);
@@ -220,7 +240,7 @@
     // where they meet, the bumper's speed added.
     _bump(a, x, y) {
       let nx = a.x - x, ny = a.y - y;
-      const d = Math.hypot(nx, ny);
+      const d = hypot(nx, ny);
       if (d >= R + BR) return;
       if (d < 1e-6) (nx = 0), (ny = 1);
       else (nx /= d), (ny /= d);
@@ -249,7 +269,7 @@
           const b = list[k];
           let nx = b.x - a.x;
           let ny = b.y - a.y;
-          const d = Math.hypot(nx, ny);
+          const d = hypot(nx, ny);
           if (d >= 2 * R || d === 0) continue;
           nx /= d;
           ny /= d;
@@ -388,7 +408,7 @@
       if (a.vy - g * t > 0 || y > b.high) continue;
       best = meet(round, a, b, p, t);
       const back = best.un * WIND + 0.5;
-      const far = Math.hypot(best.x - best.nx * back - b.fx, best.y - best.ny * back - b.fy);
+      const far = hypot(best.x - best.nx * back - b.fx, best.y - best.ny * back - b.fy);
       if (far / p.speed <= t - WIND) break;
     }
     return best || meet(round, a, b, p, DT);
@@ -405,10 +425,10 @@
     const up = Math.sqrt(2 * g * Math.max(1, Math.min(b.apex, TOP - R - 0.5) - y));
     const wx = clamp((b.to - x) / ((2 * up) / g), -5, 5);
     let nx = wx - vx, ny = up - vy;
-    const d = Math.hypot(nx, ny);
+    const d = hypot(nx, ny);
     nx /= d;
     ny /= d;
-    const c = Math.cos(b.aim), s = Math.sin(b.aim);
+    const c = cos(b.aim), s = sin(b.aim);
     [nx, ny] = [c * nx - s * ny, s * nx + c * ny];
     if (ny < 0.4) (ny = 0.4), (nx = Math.sign(nx) * Math.sqrt(1 - 0.16));
     const un = clamp(d / (1 + HIT_E) + vx * nx + vy * ny, 0, p.speed);
@@ -434,7 +454,7 @@
     const tx = clamp(pl.x - pl.nx * back, LEFT, RIGHT);
     const ty = clamp(pl.y - pl.ny * back, FLOOR - BR, TOP - BR);
     const dx = tx - b.fx, dy = ty - b.fy;
-    const d = Math.hypot(dx, dy);
+    const d = hypot(dx, dy);
     const most = p.speed * DT;
     if (d > most) (b.fx += (dx * most) / d), (b.fy += (dy * most) / d);
     else (b.fx = tx), (b.fy = ty);
