@@ -61,60 +61,12 @@
   const GRASS_BACK = 1.2; // …from this far behind them
   // A tall screen (a phone held upright): the play in the middle of it, the
   // ground and its grass coming on toward you under it (LAWN_PER blades to
-  // a unit of it as seen at the stage), and over it the canopy fading into
-  // the sky (as seen at the stage, from SKY_FADE[0] to [1]).
+  // a unit of it as seen at the stage), and the canopy over it.
   const LAWN_PER = 80;
-  const SKY_FADE = [CEIL + 1, CEIL + 4.5];
   const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
   // The telegraphs: a glow in its own gold (its halo's, the trophy's),
   // deepening as the moment nears.
   const SHADE = new BABYLON.Color3(1, 0.72, 0.15);
-
-  // The trees over the play on a tall screen fading out (as Apple Copter's
-  // boughs do, copter.js SkyFade), the real sky and clouds behind showing
-  // through: each pixel more see-through by how high it's seen at the
-  // stage (z 0) from the camera, so near and far fade along the same line;
-  // `at()` is [camera y, camera z, from, to]. Blended, still writing depth.
-  // (The colour's `finalColor` in a PBR material's shader, `color` in a
-  // standard one's.)
-  class SkyFade extends BABYLON.MaterialPluginBase {
-    constructor(material, at) {
-      super(material, "BigAppleSkyFade", 200, { BIGAPPLE_SKYFADE: false });
-      this.at = at;
-      this.colour = material instanceof BABYLON.PBRMaterial ? "finalColor" : "color";
-      const test = material.transparencyMode === BABYLON.Material.MATERIAL_ALPHATEST;
-      material.transparencyMode = test ? BABYLON.Material.MATERIAL_ALPHATESTANDBLEND : BABYLON.Material.MATERIAL_ALPHABLEND;
-      material.forceDepthWrite = true;
-      this._enable(true);
-    }
-
-    getClassName() {
-      return "BigAppleSkyFade";
-    }
-
-    prepareDefines(defines) {
-      defines.BIGAPPLE_SKYFADE = true;
-    }
-
-    getUniforms() {
-      return { ubo: [{ name: "skyFadeAt", size: 4, type: "vec4" }], fragment: "uniform vec4 skyFadeAt;" };
-    }
-
-    bindForSubMesh(uniformBuffer) {
-      const [y, z, from, to] = this.at();
-      uniformBuffer.updateFloat4("skyFadeAt", y, z, from, to);
-    }
-
-    getCustomCode(shaderType) {
-      if (shaderType !== "fragment") return null;
-      return {
-        CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
-        float skySeen = skyFadeAt.x + (vPositionW.y - skyFadeAt.x) * -skyFadeAt.y / (vPositionW.z - skyFadeAt.y);
-        ${this.colour}.a *= 1.0 - smoothstep(skyFadeAt.z, skyFadeAt.w, skySeen);
-        `,
-      };
-    }
-  }
 
   class BigAppleMode {
     static async create(engine, canvas) {
@@ -190,9 +142,6 @@
       this.bark = tree.materials.find((m) => /bark/.test(m.name));
       this.ledges = [];
       this.clouds = new Clouds(scene, { band: () => this.sky, z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.5 });
-      // The trees over the play fading out (SkyFade); the clouds as ever.
-      const fade = () => [this.camera.position.y, this.camera.position.z, ...this.skyFade];
-      for (const m of tree.materials) new SkyFade(m, fade);
       this._aim(0);
       this._cull();
       this.clouds.scatter();
@@ -780,7 +729,7 @@
     // (its width, up to the canopy) on this screen; shaken by landings. On
     // a tall screen (a phone held upright), the play in the middle, the
     // ground coming on toward you under it (its grass: _sow), the canopy
-    // fading into the sky over it (SkyFade).
+    // over it.
     // The tree, the side trees and the clouds kept to it, as Branch
     // Climber's lobby has them (seen square on, there): the tree's foot on
     // the ground's back edge, its canopy's bottom at the top of the stage.
@@ -795,7 +744,6 @@
       const tall = (this.tall = aspect < 1);
       const mid = tall ? (VIEW.bottom + CEIL) / 2 : (VIEW.top + VIEW.bottom) / 2;
       this.lawn.setEnabled(tall);
-      this.skyFade = tall ? SKY_FADE : [1e4, 2e4];
       cam.position.set(0, mid + D * Math.sin(PITCH), -D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
       // What's seen at the stage (z 0).
