@@ -11,7 +11,7 @@
 // round from a fixed seed with `pads` (ten made-up sticks, { x, z, b },
 // moved on a step by press()) for inputs, and mix()es in what each step
 // came to (numbers, to three places; anything else as text) and who won.
-// modes/snatch.js's is the one to copy. Stump's and timber's are here.
+// modes/balance.js's is the one to copy. Stump's and timber's are here.
 //
 // Browser: window.modeDigest. Node: module.exports.
 

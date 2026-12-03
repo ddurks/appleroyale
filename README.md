@@ -174,12 +174,6 @@ bots.
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
-- **leaf snatch** (`snatch.js`): half the apples have a big leaf on the
-  stem. Swipe with a finger or mouse to dash and steal a leaf. A longer swipe
-  hits harder and takes longer to wind up. Every 12 s
-  the wind blows out every apple without one, and fewer leaves are given
-  out again (10, 5, 3, 2, 1). The clearing is a round patch of bare earth
-  (`grass.js`'s `bare`), the grass round it its edge.
 - **Vine Line** (`vine.js`): Curve Fever in an oval clearing seen from
   high above. You never stop; drag to steer (the way you drag is the way
   you head, turning as fast as an apple can), and a vine grows out behind
@@ -413,8 +407,8 @@ pixels.
 ## Online
 
 The multiplayer screen's online buttons play the games the server runs
-against people (all eight: Branch Climber, stump sumo, timber!, leaf snatch,
-Vine Line, One of the Bunch, Big Apple and Balance; see "Putting a game
+against people (all seven: Branch Climber, stump sumo, timber!, Vine
+Line, One of the Bunch, Big Apple and Balance; see "Putting a game
 online"):
 
 - **Play online** joins a public cloud lobby. Tap one of the three game
@@ -459,7 +453,7 @@ or for the private host to start again. The server holds your place for
 A 3D game is online once the server can run its rules and its drawing can
 show the server's round. Each game brings its own part of both, in files
 of its own; what's shared is touched in one place (the server's list of
-games). Leaf snatch (`modes/snatch.js`, and `sims/snatch.ts` on the
+games). Balance (`modes/balance.js`, and `sims/balance.ts` on the
 server) is the one to copy for a game with a lobby of its own
 (`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo, One of the
 Bunch); timber! (`modes/timber.js`, `sims/timber.ts`) for one
@@ -471,7 +465,7 @@ whose is whose): its Sim is its own, its `online` part has `me`, `place`,
 argument).
 
 The games have one order, everywhere they're listed or their fingerprints
-compared: **`royale, stump, timber, snatch, vine, bunch, bigapple, balance`**. A new
+compared: **`royale, stump, timber, vine, bunch, bigapple, balance`**. A new
 one goes in at its place in that.
 
 How it works, in short (`online3d.js`'s header has the rest): the server
@@ -488,16 +482,16 @@ round to be the game's apple 0, so the drawing's "you" needs no change.
 Nothing here may change how a round plays (play a seeded headless round
 before and after, and compare).
 
-- Export `fingerprint({ mix, press, pads })` with the rules (snatch's is
+- Export `fingerprint({ mix, press, pads })` with the rules (balance's is
   the model): a round from a fixed seed, every apple played by `pads`
   (`{ x, z, b }` each; `press()` moves them on a step), `mix()`ing in
   each step's outcome and the winner. `modes/digest.js` hashes it; that's
   the game's fingerprint.
 - The server must be able to hand any seat to a human or back to its bot
   at any step (a human arrives in the lobby, leaves mid-round, comes
-  back). Snatch's rules already could (`a.bot`, set or null); check
+  back). Balance's rules already could (`a.bot`, set or null); check
   yours, and what its bots do in the lobby.
-- Pass `Rules` to `PARTY3D.add` (snatch and bunch didn't).
+- Pass `Rules` to `PARTY3D.add`.
 
 ### 2. The server (drawvidverse, `worldserver/src/games/appleroyale/`)
 
@@ -514,16 +508,16 @@ before and after, and compare).
     only, to predict from: no `Infinity`) and `ev` (events, `[type,
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
-    (royale), `sa` (stump), `ta tr lg` (timber), `la lc` (snatch), `va
-    vv` (vine), `ba bp bm` (bunch), `pa pt` (balance), `jb jw`
+    (royale), `sa` (stump), `ta tr lg` (timber), `va vv` (vine), `ba bp
+    bm` (bunch), `pa pt` (balance), `jb jw`
     (bigapple, which sends its apples in Royale's `a`, as the clouds
-    do). A snapshot can have 53 fields in all (35 are taken), so keep a game to four or so: a
+    do). A snapshot can have 53 fields in all (33 are taken), so keep a game to four or so: a
     list of rows, not a field for each thing. The server won't start with
     a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
-    Snatch's is 270 bytes (stump's too). Send what the drawing reads,
-    rounded; what the page can work out from the rest (who's out, who
-    won, the wind's "3, 2, 1") needs no event.
+    Stump sumo's is 270 bytes. Send what the drawing reads, rounded;
+    what the page can work out from the rest (who's out, who won) needs
+    no event.
   - `export const <id>: GameDef<'<id>'>` = its id, `digest`, `wire`,
     `make`.
 - **`games.ts`**: import it, and add it to `GAME_LIST` at its place in
@@ -538,11 +532,11 @@ before and after, and compare).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
-  `134089d3`, snatch `de264bda`, vine `57d3f6a0`, bunch `af989757`,
+  `134089d3`, vine `57d3f6a0`, bunch `af989757`,
   bigapple `acc92940`, balance `7a15cd98`, clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
-  after `appleroyale.snatch.test.ts` (a match of humans and bots played
+  after `appleroyale.balance.test.ts` (a match of humans and bots played
   through, every snapshot through the binary format; a human leaving
   mid-round and coming back; one joining late; the inputs of an apple
   that's out). The tests of the fingerprints, the order, the vendored
@@ -573,7 +567,7 @@ before and after, and compare).
   `stick`, `active`. (Whatever `me` gives still needs `x`, `z` and a true
   `alive` to be predicted; null when yours is out. `stick.read()` is sent
   as it's read: a game whose camera turns turns it there.)
-- Things learnt putting snatch on:
+- Things learnt putting leaf snatch on (a game since removed):
   - What's drawn is 67 ms behind the newest snapshot, and an event is
     shown when the drawing reaches its step. Take what changes at a
     stroke (a state, who has a leaf) from the older snapshot (`s0`), so it
@@ -618,13 +612,13 @@ before and after, and compare).
   round played to its winner and on into the next, what each saw printed
   and checked. Again with 100 ms of lag each way (`… <id> 100`), in a
   public vote (`… public`), and the games already online once more
-  (`… stump`, `… timber`, `… snatch`). The server lets one address make
+  (`… stump`, `… timber`). The server lets one address make
   six private rooms in ten minutes: start it with
   `APPLEROYALE_ROOMS_PER_ADDRESS=1000` for the checks to make more. By hand: the page with
   `?server=ws://localhost:<port>` (and `&lag=100`).
 - Browser coverage (headless Chrome, sharing `tools/browser.js`; `SHOTS=dir`
   keeps pictures): `node tools/gesture-check.js` (real mouse and touch
-  swipes, drags and Space in Stump Sumo and Leaf Snatch practice),
+  swipes, drags and Space in Stump Sumo practice),
   `node tools/one-finger-check.js` (one finger only, on a touch screen:
   Timber!'s hop and that tilt doesn't steer it, Branch Climber's and Big
   Apple's tilt, taps, charge, pound and ◀ ▶, One of the Bunch's lunge), `node tools/balance-touch-check.js`,

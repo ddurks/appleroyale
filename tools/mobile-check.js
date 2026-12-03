@@ -105,7 +105,7 @@ const LOOK = (selectors) => `(() => {
       30,
     );
     await sleep(1500); // (the apples dropping in)
-    await screen("clouds", ["#menuBtn", "#hud", '#room [data-room="go"]', '#room [data-room="copy"]', '#room [data-pick="stump"]', '#room [data-pick="snatch"]']);
+    await screen("clouds", ["#menuBtn", "#hud", '#room [data-room="go"]', '#room [data-room="copy"]', '#room [data-pick="stump"]', '#room [data-pick="timber"]']);
     const picks = await t.run(`[...document.querySelectorAll("#room [data-pick]")].map((el) => el.dataset.pick)`);
     await screen("clouds picks", picks.map((id) => `#room [data-pick="${id}"]`));
 

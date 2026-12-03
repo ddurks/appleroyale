@@ -38,7 +38,7 @@ has '^(net\.js|online3d\.js|wire\.js|modes/clouds\.js)$' && NET="$NET royale big
 NET=$(echo $NET | tr ' ' '\n' | sort -u | head -2)
 RULES=$(echo "$CHANGED" | sed -nE 's#^modes/([a-z]+)\.js$#\1#p' | grep -v '^digest$' | sort -u)
 has '^(core\.js|royale[a-z-]*\.js)$' && MODES="$MODES royale"
-has '^arena3d\.js$' && MODES="$MODES timber royale bunch bigapple sumo snatch balance"
+has '^arena3d\.js$' && MODES="$MODES timber royale bunch bigapple sumo balance"
 has '^core\.js$' && RULES="$RULES royale clouds"
 MODES=$(echo $MODES | tr ' ' '\n' | sort -u)
 
@@ -55,7 +55,7 @@ ONLINE=$(nc -z localhost 7781 2>/dev/null && echo 1)
 for m in $MODES; do
   g=$(id "$m")
   case $m in timber | royale | bunch | bigapple) run "one-finger-$g" node tools/one-finger-check.js "$g" ;; esac
-  case $m in sumo | snatch) run "gesture-$g" node tools/gesture-check.js "$g" ;; esac
+  case $m in sumo) run "gesture-$g" node tools/gesture-check.js "$g" ;; esac
   [ "$m" = balance ] && run balance-touch node tools/balance-touch-check.js
 done
 for m in $NET; do [ "$ONLINE" ] && run "online-$(id "$m")" env SMOKE=1 node tools/online-check.js "$(id "$m")"; done

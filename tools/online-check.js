@@ -128,24 +128,6 @@ const CHECKS = {
       }
     },
   },
-  snatch: {
-    // After the nearest apple with a leaf, a dash once it's near.
-    steer: `(r, me, t) => {
-      const prey = r.apples.filter((a) => a !== me && a.alive && a.leaf);
-      if (!me.alive || me.leaf || !prey.length) return null;
-      prey.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
-      const x = prey[0].x - me.x, z = prey[0].z - me.z;
-      return { x, z, tap: Math.hypot(x, z) < 3.6 && t % 6 === 0 };
-    }`,
-    checks(seen, check) {
-      const leaves = new Set(seen.looks.map((l) => l.round.apples.filter((a) => a.leaf).length));
-      check(seen.banners.has("wind!"), `"wind!" as it blows`);
-      check(seen.banners.has("N"), "the last seconds before the wind counted down");
-      check([...seen.mine].some((m) => /wind in N/.test(m)), `"wind in N" at the top right`);
-      check(seen.alive.join(",") === "10,5,3,2,1", "10 → 5 → 3 → 2 → 1 apples");
-      check([5, 3, 2, 1].every((n) => leaves.has(n)), "leaves given out wave by wave");
-    },
-  },
   vine: {
     screen: [600, 900], // (upright, as a phone: on a wide screen its camera's turned, and right isn't x)
     // Round and round the middle, in from the edge; a hop now and then.
@@ -465,7 +447,7 @@ const play = (steer, swipe) => `(() => {
       } else {
         const game = CHECKS[match] || {};
         for (const t of [a, b]) {
-          await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer, match === "stump" || match === "snatch")}`);
+          await t.run(`${game.watch ? `(${game.watch})()` : "0"}, ${play(game.steer, match === "stump")}`);
         }
         const seen = { banners: new Set(), bannersB: new Set(), status: new Set(), statusB: new Set(), mine: new Set(), alive: [], looks: [], looksB: [] };
         const words = (s) => s.replace(/\d+/g, "N");

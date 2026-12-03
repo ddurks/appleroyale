@@ -6,12 +6,12 @@
 //               menu isn't left hanging (the button not stuck busy, Back
 //               and the other games still answer, or an error shown), and
 //               picking it again once stump.glb loads plays it
-//   preload     in Stump Sumo, the next game (Leaf Snatch) built ahead
+//   preload     in Stump Sumo, the next game (Vine Line) built ahead
 //               while leaf.glb fails, as royale.js _queueNext does as a 3D
 //               game begins
 //   rematch     then the round's over and on to that next game (the
 //               game's onAgain, royale.js _again) while leaf.glb still
-//               fails, and again once it loads: it goes on into Leaf Snatch
+//               fails, and again once it loads: it goes on into Vine Line
 //
 // No server needed.
 //
@@ -97,11 +97,11 @@ const SHOTS = process.env.SHOTS;
       await t.until("royale.state === 'solo' && royale.solo === royale.solos.stump && royale.solo.stick.on", "Stump Sumo", 60);
       const { blocked, asked } = t;
       blocked.add("leaf.glb");
-      await t.run(`royale.pick = "snatch", royale._queueNext()`);
+      await t.run(`royale.pick = "vine", royale._queueNext()`);
       for (let i = 0; i < 100 && !asked["leaf.glb"]; i++) await sleep(100);
-      await t.until("!(royale.soloBuilds || {}).snatch", "the build ahead to fail", 30).catch(() => {});
+      await t.until("!(royale.soloBuilds || {}).vine", "the build ahead to fail", 30).catch(() => {});
       await sleep(500);
-      const pre = await t.run(`({ next: royale.next, built: !!royale.solos.snatch, pending: !!(royale.soloBuilds || {}).snatch, state: royale.state, playing: royale.solo === royale.solos.stump })`);
+      const pre = await t.run(`({ next: royale.next, built: !!royale.solos.vine, pending: !!(royale.soloBuilds || {}).vine, state: royale.state, playing: royale.solo === royale.solos.stump })`);
       log(`the next game built ahead while leaf.glb fails (asked ${asked["leaf.glb"] || 0} times): ${JSON.stringify(pre)}; console: ${t.errors.join(" ; ") || "nothing"}`);
       check(!pre.built && !pre.pending && pre.playing, "the failed build ahead is let go, and Stump Sumo plays on");
       const preErrors = t.errors.splice(0);
@@ -109,7 +109,7 @@ const SHOTS = process.env.SHOTS;
       // ── Rematch ──
       const asked0 = asked["leaf.glb"] || 0;
       await t.run("royale.solo.onAgain(), true"); // (as the game calls it: its promise not waited on)
-      await t.until("!(royale.soloBuilds || {}).snatch", "the rematch's build to fail", 30).catch(() => {});
+      await t.until("!(royale.soloBuilds || {}).vine", "the rematch's build to fail", 30).catch(() => {});
       await sleep(1000);
       const r1 = await t.run(`({ state: royale.state, mode: royale.mode, solo: royale.solo ? Object.keys(royale.solos).find((k) => royale.solos[k] === royale.solo) : null, againing: !!royale.againing })`);
       log(`on to it while leaf.glb still fails (asked ${(asked["leaf.glb"] || 0) - asked0} more times): ${JSON.stringify(r1)}; console: ${t.errors.join(" ; ") || "nothing"}`);
@@ -124,15 +124,15 @@ const SHOTS = process.env.SHOTS;
       await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
       await sleep(300);
       await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
-      await t.run(`document.querySelector('#games [data-game="snatch"]').click()`);
-      const went = await t.until("royale.state === 'solo' && royale.solo === royale.solos.snatch", "Leaf Snatch picked again", 30).then(
+      await t.run(`document.querySelector('#games [data-game="vine"]').click()`);
+      const went = await t.until("royale.state === 'solo' && royale.solo === royale.solos.vine", "Vine Line picked again", 30).then(
         () => true,
         () => false,
       );
-      const r2 = await t.run(`({ state: royale.state, mode: royale.mode, againing: !!royale.againing, built: !!royale.solos.snatch })`);
+      const r2 = await t.run(`({ state: royale.state, mode: royale.mode, againing: !!royale.againing, built: !!royale.solos.vine })`);
       log(`picked again once leaf.glb loads: ${JSON.stringify(r2)}`);
       await shot("rematch-again");
-      check(went, "once leaf.glb loads, Leaf Snatch can be picked and plays");
+      check(went, "once leaf.glb loads, Vine Line can be picked and plays");
       const rematchErrors = t.errors.splice(0);
       // What the console said should be only the failed loads themselves.
       const unexpected = [...menuErrors, ...preErrors, ...rematchErrors].filter((e) => !/stump\.glb|leaf\.glb|net::ERR_FAILED|Unable to load from/.test(e));

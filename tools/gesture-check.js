@@ -1,5 +1,5 @@
-// Real mouse and touch gestures in offline practice of the swipe games,
-// Stump Sumo and Leaf Snatch, sent through Chrome (its Input domain, so
+// Real mouse and touch gestures in offline practice of the swipe game,
+// Stump Sumo, sent through Chrome (its Input domain, so
 // they come to the page as the browser's own pointer events), each checked
 // against what your apple then did in the game's rules:
 //
@@ -17,21 +17,19 @@
 // in the lobby (where the rules move, wind up and lunge as in the round,
 // but the stump's edge holds and nothing cracks).
 //
-//   node tools/gesture-check.js [stump|snatch …]
+//   node tools/gesture-check.js [stump]
 //   SHOTS=dir  a picture of each game, at the end of each run
 
 const path = require("path");
 const { sleep, log, serve, chrome, tab, checker } = require("./browser");
 
-const GAMES = process.argv.slice(2).length ? process.argv.slice(2) : ["stump", "snatch"];
+const GAMES = process.argv.slice(2).length ? process.argv.slice(2) : ["stump"];
 const SHOTS = process.env.SHOTS;
 
 // Per game: its attack's states (the wind-up, then the attack), and the
-// attack's power from what's logged as it launches (sumo keeps its charge;
-// snatch's dash speed is DASH_V * (0.45 + 0.55 * power)).
+// attack's power from what's logged as it launches (sumo keeps its charge).
 const GAME = {
   stump: { wind: "swipe", attack: "lunge", power: (e) => e.charge },
-  snatch: { wind: "wind", attack: "dash", power: (e) => (e.speed / 13 - 0.45) / 0.55 },
 };
 
 // In the page: every change of your apple's state, with its wind-up time,
