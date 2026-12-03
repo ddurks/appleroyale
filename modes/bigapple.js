@@ -415,9 +415,8 @@
       return pose(this.S, this.attack, this.t);
     }
 
-    // One step of 1/60 s. inputs[i]: { x, z, button, pull } for each apple
-    // played by hand (x the stick's; z not used; pull, core.js's); bots
-    // think for themselves.
+    // One step of 1/60 s. inputs[i]: { x, z, button } for each apple played
+    // by hand (x the stick's; z not used); bots think for themselves.
     step(inputs = []) {
       this.t += DT;
       const t = this.t;
@@ -428,7 +427,7 @@
         if (!play) return undefined;
         if (a.bot) return botThink(this, a);
         const inp = inputs[a.index];
-        return inp ? { move: inp.x, button: !!inp.button, pull: inp.pull } : undefined;
+        return inp ? { move: inp.x, button: !!inp.button } : undefined;
       });
       for (const a of this.apples) if (a.alive) cap(a);
       for (const e of ev) if (e.type === "stomp") this.events.push({ type: "stomp", i: e.upper, j: e.lower, pound: e.pound });
@@ -866,7 +865,6 @@
     }
     // In the air, a bot never presses (that's a slam of its own, straight down).
     if (!a.grounded && b.hold <= 0) button = false;
-    if (a.charging && b.hold > 0) move = 0; // (still as it charges, its jump worked out from there)
     return { move, button };
   }
 
@@ -924,7 +922,7 @@
   // every move and each apple's mixed in, step by step.
   function fingerprint({ mix, press, pads }) {
     const round = new Round(12345, pads.map((_, i) => (i < 5 ? null : i % 3)));
-    const inputs = () => pads.map((p, i) => (i % 2 ? { x: p.x, z: p.z, button: false, pull: p.b ? 0.3 + 0.7 * Math.abs(p.z) : 0 } : { x: p.x, z: p.z, button: p.b })); // (the odd ones pull)
+    const inputs = () => pads.map((p) => ({ x: p.x, z: p.z, button: p.b }));
     for (let k = 0; k < 60 * 120 && !round.over; k++) {
       press();
       round.step(inputs());

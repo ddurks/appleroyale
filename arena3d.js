@@ -70,9 +70,8 @@
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
   //   pull    with `pull` on (a game steered across), a finger drawn down
   //           PULL_DEAD below where it's been (and quicker than PULL_CREEP)
-  //           is a slingshot's pull, as far as it's gone (to 1 at PULL_FULL
-  //           more): drawn back, it holds as far as it got; brought back up
-  //           PULL_BACK, or lifted, it lets go (a launch the way it was
+  //           is a slingshot's pull: the button held (a charge) till it's
+  //           brought back up PULL_BACK, or lifted (a launch the way it was
   //           steering, kept STICKY_T as a tap's). Not in the air
   //           (`airborne`): drawn there, it's from where it landed.
   //   swipe  with `swipe` on, a finger lifted while still moving fast (a
@@ -84,20 +83,20 @@
   // A second finger taps and holds the same while the first steers. Drawn:
   // a faint ring where a drag's stick is, the knob under the thumb, and a
   // ripple where a tap lands; a charge or wind-up is drawn on the apple, by
-  // its game. Tilt (below), when it's on, steers while no finger drags (a
-  // finger tapping or holding still leaves it be: tilt steers, one thumb
-  // acts). On
-  // a keyboard, WASD or the arrows, and Space. new Stick(canvas, { hold,
-  // swipe, minHold, onFlick, across }): minHold, seconds the button stays
-  // down at the least once pressed (a tap's too); across, a game steered
-  // only left and right (y always 0), so a flick up or down mid-drag
-  // leaves the run as it was. read() → { x, y, button, pull }: x right, y
-  // up the screen (away from the camera), each -1..1, length at most 1;
-  // pull 0..1 (0 without `pull`).
+  // its game. With tilt live (Tilt below), a finger never steers (no ring):
+  // tilt does, and a finger only acts (taps, holds, flicks up and down,
+  // pulls, swipes), with TILT_SLOP to wander and still be still. On a
+  // keyboard, WASD or the arrows, and Space. new Stick(canvas, { hold,
+  // swipe, minHold, onFlick, across, pull, airborne }): minHold, seconds
+  // the button stays down at the least once pressed (a tap's too); across,
+  // a game steered only left and right (y always 0), so a flick up or down
+  // mid-drag leaves the run as it was. read() → { x, y, button }: x right, y up the
+  // screen (away from the camera), each -1..1, length at most 1.
 
   const STICK_R = 56; // CSS pixels from where the finger landed to full tilt
   const STICK_DEAD = 0.12;
   const SLOP = 10; // pixels a finger can wander and still be still (a tap, a hold)
+  const TILT_SLOP = 24; // …with tilt steering (a finger never steers then)
   const TAP_T = 0.3; // seconds: lifted sooner (and still), a tap
   const SWIPE_MIN = 24; // CSS pixels
   const SWIPE_FULL = 120;
@@ -105,8 +104,7 @@
   const SWIPE_V = 400; // CSS pixels a second, at least, to the finger lifting: a swipe, not steering
   const HOLD_T = 0.2; // …held still this long, a hold
   const AIR_TAP_T = 0.2; // seconds a tap in the air is kept for landing (airborne)
-  const PULL_DEAD = 24; // CSS pixels down before a pull
-  const PULL_FULL = 70; // …and this many more, a full one
+  const PULL_DEAD = 24; // CSS pixels down: a pull
   const PULL_BACK = 10; // pixels back up from its lowest: let go
   const PULL_CREEP = 40; // pixels a second a finger can drift down without pulling
   const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
@@ -163,7 +161,7 @@
         } catch {}
         const p = local(e);
         const t = now();
-        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t: stamp(e), x: p.x, y: p.y }], flick: 0, top: p.y, pull: 0, low: p.y };
+        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t: stamp(e), x: p.x, y: p.y }], flick: 0, top: p.y, pull: false, low: p.y };
         this.fingers.set(e.pointerId, f);
         if (!this.move) {
           this.move = f;
@@ -187,26 +185,25 @@
         f.trail.push({ t, x: p.x, y: p.y });
         const keep = this.opts.swipe ? SWIPE_T : FLICK_T;
         while (f.trail.length > 2 && f.trail[1].t < t - keep) f.trail.shift();
-        if (f.kind === "new" && Math.hypot(p.x - f.x0, p.y - f.y0) > SLOP) {
+        if (f.kind === "new" && Math.hypot(p.x - f.x0, p.y - f.y0) > (Tilt.live ? TILT_SLOP : SLOP)) {
           f.kind = "drag";
           clearTimeout(f.timer);
         }
         // A pull: drawn down from the finger's top (which drifts down after
-        // it, slowly), held as far as it got; back up a little, let go.
+        // it, slowly); back up a little, let go.
         if (this.opts.pull && f === this.move) {
-          if (this.opts.airborne && this.opts.airborne()) (f.top = p.y), (f.pull = 0);
-          else if (f.pull > 0) {
+          if (this.opts.airborne && this.opts.airborne()) (f.top = p.y), (f.pull = false);
+          else if (f.pull) {
             f.low = Math.max(f.low, p.y);
-            f.pull = Math.max(f.pull, Math.min(1, (p.y - f.top - PULL_DEAD) / PULL_FULL));
-            if (f.low - p.y >= PULL_BACK) (f.pull = 0), (f.top = p.y), (f.flick = 1); // (no flick up for it, too)
+            if (f.low - p.y >= PULL_BACK) (f.pull = false), (f.top = p.y), (f.flick = 1); // (no flick up for it, too)
           } else {
             f.top = Math.min(p.y, f.top + PULL_CREEP * Math.max(0, dt));
-            if (p.y - f.top > PULL_DEAD) (f.pull = Math.min(1, (p.y - f.top - PULL_DEAD) / PULL_FULL) || 1e-3), (f.low = p.y), clearTimeout(f.timer), (f.timer = null);
+            if (p.y - f.top > PULL_DEAD) (f.pull = true), (f.low = p.y), clearTimeout(f.timer), (f.timer = null);
           }
         }
         // A drag that ran, stopped (back in the middle of its stick) and
         // still: a hold to come. (Not one only flicking: it never ran.)
-        if (this.opts.hold && f.kind === "drag" && f === this.move && !(f.pull > 0)) {
+        if (this.opts.hold && f.kind === "drag" && f === this.move && !f.pull) {
           const run = moving(p.x - f.ox, this.opts.across ? 0 : p.y - f.oy);
           f.ran = f.ran || run;
           if (run || !f.ran || !f.timer || Math.hypot(p.x - f.hx, p.y - f.hy) > SLOP) {
@@ -271,7 +268,7 @@
           // A drag let go carries on if a finger's soon back; a tap or hold
           // that was steering steers on (through the jump it made).
           const x = f.x - f.ox, y = f.y - f.oy;
-          const keep = (tapped && f.carried) || f.kind === "hold" || f.pull > 0;
+          const keep = (tapped && f.carried) || f.kind === "hold" || f.pull;
           this.carry = !swiped && moving(x, y) && (keep || f.kind === "drag" || f.carried) ? { x, y, t, keep } : null;
           this.move = null;
         }
@@ -327,7 +324,7 @@
       const c = this.carry;
       // The finger steering (a drag; or carrying one on, or holding); else a
       // tap's or hold's way, kept a while; else the keys; else the tilt.
-      const s = m && this._steers(m) ? shape(m.x - m.ox, m.y - m.oy) : !m && c && c.keep && now() - c.t < STICKY_T ? shape(c.x, c.y) : null;
+      const s = Tilt.live ? null : m && this._steers(m) ? shape(m.x - m.ox, m.y - m.oy) : !m && c && c.keep && now() - c.t < STICKY_T ? shape(c.x, c.y) : null;
       if (s && (s.x || s.y)) ({ x, y } = s);
       else if (!x && !y && Tilt.on && Math.hypot(Tilt.x, Tilt.y) >= STICK_DEAD) {
         x = Tilt.x;
@@ -339,19 +336,19 @@
         x /= len;
         y /= len;
       }
-      let touch = !!hold || this.pulse || now() - this.downAt < (this.opts.minHold || 0);
+      const pulled = this.opts.pull && m && m.pull && !(this.opts.airborne && this.opts.airborne());
+      let touch = !!hold || pulled || this.pulse || now() - this.downAt < (this.opts.minHold || 0);
       if (this.opts.airborne) {
         // In the air a finger's button waits: a tap till you land, a hold till it lifts.
         const air = this.opts.airborne();
         if (touch && air && this.pulse) this.airTap = now();
         if (touch && (air || this.muted)) (this.muted = true), (touch = false);
-        if (!hold) this.muted = false;
+        if (!hold && !pulled) this.muted = false;
         if (!air && !touch && !this.muted && now() - this.airTap < AIR_TAP_T) (touch = true), (this.airTap = -Infinity);
       }
       const button = touch || this.keys.has("Space");
       this.pulse = false;
-      const pull = this.opts.pull && m && !(this.opts.airborne && this.opts.airborne()) ? m.pull : 0;
-      return { x, y, button: !this.opts.swipe && button, pull };
+      return { x, y, button: !this.opts.swipe && button };
     }
 
     // Whether a finger steers: a drag, or one carrying a drag on, or a hold
@@ -364,7 +361,7 @@
     _draw() {
       const m = this.move;
       const at = m && this._steers(m) && (m.kind === "drag" || moving(m.x - m.ox, m.y - m.oy)) ? m : null;
-      const show = this.on && !!at;
+      const show = this.on && !!at && !Tilt.live;
       this.ring.style.display = show ? "block" : "none";
       if (!show) return;
       let dx = at.x - at.ox;
@@ -387,7 +384,8 @@
 
   // ─── Tilt ────────────────────────────────────────────────────────────
   // Steering by leaning the phone: a choice for every game, remembered
-  // (royale.js _setTilt). x: leaning left or right, from level; y: tipping
+  // (royale.js _setTilt). While it's live (on, and the phone telling us how
+  // it leans), it alone steers: a finger only acts (Stick). x: leaning left or right, from level; y: tipping
   // the top away or back, from however the phone was held as the game
   // began (calibrate(), by Stick.enable). Each nothing inside TILT_DEAD
   // degrees, then up to full at TILT_FULL, smoothed a little. iOS only lets
@@ -397,12 +395,21 @@
   const TILT_DEAD = 2;
   const TILT_FULL = 18;
   const TILT_EASE = 0.3; // of the way to each new reading
+  const TILT_HEARD = 1000; // ms without a reading: not live (no sensor, or not allowed)
 
   const Tilt = {
     on: false,
     x: 0,
     y: 0,
     tip0: null, // the tip taken as level (null: the next reading's)
+    heard: -Infinity, // when the phone last said how it leans (ms)
+    get live() {
+      return this.on && performance.now() - this.heard < TILT_HEARD;
+    },
+    // A game's touch how-to, as it is with tilt live ("drag to move": "tilt to move").
+    words(s) {
+      return this.live ? s.replace(/\bdrag to (move|roll)\b/, "tilt to $1") : s;
+    },
     ask() {
       const D = window.DeviceOrientationEvent;
       if (!D || typeof D.requestPermission !== "function") return Promise.resolve(true);
@@ -414,6 +421,7 @@
   };
   window.addEventListener("deviceorientation", (e) => {
     if (e.gamma === null) return;
+    Tilt.heard = performance.now();
     const angle = (screen.orientation ? screen.orientation.angle : window.orientation) || 0;
     // Degrees leaning right, and tipping the top away, whichever way up the screen is.
     const side = angle === 270 || angle === -90;

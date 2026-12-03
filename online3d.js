@@ -41,11 +41,11 @@
 //                          snapshot s (so no longer predicted)
 //   predict(d, input, again)  one step of yours as the rules would take it
 //                          (others' shoves aside: the server's say comes
-//                          with the next snapshot); input { x, z, button, pull }.
+//                          with the next snapshot); input { x, z, button }.
 //                          `again`: replaying, so nothing it does is shown
 //                          twice. None: yours is mirrored as the others.
 //   setMe(d, st)           yours, as the server has it (the snapshot's m3)
-//   input(d)               your stick for a step, { x, y, button, pull }, if it
+//   input(d)               your stick for a step, { x, y, button }, if it
 //                          isn't the game's stick as read
 //   mine                   the event types predicting yours shows already
 //                          (the server's are then skipped for you)
@@ -228,9 +228,9 @@
       while (this.acc >= DT) {
         this.acc -= DT;
         const st = part.input ? part.input(this) : m.stick.read();
-        const input = { x: st.x, z: st.y, button: st.button, pull: st.pull };
+        const input = { x: st.x, z: st.y, button: st.button };
         o.seq++;
-        const sent = o.net.input(o.seq, { move: input.x, z: input.z, button: input.button, pull: input.pull });
+        const sent = o.net.input(o.seq, { move: input.x, z: input.z, button: input.button });
         if (sent && this.predicting()) {
           this.pending.push({ s: o.seq, input });
           if (this.pending.length > 120) this.pending.shift();

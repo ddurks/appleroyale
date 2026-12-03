@@ -107,13 +107,12 @@
       else if (m.t === "err" || m.t === "error") this.close(m.msg || m.message || m.code || "server error"); // (the server's refusals: "This world is full")
     }
 
-    // input: { move, button, pull } (Royale; pull, core.js's), or the 3D
-    // games' stick: { move (its x), z, button, pull }. True if accepted for sending and local prediction.
+    // input: { move, button } (Royale), or the 3D games' stick: { move (its
+    // x), z, button }. True if accepted for sending and local prediction.
     input(seq, input) {
       if (!this.joined || this.closed || this.ws.readyState !== WebSocket.OPEN || performance.now() - this.heardAt > STALL_MS) return false;
       const m = { t: "i", s: seq, m: input.move, b: input.button };
       if (input.z) m.z = input.z;
-      if (input.pull) m.p = input.pull;
       if (this.codec && this.codec.has("i")) this._sendRaw(this.codec.encode(m));
       else this._send(m);
       return true;

@@ -448,7 +448,7 @@
       this.boss.face.set("frown");
       this.puffs.hide();
       const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active && !this.online) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
+      if (this.active && !this.online) showBanner(`${NAME}\n${HOW_TO}\n${touch ? Tilt.words(GESTURES) : KEYS}`, true);
       this._hud();
     }
 
@@ -485,7 +485,7 @@
           this.acc -= DT;
           const s = this.read();
           for (const v of this.apples) (v.prevX = r.apples[v.i].x), (v.prevY = r.apples[v.i].y);
-          r.step(this.state === "play" ? [{ x: s.x, z: s.y, button: s.button, pull: s.pull }] : []);
+          r.step(this.state === "play" ? [{ x: s.x, z: s.y, button: s.button }] : []);
           this._events();
         }
         const f = this.acc / DT;
