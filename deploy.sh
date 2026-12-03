@@ -15,21 +15,24 @@ echo "==> Target bucket: s3://${BUCKET}"
 echo "==> Syncing assets (no-cache, ETag-revalidated)"
 aws s3 sync assets "s3://${BUCKET}/assets" --delete --cache-control "no-cache" --exclude "*.glb"
 
-# GLBs gzip to about half and S3 serves them as octet-stream, which
-# CloudFront won't compress: upload them pre-gzipped (-n: stable bytes/ETag).
-echo "==> Uploading GLBs (gzipped)"
+command -v brotli >/dev/null || { echo "!! brotli not found: brew install brotli" >&2; exit 1; }
+
+# S3 serves GLBs as octet-stream, which CloudFront won't compress: upload
+# them pre-compressed (stable bytes/ETag), brotli as the engine: smaller
+# than gzip -9 (title.glb by a third, apple.glb a fifth, the Draco trees a
+# little).
+echo "==> Uploading GLBs (brotli)"
 find assets -name "*.glb" | while read -r f; do
-  gzip -9nc "$f" | aws s3 cp - "s3://${BUCKET}/$f" --only-show-errors \
-    --content-encoding gzip --content-type model/gltf-binary --cache-control "no-cache"
+  brotli -q 11 -c "$f" | aws s3 cp - "s3://${BUCKET}/$f" --only-show-errors \
+    --content-encoding br --content-type model/gltf-binary --cache-control "no-cache"
 done
 
 # The engine, straight from node_modules (the page loads it from there too):
 # big and very compressible, so it goes up brotli-compressed, at about a
 # fifth of the size.
 echo "==> Uploading the engine (brotli)"
-command -v brotli >/dev/null || { echo "!! brotli not found: brew install brotli" >&2; exit 1; }
 npm install --silent # node_modules matches package-lock.json
-for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylonjs.loaders.min.js; do
+for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylon.glTF2FileLoader.min.js; do
   brotli -q 11 -c "$f" | aws s3 cp - "s3://${BUCKET}/$f" --only-show-errors \
     --content-encoding br --content-type application/javascript --cache-control "no-cache"
 done
