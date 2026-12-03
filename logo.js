@@ -22,6 +22,10 @@ const LOGO_EYE_MAX = [0.5, 0.35];
 const LOGO_EYE_DEPTH = 450;
 const LOGO_EYE_LERP = 10;
 const LOGO_TAP_LOOK = 1000; // ms
+// Tapped (poke): it swells by LOGO_POKE and back over LOGO_POKE_TIME (s),
+// pulling a face.
+const LOGO_POKE = 0.3;
+const LOGO_POKE_TIME = 0.35;
 // The fall (heights as shares of the view's, durations in seconds): the
 // apple squashes and shrinks, hops, rides down and, in the last part of the
 // ride, falls to its spot, landing at FALL_TIME; then (Royale) bounces twice
@@ -71,6 +75,7 @@ class Logo {
     for (const ag of this.apple.inst.animationGroups) ag.stop();
     this.idle = this.apple.inst.animationGroups.find((ag) => ag.name.toLowerCase().includes("idle"));
     this.scale = 1;
+    this.pokeT = LOGO_POKE_TIME; // since it was last tapped
     this._bindEyes(scene);
     this.show(false);
   }
@@ -123,6 +128,27 @@ class Logo {
     this.lookTo.pitch = turn(dy, LOGO_EYE_MAX[1]);
   }
 
+  // Whether client point (x, y) is on the apple.
+  hit(x, y) {
+    if (!this.root.isEnabled()) return false;
+    const cam = this.camera;
+    const box = cam.getEngine().getRenderingCanvas().getBoundingClientRect();
+    const perPx = (cam.orthoTop - cam.orthoBottom) / box.height;
+    const { min, max } = this.apple.node.getHierarchyBoundingVectors();
+    const px = (wx) => box.left + (wx - cam.position.x - cam.orthoLeft) / perPx;
+    const py = (wy) => box.top + (cam.position.y + cam.orthoTop - wy) / perPx;
+    return x >= px(min.x) && x <= px(max.x) && y >= py(max.y) && y <= py(min.y);
+  }
+
+  // Tapped: a swell and a face (another than the last).
+  poke() {
+    this.pokeT = 0;
+    const others = FACES.filter((f) => f !== this.lastFace);
+    this.lastFace = others[Math.floor(Math.random() * others.length)];
+    this.face.set(this.lastFace);
+    this.faceT = LOGO_FACE_HOLD;
+  }
+
   show(on) {
     this.root.setEnabled(on);
     if (!this.idle) return;
@@ -136,6 +162,7 @@ class Logo {
   }
 
   update(dt) {
+    this.pokeT += dt;
     this._layout();
     // Where the apple is in its idle: 0 standing tall, ½ crouched lowest.
     const a = this.idle && this.idle.animatables[0];
@@ -252,7 +279,8 @@ class Logo {
     const blockTop = (top + bottom) / 2 + (s * tall) / 2;
     const wordsMid = blockTop - (s * w.h * (1 + LOGO_PULSE)) / 2;
     w.node.position.set(cam.position.x, wordsMid - s * w.mid, 0);
-    const k = (s * w.h * LOGO_APPLE_H) / this.apple.h;
+    const poke = this.pokeT < LOGO_POKE_TIME ? LOGO_POKE * Math.sin((Math.PI * this.pokeT) / LOGO_POKE_TIME) : 0;
+    const k = ((s * w.h * LOGO_APPLE_H) / this.apple.h) * (1 + poke); // (swelling from where it stands)
     this.apple.node.scaling.setAll(k);
     this.apple.node.position.set(cam.position.x, blockTop - s * tall - k * (this.apple.mid - this.apple.h / 2), 0);
   }

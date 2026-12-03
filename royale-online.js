@@ -8,6 +8,7 @@
 "use strict";
 
 // Why a room couldn't be joined (net.js onNoRoom), on the title.
+const OUT_OF_DATE = "This page is out of date — reload it to play online.";
 const NO_ROOM = {
   none: "There's no lobby with that code.",
   full: "That lobby's full.",
@@ -106,6 +107,7 @@ Object.assign(Game.prototype, {
   // Connect, and into a room (entry: net.js's). We stay on the menu till the
   // server says what we're in (_onlineView).
   _goOnline(entry, btn) {
+    this._onlineError("");
     const name = this.playerName || "Apple";
     // Each online game's rules fingerprint, in GAME_ORDER, the clouds', then
     // the protocol's version: the server's `hi` must say the same.
@@ -133,17 +135,39 @@ Object.assign(Game.prototype, {
       name,
       this.colour,
       {
-        onHello: live((rules) => rules !== o.rules && this._goOffline("This page is out of date — reload it to play online.")),
+        onHello: live((rules) => {
+          if (rules === o.rules) return;
+          console.warn(`Rules differ: this page ${o.rules}, the server ${rules}`);
+          this._goOffline(OUT_OF_DATE);
+        }),
         onRoom: live((rm) => this._onRoom(rm)),
         onNoRoom: live((why, rejoining) => this._goOffline(rejoining ? "Your lobby's gone." : NO_ROOM[why])),
         onSnapshot: live((s) => this._onSnapshot(s)),
         onReconnecting: live(() => (o.reconnecting = true)),
-        onClose: live((reason) => this._goOffline(`Offline: ${reason}.`)),
+        onClose: live((reason) => this._goOffline(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),
       },
       entry,
     );
   },
 
+  // Why online didn't work, in red under Apple Royale online ("" to clear):
+  // the page out of date, with a reload that's sure to fetch it afresh.
+  _onlineError(message) {
+    const el = document.getElementById("onlineErr");
+    el.textContent = message;
+    if (message !== OUT_OF_DATE) return;
+    const reload = document.createElement("button");
+    reload.textContent = "Reload";
+    reload.onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.set("fresh", Date.now().toString(36)); // (an address the browser hasn't kept)
+      location.replace(url);
+    };
+    el.append(reload);
+  },
+
+  // Online's gone (`message`, why). From the menu, the Multiplayer screen
+  // stays, the why under Apple Royale online; from a game, back up to it.
   _goOffline(message) {
     const o = this.online;
     if (!o) return;
@@ -153,12 +177,12 @@ Object.assign(Game.prototype, {
     if (!o.view || o.room) this.invite = null; // (tried, or in: not again)
     this._renderRoom();
     this.input.consumeRestart(); // a press from online doesn't restart offline
+    const multi = this.selectKind === "multi";
+    if (message && multi) this._onlineError(message);
     if (!o.view) {
-      // Still on the menu: back to the title, with why.
-      this._closeSelect();
-      document.getElementById("titlemsg").textContent = message || "";
-    } else if (this.solo) this._leaveSolo(message);
-    else this._beginAscent(message);
+      if (!multi) document.getElementById("titlemsg").textContent = message || ""; // (an invite, straight from the title)
+    } else if (this.solo) this._leaveSolo(multi ? undefined : message);
+    else this._beginAscent(multi ? undefined : message);
     this.humanIdx = Math.floor(NUM_APPLES / 2);
   },
 

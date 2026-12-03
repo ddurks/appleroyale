@@ -24,14 +24,15 @@
           <!-- The screen's name, made as the logo's words (tools/title-images.js). -->
           <img id="gamesTitle" alt="" />
           <div id="me">
-            <button data-step="-1" aria-label="Previous apple colour">&lsaquo;</button>
+            <button data-step="-1" aria-label="Previous apple colour"><i></i></button>
             <img id="meApple" alt="" />
-            <button data-step="1" aria-label="Next apple colour">&rsaquo;</button>
+            <button data-step="1" aria-label="Next apple colour"><i></i></button>
             <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name" />
           </div>
           <p class="caption" id="practiceCap">vs. bots</p>
           <p class="caption" id="publicCap">Public servers</p>
           <div class="play" id="online"></div>
+          <p id="onlineErr" role="alert"></p>
           <p class="caption" id="privateCap">Private servers</p>
           <div class="play" id="rooms"></div>
           <div class="play" id="toPractice"></div>

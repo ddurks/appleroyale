@@ -215,6 +215,9 @@ class Game {
     // A friend's lobby to join, from an invite (?room=CODE): the multiplayer
     // screen opens online with a button for it.
     this.invite = (new URLSearchParams(location.search).get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || null;
+    // (?fresh: an out-of-date page's reload, done; not kept in the address.)
+    const here = new URL(location.href);
+    if (here.searchParams.has("fresh")) here.searchParams.delete("fresh"), history.replaceState(null, "", here);
     this.solos = {}; // the solo and 3D party games built so far, by id (_buildSolo)
     this.logoIn = null; // how far the logo has faded in (_fadeLogoIn); null once it's all there
     window.addEventListener("keydown", (e) => {
@@ -279,9 +282,19 @@ class Game {
     this.colour = appleColour();
     document.getElementById("me").addEventListener("click", (e) => {
       const el = e.target.closest("[data-step]");
-      if (el && this.state === "select") this._setColour(this.colour + +el.dataset.step);
+      if (!el || this.state !== "select") return;
+      this._setColour(this.colour + +el.dataset.step);
+      el.classList.remove("pop");
+      void el.offsetWidth; // (again from the start, pressed quickly)
+      el.classList.add("pop");
     });
     this._showColour();
+    // An easter egg: the title's apple, tapped, takes the next colour.
+    window.addEventListener("click", (e) => {
+      if (this.state !== "title" || !this.logo || e.target.closest("button, input, a") || !this.logo.hit(e.clientX, e.clientY)) return;
+      this._setColour(this.colour + 1);
+      this.logo.poke();
+    });
 
     // Your name: on the multiplayer screen; shown under your apple.
     this.playerName = store.get(NAME_KEY, "");
