@@ -70,17 +70,21 @@
   // deepening as the moment nears.
   const SHADE = new BABYLON.Color3(1, 0.72, 0.15);
 
-  // What's over the play on a tall screen fading into the sky (as Apple
-  // Copter's boughs do): each pixel mixed toward the fog's colour (the
-  // sky's; the fog itself set too far off to be seen) by how high it's
-  // seen at the stage (z 0) from the camera, so near and far fade along
-  // the same line; `at()` is [camera y, camera z, from, to]. (The colour's
-  // `finalColor` in a PBR material's shader, `color` in a standard one's.)
+  // The trees over the play on a tall screen fading out (as Apple Copter's
+  // boughs do, copter.js SkyFade), the real sky and clouds behind showing
+  // through: each pixel more see-through by how high it's seen at the
+  // stage (z 0) from the camera, so near and far fade along the same line;
+  // `at()` is [camera y, camera z, from, to]. Blended, still writing depth.
+  // (The colour's `finalColor` in a PBR material's shader, `color` in a
+  // standard one's.)
   class SkyFade extends BABYLON.MaterialPluginBase {
     constructor(material, at) {
       super(material, "BigAppleSkyFade", 200, { BIGAPPLE_SKYFADE: false });
       this.at = at;
       this.colour = material instanceof BABYLON.PBRMaterial ? "finalColor" : "color";
+      const test = material.transparencyMode === BABYLON.Material.MATERIAL_ALPHATEST;
+      material.transparencyMode = test ? BABYLON.Material.MATERIAL_ALPHATESTANDBLEND : BABYLON.Material.MATERIAL_ALPHABLEND;
+      material.forceDepthWrite = true;
       this._enable(true);
     }
 
@@ -104,11 +108,9 @@
     getCustomCode(shaderType) {
       if (shaderType !== "fragment") return null;
       return {
-        CUSTOM_FRAGMENT_BEFORE_FOG: `
-        #ifdef FOG
+        CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
         float skySeen = skyFadeAt.x + (vPositionW.y - skyFadeAt.x) * -skyFadeAt.y / (vPositionW.z - skyFadeAt.y);
-        ${this.colour}.rgb = mix(${this.colour}.rgb, vFogColor, smoothstep(skyFadeAt.z, skyFadeAt.w, skySeen));
-        #endif
+        ${this.colour}.a *= 1.0 - smoothstep(skyFadeAt.z, skyFadeAt.w, skySeen);
         `,
       };
     }
@@ -188,14 +190,9 @@
       this.bark = tree.materials.find((m) => /bark/.test(m.name));
       this.ledges = [];
       this.clouds = new Clouds(scene, { band: () => this.sky, z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.5 });
-      // The trees and clouds over the play fading into the sky (SkyFade),
-      // its colour the fog's: fog too far off to be seen otherwise.
-      scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
-      scene.fogColor = new BABYLON.Color3(SKY.r, SKY.g, SKY.b);
-      scene.fogStart = 1e4;
-      scene.fogEnd = 2e4;
+      // The trees over the play fading out (SkyFade); the clouds as ever.
       const fade = () => [this.camera.position.y, this.camera.position.z, ...this.skyFade];
-      for (const m of [...tree.materials, this.clouds.clouds[0].mesh.material]) new SkyFade(m, fade);
+      for (const m of tree.materials) new SkyFade(m, fade);
       this._aim(0);
       this._cull();
       this.clouds.scatter();
