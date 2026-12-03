@@ -314,6 +314,7 @@
     // face, its shadow and its arrow; yours with the yellow cone over it.
     _addApple(container, i) {
       const rig = rigApple(this.scene, container, "sumo", i);
+      NameTags.above(rig.root); // (over the names)
       // Rolling: turned about its middle (R up), between its place and its facing.
       const roll = new BABYLON.TransformNode(`sumoRoll${i}`, this.scene);
       roll.parent = rig.node;

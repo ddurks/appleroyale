@@ -412,6 +412,7 @@
         yaw.parent = node;
         const root = inst.rootNodes[0];
         root.parent = yaw;
+        NameTags.above(root); // (over the names)
         for (const m of root.getChildMeshes(false)) m.isPickable = false;
         const anims = {};
         for (const ag of inst.animationGroups) {

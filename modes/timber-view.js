@@ -308,6 +308,7 @@
         yaw.parent = node;
         const root = inst.rootNodes[0];
         root.parent = yaw;
+        NameTags.above(root); // (over the names)
         for (const m of root.getChildMeshes(false)) {
           m.isPickable = false;
           if (i === 0) m.renderingGroupId = 1; // yours, never hidden under a tree

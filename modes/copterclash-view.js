@@ -142,6 +142,7 @@
       const inst = container.instantiateModelsToScene((n) => `copterclash${i}_${n}`, false);
       const root = inst.rootNodes[0];
       root.parent = node;
+      NameTags.above(root); // (over the names)
       root.position.y = -APPLE_R * SIZE;
       root.scaling.scaleInPlace(SIZE); // (the cone over yours stays full size)
       for (const ag of inst.animationGroups) ag.stop();

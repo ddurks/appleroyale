@@ -308,8 +308,7 @@ class Game {
         if (e.key === "Enter" || e.key === "Escape") this.nameEl.blur();
       });
     }
-    this.namesEl = document.getElementById("names");
-    this.labels = []; // name label element per apple view
+    this.labels = null; // each apple view's name (arena3d.js NameTags, made with the scene's first)
 
     window.royale = this; // handy for debugging in the console
 
@@ -527,8 +526,7 @@ class Game {
   }
 
   _clearLabels() {
-    for (const el of this.labels) el.remove();
-    this.labels = [];
+    if (this.labels) this.labels.hideFrom(0);
   }
 
   // A local lobby, for Royale.

@@ -129,6 +129,7 @@ class AppleView {
     this.squashNode.position.set(0, -0.6, 0);
     this.root.parent = this.squashNode;
     for (const m of this.root.getChildMeshes(false)) m.renderingGroupId = 2;
+    NameTags.above(this.root); // (over the names: arena3d.js)
     // Each apple gets its own face material so expressions don't sync up.
     this.faceSwap = new Face(this.root, this.game.faceTextures, `face${this.index}`);
     this.paint();

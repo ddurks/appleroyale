@@ -143,6 +143,7 @@
       for (const ag of inst.animationGroups) ag.stop();
       const root = inst.rootNodes[0];
       root.parent = spin;
+      NameTags.above(root); // (over the names, as the bumper)
       root.scaling.scaleInPlace(R / MODEL_R);
       root.position.y = (-APPLE_R * R) / MODEL_R;
       const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
@@ -152,6 +153,7 @@
       };
 
       const rig = rigApple(scene, container, "juggleBump", i, { yaw: false, idle: false });
+      NameTags.above(rig.root);
       rig.root.position.y = -APPLE_R;
       const v = {
         i, node, spin, body, red: body.material,
