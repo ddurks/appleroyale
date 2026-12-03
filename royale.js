@@ -75,11 +75,10 @@ const LOBBY_GRASS_REACH = 32; // at most this far either side of the middle
 const CLOUD_W = [2.5, 9]; // world-unit widths, farthest (lowest) to nearest (highest)
 const CLOUD_SPEED = [0.35, 1.5]; // units/s, likewise
 const NAME_KEY = "appleRoyale.name";
-const TILT_KEY = "appleRoyale.tilt"; // steering by tilt (arena3d.js Tilt) in every game, or not
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
-  isTouch() ? Tilt.words("drag to move · tap or flick up to jump\npull down to charge, let go to launch\nswipe down to pound") : "A/D to move · Space to jump\nhold to charge · in the air to pound";
+  isTouch() ? `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to jump\nhold to charge · in the air to pound` : "A/D to move · Space to jump\nhold to charge · in the air to pound";
 
 // A key pressed while typing in the name box.
 const typing = (e) => e.target && e.target.tagName === "INPUT";
@@ -117,28 +116,10 @@ class InputManager {
     });
     window.addEventListener("keyup", (e) => this._key(e.code, false));
 
-    // The pad (arena3d.js Stick): drag to move, tap to jump, hold (or stop
-    // a drag and hold) to charge; a flick up jumps, one down pounds in the
-    // air, the drag going on as it was (steered only across). A finger in
-    // the air never pounds (a tap there jumps as you land). A tap or hold
-    // lifted from a run runs on through the jump. A touch also restarts a
-    // finished round.
+    // The pad (arena3d.js Stick): tilt (or ◀ ▶) to move, a finger anywhere
+    // the button, as Space. A touch also restarts a finished round.
     const canvas = document.getElementById("renderCanvas");
-    this.you = () => null; // your apple (core.js), for the flicks; set by Game
-    this.stick = new Stick(canvas, {
-      hold: true,
-      across: true,
-      pull: true,
-      airborne: () => {
-        const a = this.you();
-        return !!a && !a.grounded && !(a.coyote > 0);
-      },
-      onFlick: (dir) => {
-        const a = this.you();
-        const onBranch = a && (a.grounded || a.coyote > 0);
-        if (a && (dir > 0 ? onBranch : !onBranch)) this._jumpReq = true;
-      },
-    });
+    this.stick = new Stick(canvas, { arrows: true });
     canvas.addEventListener("pointerdown", () => (this._restartReq = true));
   }
 
@@ -179,10 +160,6 @@ class Game {
     this.engine = new BABYLON.Engine(canvas, true);
     Object.assign(this, makeScene(this.engine));
     this.input = new InputManager();
-    this.input.you = () => {
-      const v = this.views[this.humanIdx];
-      return v && v.core.alive ? v.core : null;
-    };
 
     this.round = null; // the core round (core.js); also the bots' `world`
     this.views = []; // AppleView per core apple
@@ -260,18 +237,13 @@ class Game {
       const el = e.target.closest("[data-tier]");
       if (el) this._setDifficulty(+el.dataset.tier);
     });
-    // Drag or tilt (touch screens).
-    document.getElementById("controls").addEventListener("click", (e) => {
-      const el = e.target.closest("[data-ctl]");
-      if (el) this._setTilt(el.dataset.ctl === "tilt");
-    });
     // Menu, top left: its own element (the canvas is the pad).
     this.menuBtn = document.getElementById("menuBtn");
     this.menuBtn.addEventListener("click", () => this._menu());
 
-    // Tilt, if it was on last time (iOS is asked again when a game is
-    // picked: _pickGame).
-    if (store.get(TILT_KEY) && isTouch()) this._applyTilt(true);
+    // Tilt steers the games steered across on a touch screen (iOS is asked
+    // when a game is picked: _pickGame); where it can't, ◀ ▶ (arena3d.js Stick).
+    Tilt.on = isTouch();
 
     // Your apple's colour: the arrows either side of it on the multiplayer screen.
     this.colour = appleColour();

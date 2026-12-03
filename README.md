@@ -85,21 +85,13 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
     can't move while crouching, and a ground-pound onto you cancels it.
   - Press in the air → ground-pound. Keep holding through the landing and
     the charge starts as you touch down; release to launch.
-- On touch screens (or with a mouse), no buttons: the whole view is the
-  pad, as in every game in the tree (`Stick` in `arena3d.js`). Drag
-  anywhere to move (the stick is where the thumb landed, and follows it
-  past full speed); tap to jump; pull down mid-drag (a slingshot), or hold
-  still (or stop a drag and hold), to charge, the longer the higher; back
-  up a little, or lift, to launch, the way you were going; flick up to
-  jump, down to pound. A finger in
-  the air never pounds: a tap there jumps as you land. A charge fills a ring
-  round your apple. A tap also restarts. Portrait phones zoom out so the
-  whole field is visible.
-- **Tilt** (at the top in a lobby or a round, touch screens only; one
-  choice for every game): lean the phone to move, faster the further you
-  lean; a drag still works, and taps, holds and flicks still act. Needs
-  https (iOS asks permission when you pick it, and again as a game is
-  picked).
+- On touch screens, as on a keyboard (`Stick` in `arena3d.js`, `arrows`;
+  Big Apple's the same): lean the phone to move, faster the further you
+  lean; a finger anywhere on the view is Space, held till it lifts (a drag
+  never steers). Tilt needs https (iOS asks as a game is picked); without
+  it, ◀ ▶ in the bottom left steer, one thumb sliding across them. A
+  charge fills a ring round your apple. A tap also restarts. Portrait
+  phones zoom out so the whole field is visible.
 - Bounce into another apple → you bounce off each other.
 - Land on another apple's **head** → you bounce up and they get squished flat
   and knocked down. Ground-pound onto a head for a harder knockdown.
@@ -147,9 +139,8 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   own lobby. Played out, it's on to the next (the same, or at random
   another). Single player's is Apple Toss, Apple Run, Apple Ninja, Apple Maze, Apple
   Copter and Apple Flight (the
-  first time, they load; `SOLOS` in `royale.js`). On touch screens,
-  controls **Drag / Tilt** show in lobbies and rounds, for every
-  game, and in Apple Flight; remembered.
+  first time, they load; `SOLOS` in `royale.js`). On touch screens, Branch Climber, Big Apple and
+  Apple Flight steer by tilt; the 3D games by a drag.
   **Menu** (or **Esc**) in a lobby goes back. The 3D title is `assets/title.glb`, built
   from the font by `tools/title_glb.py` (see its header). The bots run
   the trained policy in `bots.js` (see `bots/TIERS.md`).
@@ -168,7 +159,8 @@ with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
 Royale (`NameTags`), the bots in Royale's colours (`otherColour` in
 `common.js`), and Royale's words at the end (`wonWords`: tap, or **R**, to
-play again). Drag, tilt, or use WASD/arrows to move. Each game explains its action control. Each file's rules run headless in node (`module.exports`), with no
+play again). Drag, or use WASD/arrows, to move (tilt never steers them:
+too fiddly in every direction). Each game explains its action control. Each file's rules run headless in node (`module.exports`), with no
 Babylon, in fixed steps, and were tuned by playing bots against exploit
 bots.
 
@@ -312,7 +304,7 @@ another model exported over it just works.
 maze of low walls with holes in the floor, seen from above. Tilt the phone
 to roll it into the basket; the box stays still on the screen, over a sky
 of drifting clouds, and only the apple feels the tilt. The tilt (`Tilt` in
-`arena3d.js`, whatever the drag/tilt setting) tips from how the phone is
+`arena3d.js`) tips from how the phone is
 held as each level starts; iOS is asked for it by the tap that starts the
 game. Without a tilt sensor: the arrow keys or WASD, or drag on the
 screen (70 px is all the way). The apple rolls in fixed steps, slowed by
@@ -357,9 +349,8 @@ together about the stem. Behind: the field, a row of Apple Toss's trees
 
 `flight.js` (**Flight** under single player): the helicopter apple seen
 from behind, flying on by itself low over the grass through a wood
-without end, between the trunks and under the crowns. You only steer, left and right: lean the phone (when
-**Tilt** is chosen: the Drag / Tilt choice shows at the top here too, and
-iOS is asked by the tap that picks the game), or drag a finger left or
+without end, between the trunks and under the crowns. You only steer, left and right: lean the phone (on a
+touch screen; iOS is asked by the tap that picks the game), or drag a finger left or
 right from wherever it went down (60 px is a full turn; dragged on past
 that, its middle comes along, so turning back is never far), or the arrow
 keys or **A** and **D**. Steering sets how fast it goes across (11 a
@@ -635,8 +626,8 @@ before and after, and compare).
   keeps pictures): `node tools/gesture-check.js` (real mouse and touch
   swipes, drags and Space in Stump Sumo and Leaf Snatch practice),
   `node tools/one-finger-check.js` (one finger only, on a touch screen:
-  Timber!'s hop and Branch Climber's jumps on the run, a tilt run through
-  a tap, One of the Bunch's lunge), `node tools/balance-touch-check.js`,
+  Timber!'s hop and that tilt doesn't steer it, Branch Climber's and Big
+  Apple's tilt, taps, charge, pound and ◀ ▶, One of the Bunch's lunge), `node tools/balance-touch-check.js`,
   `node tools/scene-fail-check.js` (a scene's asset failing to load: the
   menu, the next game built ahead, the rematch), and with a server
   `SERVER=… node tools/stall-check.js` (a swipe through a stalled

@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════
-// Apple Royale's title and menus: the difficulty and controls, the fall
+// Apple Royale's title and menus: the difficulty, the fall
 // to the lobby and the rise back up, picking a game, and the solo games.
 // ═══════════════════════════════════════════════════════════════════════
 
@@ -69,26 +69,11 @@ Object.assign(Game.prototype, {
     return ids[Math.floor(Math.random() * ids.length)];
   },
 
-  _setTilt(on) {
-    if (on) Tilt.ask().then((ok) => this._applyTilt(ok));
-    else this._applyTilt(false);
-  },
-
-  // With tilt on, leaning the phone steers in every game (tipped from how
-  // it's held now); a drag still steers too, and taps, holds and flicks act.
-  _applyTilt(on) {
-    Tilt.on = on;
-    Tilt.calibrate();
-    store.set(TILT_KEY, on ? "1" : "");
-    this._renderTitleMenu();
-  },
-
-  // The radio groups: the bots' difficulty, and the controls.
+  // The radio group: the bots' difficulty.
   _renderTitleMenu() {
     const radio = (attr, opts, on) =>
       opts.map(([v, label]) => `<button data-${attr}="${v}" role="radio" aria-checked="${v === on}">${label}</button>`).join("");
     document.getElementById("tiers").innerHTML = radio("tier", BOT_TIERS.map((t, i) => [String(i), t.name]), String(this.difficulty));
-    document.getElementById("controls").innerHTML = radio("ctl", [["drag", "Drag"], ["tilt", "Tilt"]], Tilt.on ? "tilt" : "drag");
   },
 
   // ── Title ──────────────────────────────────────────────────────────
@@ -369,7 +354,7 @@ Object.assign(Game.prototype, {
   async _pickGame(id, btn) {
     if (this.soloLoading) return;
     // Tilting: the tap that got here is iOS's leave to ask for it.
-    if (Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false));
+    if (Tilt.on) Tilt.ask(); // (refused: ◀ ▶ steer, arena3d.js Stick)
     if (id === "practice") return this._openSelect("practice");
     if (["online", "private", "code", "join"].includes(id)) return this._pickOnline(id, btn);
     this.pick = id;
@@ -402,7 +387,7 @@ Object.assign(Game.prototype, {
   async _playSolo(kind, btn) {
     if (this.soloLoading) return;
     if (kind === "maze") Tilt.ask(); // steered by tilting: the tap that got here is iOS's leave to ask
-    if (kind === "flight" && Tilt.on) Tilt.ask().then((ok) => ok || this._applyTilt(false)); // (as _pickGame)
+    if (kind === "flight" && Tilt.on) Tilt.ask(); // (as _pickGame)
     if (!this.solos[kind] && (!(await this._buildBusy(kind, btn)) || this.state !== "select")) return;
     const band = this._logoBand();
     this.fader.from(this.scene, this.camera, [this.logo.root]);

@@ -6,21 +6,12 @@
 //   timber   run (a drag), lift, tap: a hop, and you run on through it
 //            (the Stick's sticky carry), landing near full speed; then,
 //            left alone, you stop
-//   timber   tilt steering (Tilt on, leaning right): a tap hops and the
-//            run never stops (a still finger leaves the tilt be)
-//   royale   run, and flick up without lifting: a jump, the run going on
-//            as it was
-//   royale   run, lift, tap: a jump on the run
-//   royale   run, lift, come back down and hold, let go: a charged jump
-//            that goes on the way you ran
+//   timber   tilt live, leaning right: it doesn't steer (a drag does)
+//   royale   tilting right: a tap jumps on the run, a hold charges
+//            higher; a drag never steers; a tap in the air pounds; no
+//            tilt: ◀ ▶ shown, ▶ runs right
 //   bunch    shuffle, lift, tap: a lunge the way you went
-//   royale   run, stop (back to the middle) and hold, let go: a charged jump
-//   royale   run, pull down and hold, back up a little: a high jump on the run
-//   royale   tilt live: a drag doesn't steer; a flick up still jumps
-//   royale   flick up, then a tap in the air just before landing: no
-//            pound, a jump as it lands
-//   bigapple as royale's (its rules are Branch Climber's), and a flick
-//            down in the air pounds
+//   bigapple as royale's (its rules are Branch Climber's)
 //
 // No server needed. Each game's round is held before it starts (the
 // others out of the way), your apple put back in its place before each.
@@ -205,58 +196,41 @@ const HOME = {
           check(l.air > 8, `timber: …a long hop on the run (${l.air.toFixed(1)} u in the air)`);
         }
         check(hop[hop.length - 1].v < 0.5, `timber: left alone after, it stops (${hop[hop.length - 1].v.toFixed(2)} u/s)`);
-        // Tilt: steered by leaning right, a finger only taps.
-        await t.run("Tilt.on = true, Tilt.x = 1, Tilt.y = 0");
-        const tilt = await play("tilt right, tap", async () => {
-          await sleep(600);
-          await finger(t, mid, [{ hold: 80 }]);
-          await sleep(800);
-          await t.run("Tilt.on = false, Tilt.x = 0");
-        }, 300);
-        const tl = landing(tilt);
-        const run0 = tilt.findIndex((s) => s.v > 0.95 * SPEED);
-        const tl1 = tl ? tl.at + tilt.slice(tl.at).findIndex((s) => !s.jump) : 0;
-        const slowest = Math.min(...tilt.slice(run0, tl1 + 1).map((s) => s.v));
-        check(!!tl && run0 >= 0 && slowest > 0.9 * SPEED, `timber: tilting, a tap hops and the run never slows (slowest ${slowest.toFixed(1)} u/s once running)`);
+        // Tilt never steers it (steered every way: a drag does).
+        await t.run("Tilt.on = true, Tilt.x = 1, Tilt.y = 0, Tilt.heard = 1e15");
+        const tilt = await play("tilt right, tap", () => finger(t, mid, [{ hold: 80 }]), 900);
+        await t.run("Tilt.on = false, Tilt.x = 0, Tilt.heard = -Infinity");
+        check(Math.max(...tilt.map((s) => s.v)) < 0.5, `timber: tilting doesn't steer (fastest ${Math.max(...tilt.map((s) => s.v)).toFixed(1)} u/s)`);
       }
 
       if (game === "royale" || game === "bigapple") {
-        const flick = await play("run, flick up without lifting", () => finger(t, mid, [run, { hold: 300 }, { dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 1000 }]), 300);
-        const lf = landing(flick);
-        check(!!lf, `${game}: a flick up mid-drag jumps`);
-        if (lf) check(flick.slice(lf.at - 5, lf.at + 40).every((s) => s.vx > 6), `${game}: …and runs on as it was, through the jump (slowest ${Math.min(...flick.slice(lf.at - 5, lf.at + 40).map((s) => s.vx)).toFixed(1)} u/s)`);
-        const tap = await play("run, lift, tap", () => finger(t, mid, [run, { hold: 300 }, { up: 70 }, { hold: 80 }]), 1700);
+        // Tilt live, leaning right: it runs; a finger anywhere is Space.
+        await t.run("Tilt.on = true, Tilt.x = 1, Tilt.y = 0, Tilt.heard = 1e15");
+        const tap = await play("tilt right, tap", async () => {
+          await sleep(400);
+          await finger(t, mid, [{ hold: 60 }]);
+        }, 1400);
         const lt = landing(tap);
-        check(!!lt, `${game}: run, lift and tap jumps`);
+        check(!!lt, `${game}: tilting, a tap jumps`);
         if (lt) check(tap.slice(lt.at + 2, lt.at + 25).every((s) => s.vx > 5), `${game}: …and runs on in the air (slowest ${Math.min(...tap.slice(lt.at + 2, lt.at + 25).map((s) => s.vx)).toFixed(1)} u/s)`);
-        const charge = await play("run, lift, hold, let go", () => finger(t, mid, [run, { hold: 300 }, { up: 70 }, { hold: 700 }]), 2000);
-        const lc = landing(charge);
+        const charge = await play("tilt right, hold, let go", async () => {
+          await sleep(400);
+          await finger(t, mid, [{ hold: 700 }]);
+        }, 2400);
         const top = Math.max(...charge.map((s) => s.vy));
-        check(!!lc && top > 12 * 1.3, `${game}: a hold charges and launches higher (${top.toFixed(1)} up, a plain jump's 12)`);
-        if (lc) check(charge.slice(lc.at + 2, lc.at + 25).every((s) => s.vx > 5), `${game}: …and goes on the way you ran (slowest ${Math.min(...charge.slice(lc.at + 2, lc.at + 25).map((s) => s.vx)).toFixed(1)} u/s in the air)`);
-        const stop = await play("run, stop, hold, let go", () => finger(t, mid, [run, { hold: 300 }, { dx: -56, dy: 0, ms: 150, steps: 5 }, { hold: 1000 }]), 2000); // (back STICK_R: the stick followed the finger past it)
-        const ts = Math.max(...stop.map((s) => s.vy));
-        check(!!landing(stop) && ts > 12 * 1.3, `${game}: a drag stopped and held charges (${ts.toFixed(1)} up, a plain jump's 12)`);
-        const pull = await play("run, pull down, hold, back up", () => finger(t, mid, [run, { hold: 200 }, { dx: 0, dy: 60, ms: 100, steps: 4 }, { hold: 700 }, { dx: 0, dy: -20, ms: 40, steps: 2 }, { hold: 900 }]), 1500);
-        const lp = landing(pull);
-        const pt = Math.max(...pull.map((s) => s.vy));
-        check(!!lp && pt > 12 * 1.4, `${game}: a pull down mid-run, held, let go, launches high (${pt.toFixed(1)} up, a plain jump's 12)`);
-        if (lp) check(pull.slice(lp.at - 20, lp.at).every((s) => Math.abs(s.vx) < 0.05), `${game}: …standing still while it charges`);
-        if (lp) check(pull.slice(lp.at + 2, lp.at + 25).every((s) => s.vx > 5), `${game}: …and on the way it ran, in the air`);
-        const regrip = await play("flick up, tap in the air", () => finger(t, mid, [{ dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 1000 }, { up: 60 }, { hold: 60 }]), 1800);
-        const hops = regrip.filter((s, i) => i && s.jump && !regrip[i - 1].jump).length;
-        check(!regrip.some((s) => s.pounding), `${game}: a tap in the air doesn't pound`);
-        check(hops === 2, `${game}: …it jumps again as it lands (${hops} jumps)`);
-        // Tilt live (and level): a drag doesn't steer, a flick up still jumps.
-        await t.run("Tilt.on = true, Tilt.x = Tilt.y = 0, Tilt.heard = 1e15");
-        const tilted = await play("tilt live: drag, flick up", () => finger(t, mid, [run, { hold: 300 }, { dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 300 }]), 1500);
+        check(top > 12 * 1.3, `${game}: a hold charges and launches higher (${top.toFixed(1)} up, a plain jump's 12)`);
+        await t.run("Tilt.x = 0");
+        const drag = await play("tilt level: drag", () => finger(t, mid, [run, { hold: 400 }]), 300);
+        check(Math.max(...drag.map((s) => s.v)) < 0.5, `${game}: a drag never steers (fastest ${Math.max(...drag.map((s) => s.v)).toFixed(1)} u/s)`);
+        check(!(await t.run(`document.querySelector(".arrows.on") !== null`)), `${game}: no ◀ ▶ with tilt live`);
+        const pound = await play("tap, tap in the air", () => finger(t, mid, [{ hold: 60 }, { up: 250 }, { hold: 60 }]), 1200);
+        check(pound.some((s) => s.pounding), `${game}: a tap in the air pounds`);
+        // No tilt: ◀ ▶ steer.
         await t.run("Tilt.on = false, Tilt.heard = -Infinity");
-        check(Math.max(...tilted.map((s) => s.v)) < 0.1, `${game}: with tilt live a drag doesn't steer (fastest ${Math.max(...tilted.map((s) => s.v)).toFixed(1)} u/s)`);
-        check(!!landing(tilted), `${game}: …and a flick up still jumps`);
-        if (game === "bigapple") {
-          const pound = await play("flick up, then down in the air", () => finger(t, mid, [{ dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 250 }, { dx: 0, dy: 120, ms: 60, steps: 3 }]), 1200);
-          check(pound.some((s) => s.pounding), `bigapple: a flick down in the air pounds`);
-        }
+        await t.until(`document.querySelector(".arrows.on") !== null`, "◀ ▶ shown without tilt", 5);
+        const right = await t.middle(".arrows.on b + b");
+        const arrow = await play("hold ▶", () => finger(t, right, [{ hold: 600 }]), 200);
+        check(Math.max(...arrow.map((s) => s.vx)) > 5 && !arrow.some((s) => s.jump), `${game}: ▶ runs right, and isn't the button (fastest ${Math.max(...arrow.map((s) => s.vx)).toFixed(1)} u/s)`);
       }
 
       if (game === "bunch") {

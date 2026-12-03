@@ -746,7 +746,7 @@
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${touch ? Tilt.words(GESTURES) : KEYS}`, true];
+        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";

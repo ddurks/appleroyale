@@ -17,7 +17,7 @@
   const NAME = "big apple";
   const HOW_TO = "the big apple wants you squashed!\nget out from under its pounce, hop its shockwaves,\nhold to jump up a branch or over its roll";
   const KEYS = "A/D or arrows to move · Space: tap to hop, hold to jump higher, in the air to pound";
-  const GESTURES = "drag to move · tap or flick up to hop\npull down and let go to jump high · swipe down to pound"; // on a touch screen (arena3d.js Stick)
+  const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to hop\nhold to jump higher · in the air to pound`; // on a touch screen (arena3d.js Stick)
   const { GO_T, OVER_WAIT } = PARTY3D.T;
   // Seen nearly flat, as Branch Climber is (its camera's orthographic; this
   // one's narrow, so the shared shake and fall-in still work).
@@ -77,24 +77,9 @@
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby (the 3-2-1, everyone falling in) → play → over; left, once you've gone
       this.camFx = new CamFx();
-      // As Branch Climber's (royale.js): a flick up on a branch jumps, one
-      // down in the air pounds, the drag going on as it was; a finger in the
-      // air never pounds.
-      this.stick = new Stick(canvas, {
-        hold: true,
-        across: true,
-        pull: true,
-        airborne: () => {
-          const a = this.round && this.round.apples[0];
-          return !!a && !a.grounded && !(a.coyote > 0);
-        },
-        onFlick: (dir) => {
-          const a = this.round && this.round.apples[0];
-          const onBranch = a && (a.grounded || a.coyote > 0);
-          if (a && (dir > 0 ? onBranch : !onBranch)) this.flicked = true;
-        },
-      });
-      this.flicked = false;
+      // As Branch Climber's (royale.js): tilt (or ◀ ▶) to move, a finger
+      // anywhere the button.
+      this.stick = new Stick(canvas, { arrows: true });
       this.clock = 0;
       this.acc = 0;
       this.fallT = 0;
@@ -448,7 +433,7 @@
       this.boss.face.set("frown");
       this.puffs.hide();
       const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active && !this.online) showBanner(`${NAME}\n${HOW_TO}\n${touch ? Tilt.words(GESTURES) : KEYS}`, true);
+      if (this.active && !this.online) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES() : KEYS}`, true);
       this._hud();
     }
 
@@ -465,11 +450,9 @@
 
     // ─── A frame ─────────────────────────────────────────────────────
 
-    // Your stick for a step, a flick a press of the button (one step's).
+    // Your stick for a step.
     read() {
-      const s = this.stick.read();
-      if (this.flicked) (s.button = true), (this.flicked = false);
-      return s;
+      return this.stick.read();
     }
 
     _update(dt) {

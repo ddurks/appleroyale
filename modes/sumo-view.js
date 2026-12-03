@@ -398,7 +398,7 @@
       this.view = { x: m.x, z: m.z, r: m.r + 1.2 };
       this.puffs.hide();
       const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? Tilt.words(GESTURES) : KEYS}`, true);
+      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
       this._hud();
     }
 
