@@ -59,10 +59,14 @@
   const GRASS_MOST = 40000;
   const GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
   const GRASS_BACK = 1.2; // …from this far behind them
+  // A tall screen (a phone held upright): the play in the middle of it, the
+  // ground and its grass coming on toward you under it (LAWN_PER blades to
+  // a unit of it as seen at the stage), and the canopy over it.
+  const LAWN_PER = 80;
   const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
-  // The telegraphs: a glow in its own gold (its halo's, the trophy's),
-  // deepening as the moment nears.
-  const SHADE = new BABYLON.Color3(1, 0.72, 0.15);
+  // The telegraphs: a glow in its own red (its halo's; yellow is your
+  // apple's glow), deepening as the moment nears.
+  const SHADE = new BABYLON.Color3(1, 0.22, 0.16);
 
   class BigAppleMode {
     static async create(engine, canvas) {
@@ -129,6 +133,11 @@
       fm.emissiveColor = fm.diffuseColor.scale(0.3);
       front.material = fm;
       front.isPickable = false;
+      // (On a tall screen, the ground on toward you: _aim.)
+      this.lawn = BABYLON.MeshBuilder.CreateGround("lawn", { width: 200, height: 150 }, scene);
+      this.lawn.position.z = FRONT - 75;
+      this.lawn.material = top.material;
+      this.lawn.isPickable = false;
       this._buildTree(tree);
       this.bark = tree.materials.find((m) => /bark/.test(m.name));
       this.ledges = [];
@@ -214,14 +223,28 @@
     // lawn does; behind them a row on the top of the green. It doesn't
     // part round the apples (they're in it). Sown again for a new shape of
     // screen.
+    // On a tall screen, the ground comes on toward you under the stage (the
+    // lawn), so the blades in front just stand on it, and more on it,
+    // nearer, down past the bottom of the screen: evenly as seen, none
+    // higher than the row behind the apples is seen (as those in front).
     _sow() {
       if (this.grass) this.grass.dispose();
-      const depth = -this.viewBottom; // of ground in view
+      const depth = this.tall ? 0 : -this.viewBottom; // of ground in view
       const reach = this.viewHalfW + 3;
       const count = Math.round(Math.min(GRASS_MOST, GRASS_PER * 2 * reach * Math.max(depth, 1)));
       const behind = Math.round(GRASS_BEHIND * 2 * reach);
+      const lawnTop = -0.3; // (as seen at the stage: from just under the blades in front…)
+      const lawnBottom = this.viewBottom - 2; // (…to past the bottom of the screen)
+      const lawn = this.tall ? Math.round(Math.min(GRASS_MOST, LAWN_PER * 2 * reach * (lawnTop - lawnBottom))) : 0;
       const cam = this.camera.position;
-      const blades = new Float32Array(16 * (count + behind));
+      const blades = new Float32Array(16 * (count + behind + lawn));
+      for (let i = 0; i < lawn; i++) {
+        const seen = lawnBottom + (lawnTop - lawnBottom) * Math.random();
+        const z = cam.z - (cam.y * cam.z) / (cam.y - seen); // (the ground there)
+        const tip = cam.y + (cam.y * (z - cam.z)) / (cam.z - GRASS_BACK);
+        const x = (2 * Math.random() - 1) * reach * ((z - cam.z) / -cam.z);
+        Grass.blade(blades, count + behind + i, x, 0, z, 0.14 + 0.1 * Math.random(), Math.min(tip, 0.6 + 0.6 * Math.random()));
+      }
       for (let i = 0; i < behind; i++) {
         Grass.blade(blades, count + i, (2 * Math.random() - 1) * reach, -0.05, GRASS_BACK + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), APPLE_BODY * (0.4 + 0.27 * Math.random()));
       }
@@ -332,7 +355,10 @@
         shadow: Object.assign(this.shadow.createInstance(`baShadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         px: 0, pz: 0, py: 0, hurt: 0, out: false, flat: -1,
       };
-      if (i === 0) v.cone = youCone(this.scene, v.node);
+      if (i === 0) {
+        v.cone = youCone(this.scene, v.node);
+        v.glow = youGlow(this.scene, v.node, 4 * APPLE_R, APPLE_R);
+      }
       return v;
     }
 
@@ -343,14 +369,14 @@
       rig.node.scaling.setAll(BOSS_K);
       rig.squash.position.y = -BR / BOSS_K; // (its feet under its middle: the node's at its middle)
       // Its glow, so it stands out against the bark and the leaves: a soft
-      // gold disc behind it (the trophy's gold), its middle hidden
+      // warm red disc behind it (not your apple's yellow), its middle hidden
       // by the Big Apple, the branches in front of it.
       const tex = new BABYLON.DynamicTexture("bigAppleGlow", 128, this.scene, true);
       const g = tex.getContext();
       const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grad.addColorStop(0.45, "rgba(255, 205, 70, 0.6)");
-      grad.addColorStop(0.62, "rgba(255, 190, 40, 0.3)");
-      grad.addColorStop(1, "rgba(255, 190, 40, 0)");
+      grad.addColorStop(0.45, "rgba(255, 70, 50, 0.6)");
+      grad.addColorStop(0.62, "rgba(255, 45, 30, 0.3)");
+      grad.addColorStop(1, "rgba(255, 45, 30, 0)");
       g.fillStyle = grad;
       g.fillRect(0, 0, 128, 128);
       tex.update();
@@ -503,7 +529,7 @@
       const me = this.apples[0];
       chargeRing(this.active && !me.out ? r.apples[0] : null, this.camera, new V3(me.node.position.x, me.node.position.y + APPLE_BODY / 2, 0));
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y - 0.1, 0) : null)));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y + APPLE_R, 0) : null)), APPLE_R, [{ at: this.boss.node.position, r: BR }]);
     }
 
     // How high over its place apple i is drawn as the round counts in:
@@ -704,7 +730,9 @@
 
     // The camera: fixed, side on, back far enough to see the whole stage
     // (its width, up to the canopy) on this screen; shaken by landings. On
-    // a tall screen, more of the canopy over it, and a little more grass.
+    // a tall screen (a phone held upright), the play in the middle, the
+    // ground coming on toward you under it (its grass: _sow), the canopy
+    // over it.
     // The tree, the side trees and the clouds kept to it, as Branch
     // Climber's lobby has them (seen square on, there): the tree's foot on
     // the ground's back edge, its canopy's bottom at the top of the stage.
@@ -714,14 +742,17 @@
       const tanV = Math.tan(FOV / 2);
       const halfH = (VIEW.top - VIEW.bottom) / 2;
       const D = Math.max(halfH / tanV, VIEW.x / (tanV * aspect));
-      const cy = (VIEW.top + VIEW.bottom) / 2;
-      const spare = D * tanV - halfH;
-      cam.position.set(0, cy + spare * 0.6 + D * Math.sin(PITCH), -D * Math.cos(PITCH));
+      // (Its middle: the stage's; a tall screen's, the play's, from the
+      // names under the ground's apples up to the canopy's bottom.)
+      const tall = (this.tall = aspect < 1);
+      const mid = tall ? (VIEW.bottom + CEIL) / 2 : (VIEW.top + VIEW.bottom) / 2;
+      this.lawn.setEnabled(tall);
+      cam.position.set(0, mid + D * Math.sin(PITCH), -D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
       // What's seen at the stage (z 0).
       this.viewHalfW = D * tanV * aspect;
-      this.viewBottom = VIEW.bottom - 0.4 * spare;
-      const viewTop = (this.viewTop = VIEW.top + 1.6 * spare);
+      this.viewBottom = mid - D * tanV;
+      const viewTop = (this.viewTop = mid + D * tanV);
       // z back, as much bigger than at the ground's back edge as it is farther.
       const { y, z } = cam.position;
       const far = (zb) => (zb - z) / (BACK - z);

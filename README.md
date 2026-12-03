@@ -91,7 +91,11 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   never steers). Tilt needs https (iOS asks as a game is picked); without
   it, ◀ ▶ in the bottom left steer, one thumb sliding across them. A
   charge fills a ring round your apple. A tap also restarts. Portrait
-  phones zoom out so the whole field is visible.
+  phones zoom out so the whole field is visible, the play in the middle
+  of the screen: under it the lobby's grass on down the screen, bigger
+  the lower (nearer) it is, under ◀ ▶ and kept under the floor as the
+  round climbs; over it the sky's fog, thick a few units over the ceiling
+  (`_buildTall` in `royale.js`).
 - Bounce into another apple → you bounce off each other.
 - Land on another apple's **head** → you bounce up and they get squished flat
   and knocked down. Ground-pound onto a head for a harder knockdown.
@@ -112,9 +116,9 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   words: a golden apple on a low block of wood with gold plaques engraved
   "apple royale", turning in a gold glow under the title's "apple royale"
   (`Trophy` in `royale.js`).
-- In a local game the solid top is the top of your screen, however tall
-  (the core's `ceiling` option); online it's the server's, the same height
-  for everyone, which on a portrait phone is about half-way up.
+- The solid top is the top of the play, `VIEW_HEIGHT` over the floor
+  (the core's `ceiling`): the top of the screen on a wide one, where the
+  fog starts on a portrait phone; online the server's, the same.
 - Faces react: grimace when stomped, yell while pounding, frown near the
   bottom of the screen, "o" while rising, grin near the top.
 - The screen shakes when you're stomped on, thumps when you stomp, and
@@ -157,7 +161,11 @@ Five 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
-Royale (`NameTags`), the bots in Royale's colours (`otherColour` in
+Royale (`NameTags`: each under its apple's outline on the screen, at any
+camera, or over it if under is on another apple; a bot's with no room
+fades out), yours with the yellow cone over it and a yellow glow behind
+it (`youCone`, `youGlow` in `common.js`; the Big Apple's own glow is red),
+the bots in Royale's colours (`otherColour` in
 `common.js`), and Royale's words at the end (`wonWords`: tap, or **R**, to
 play again). Drag, or use WASD/arrows, to move (tilt never steers them:
 too fiddly in every direction). Each game explains its action control. Each file's rules run headless in node (`module.exports`), with no
@@ -371,12 +379,16 @@ minute or so. The last apple flying wins.
 Ten apples each keeping their own ball up, one of the multiplayer screen's
 party games (`juggle`; practice against bots only, so far). Side on
 against the sky, as Apple Ninja: a box of the rules' (16 across, 22 up), its
-sides and top bouncy, its bottom open. Every player has a ball (a plain
-apple in their colour, without its face; yours ringed in gold, the cone
-over it) and a bumper (their own apple, face and all), there only while a
-finger (or the mouse's button) is down: under it, following it (a finger's
-is drawn `LIFT` over it, so the thumb doesn't hide it), gone when it
-lifts. **Space** holds one too, the arrows or WASD moving it. A ball
+sides and top bouncy, its bottom open. Every player has a ball (an apple
+in their colour, tumbling with its face, which has moods of its own: elated
+sent up hard, "o" rising fast, "woah" falling fast, a frown low, a grimace
+knocked or going out, its eyes on its bumper, rolling when it spins fast;
+yours ringed in gold, the cone over it, the yellow glow behind it) and a
+bumper (their own apple, face and all), there only while a finger (or the
+mouse's button) is down: under it, following it (a finger's is drawn
+`LIFT` over it, so the thumb doesn't hide it), gone when it lifts. The
+others' bumpers are drawn all the time, see-through (more solid while
+pressed), easing after their fingers. **Space** holds one too, the arrows or WASD moving it. A ball
 bounces off its own bumper where the circles meet, the bumper's speed
 added (flick up to send it high), and touches no other bumper. Balls
 bounce off each other and the walls, and tumble: friction at every contact
@@ -417,7 +429,10 @@ so (about 45 s on easy, 60 normal, 90 hard). The last ball up wins.
 Still to do to put it online (see "Putting a game online"): its place in
 `GAME_ORDER` (`royale.js`) and the server's `GAME_LIST`; `sims/juggle.ts`
 with its snapshot fields (each ball's x, y, angle and state; each bumper's
-x, y and whether it's there); an `online` part here (`mirror`, `event`,
+x, y and whether it's there, and each player's finger even while it isn't
+pressed, as the view draws the others' bumpers all the time: a bot's
+finger is `a.bot.fx`, `fy`; the rules keep a player's bumper only while
+pressed); an `online` part here (`mirror`, `event`,
 `setMe`, `predict`: your ball and bumper, `ME`, played ahead from your
 finger; other balls hitting yours are the server's, eased in); the page's
 `_newRound(seed)` takes the server's seed already; its own lobby clock

@@ -9,7 +9,7 @@
 
 // Faces (common.js FACES) swapped on the face decal to match the moment.
 const FACE_HURT_TIME = 0.7; // grimace this long after being stomped
-const FACE_DANGER = 4; // frown within this of the bottom of the screen
+const FACE_DANGER = 4; // frown within this of the floor (the bottom of the play)
 const FACE_TOP = 7; // elated within this of the top of the screen
 const FACE_MIN_HOLD = 0.15; // keep a face at least this long (no flicker)
 
@@ -144,6 +144,8 @@ class AppleView {
       cone.rotation.x = Math.PI + YOU_TILT;
       cone.renderingGroupId = 2;
       this.indicator = cone;
+      // …and the yellow glow behind it (drawn before the apples, so they're over it).
+      this.glow = youGlow(this.scene, this.mesh, 4 * APPLE_R, APPLE_R - 0.6);
     }
 
   }
@@ -183,7 +185,7 @@ class AppleView {
     const playing = this.game.round.phase === "playing";
     if (this.hurt > 0) want = "grimace";
     else if (a.pounding) want = "woah";
-    else if (playing && this.y - (cam.position.y + cam.orthoBottom) < FACE_DANGER) want = "frown";
+    else if (playing && this.y - (cam.position.y - CAMERA_HALF_HEIGHT) < FACE_DANGER) want = "frown";
     else if (!a.grounded && a.vy > 1) want = "o";
     else if (playing && this.game.ceilingY - this.y < FACE_TOP) want = "elated";
     if (want !== this.face && this.faceHeld >= FACE_MIN_HOLD) this._setFace(want);
@@ -220,6 +222,7 @@ class AppleView {
     const pos = this.mesh.position.clone();
     if (this.root) this.root.setEnabled(false);
     if (this.indicator) this.indicator.setEnabled(false);
+    if (this.glow) this.glow.setEnabled(false);
 
     const burst = this.game.sliceBurst;
     if (burst) {
@@ -249,6 +252,7 @@ class AppleView {
     }
     if (this.root) this.root.dispose();
     if (this.indicator) this.indicator.dispose(false, true);
+    if (this.glow) this.glow.dispose(false, true);
     this.mesh.dispose();
   }
 }

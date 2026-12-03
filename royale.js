@@ -71,6 +71,33 @@ const LOBBY_GRASS_MOST = 40000;
 const LOBBY_GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
 const APPLE_BODY = 1.7; // how tall an apple stands, without its stem
 const LOBBY_GRASS_REACH = 32; // at most this far either side of the middle
+// A tall screen's room over and under the play (_buildTall).
+const TALL_STATES = ["lobby", "transition", "countdown", "playing", "over"];
+const TALL_FOG = [0.3, 5]; // over the ceiling, the sky's fog from none to thick
+const TALL_FOG_IN = 0.8; // seconds it takes to come in, or go
+const TALL_NEAR_MORE = 1; // the grass under the play goes on this far past the bottom of the screen (for a shake)
+const TALL_NEAR_Z = -3; // its ground, in front of the apples (one falling out goes behind it)
+const TALL_NEAR_GROW = 2; // its blades at the bottom of the screen this much bigger again than at the top
+// The fog: the sky's colour, none at fade.x up to all at fade.y, times fade.z.
+BABYLON.Effect.ShadersStore.tallFogVertexShader = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 world;
+uniform mat4 viewProjection;
+varying float vY;
+void main() {
+  vec4 p = world * vec4(position, 1.0);
+  vY = p.y;
+  gl_Position = viewProjection * p;
+}`;
+BABYLON.Effect.ShadersStore.tallFogFragmentShader = `
+precision highp float;
+uniform vec3 sky;
+uniform vec3 fade;
+varying float vY;
+void main() {
+  gl_FragColor = vec4(sky, fade.z * smoothstep(fade.x, fade.y, vY));
+}`;
 // Clouds (common.js Clouds) in the sky over the treetop and the lobby's.
 const CLOUD_W = [2.5, 9]; // world-unit widths, farthest (lowest) to nearest (highest)
 const CLOUD_SPEED = [0.35, 1.5]; // units/s, likewise
@@ -305,30 +332,99 @@ class Game {
     if (!this.camera) return;
     const aspect = this.engine.getAspectRatio(this.camera);
     if (this.state === "clouds") return this._skyOrtho(aspect);
-    // Narrow (portrait) screens zoom out until the play width fits. The
-    // bottom edge (the kill floor / lobby ground) stays at camera.y -
-    // CAMERA_HALF_HEIGHT on every device; the extra height opens upward.
+    // Narrow (portrait) screens zoom out until the play width fits, the
+    // play (the floor to the ceiling, CAMERA_HALF_HEIGHT either side of
+    // camera.y) in the middle of the screen: near grass under it, the sky's
+    // fog over it (_updateTall).
     const halfW = Math.max(CAMERA_HALF_HEIGHT * aspect, CAM_FOLLOW_EDGE);
     const halfH = halfW / aspect;
-    this.camera.orthoTop = 2 * halfH - CAMERA_HALF_HEIGHT;
-    this.camera.orthoBottom = -CAMERA_HALF_HEIGHT;
+    this.camera.orthoTop = halfH;
+    this.camera.orthoBottom = -halfH;
     this.camera.orthoLeft = -halfW;
     this.camera.orthoRight = halfW;
-    if (this.round) {
-      this.round.fillAhead = this._fillAhead();
-      this.round.ceiling = this._ceiling();
-    }
-  }
-
-  // A local round's solid top: the top of the screen, however tall. Online
-  // it's the server's, the same for everyone.
-  _ceiling() {
-    return Math.max(VIEW_HEIGHT, CAMERA_HALF_HEIGHT + this.camera.orthoTop);
+    if (this.round) this.round.fillAhead = this._fillAhead();
   }
 
   // Build branches far enough ahead to fill this screen's view.
   _fillAhead() {
     return Math.max(VIEW_HEIGHT, CAMERA_HALF_HEIGHT + this.camera.orthoTop) + 6;
+  }
+
+  // A tall screen's room over and under the play (_updateOrtho): over it,
+  // the sky's fog, thickening from just over the ceiling (as Apple
+  // Copter's SkyFade), so what's drawn up there has no hard ends; under
+  // it, the lobby's grass on down the screen, nearer and bigger the lower
+  // it is, so ◀ ▶ sit on the lawn. On the lobby's ground in the lobby (and
+  // the fall to it), then kept under the floor as the round climbs.
+  _buildTall() {
+    const scene = this.scene;
+    const fog = BABYLON.MeshBuilder.CreatePlane("tallFog", { size: 400 }, scene);
+    const mat = new BABYLON.ShaderMaterial("tallFog", scene, "tallFog", { attributes: ["position"], uniforms: ["world", "viewProjection", "sky", "fade"], needAlphaBlending: true });
+    mat.setColor3("sky", SKY);
+    mat.backFaceCulling = false;
+    mat.disableDepthWrite = true;
+    fog.material = mat;
+    fog.isPickable = false;
+    fog.renderingGroupId = 2;
+    this.tall = { fog, mat, w: 0, near: null, depth: 0, y: LOBBY_CAM_Y - CAMERA_HALF_HEIGHT };
+    scene.onBeforeRenderObservable.add(() => this._updateTall(this.engine.getDeltaTime() / 1000));
+  }
+
+  _updateTall(dt) {
+    const t = this.tall;
+    const cam = this.camera;
+    const room = this.state === "clouds" ? 0 : -cam.orthoBottom - CAMERA_HALF_HEIGHT; // over and under the play, each
+    if (room > 0.3 && Math.abs(room + TALL_NEAR_MORE - t.depth) > 0.5) this._sowNear(room + TALL_NEAR_MORE);
+    const steady = { x: cam.position.x - this.shakeOff.x, y: cam.position.y - this.shakeOff.y };
+    // The fog, in Branch Climber (not the title, the clouds or the way up).
+    const on = room > 0.3 && TALL_STATES.includes(this.state) ? 1 : 0;
+    t.w += Math.sign(on - t.w) * Math.min(Math.abs(on - t.w), Math.min(dt, 0.05) / TALL_FOG_IN);
+    t.fog.setEnabled(t.w > 0);
+    const ceil = steady.y + CAMERA_HALF_HEIGHT;
+    t.fog.position.set(steady.x, ceil + 200, cam.position.z + 1);
+    t.mat.setVector3("fade", new V3(ceil + TALL_FOG[0], ceil + TALL_FOG[1], t.w));
+    // The grass: on the lobby's ground, or under the floor once it climbs.
+    if (!t.near) return;
+    if (this.state === "lobby") t.y = LOBBY_CAM_Y - CAMERA_HALF_HEIGHT;
+    else if (TALL_STATES.includes(this.state)) t.y = steady.y - CAMERA_HALF_HEIGHT;
+    t.near.root.position.set(steady.x, t.y, 0);
+    t.near.root.setEnabled(room > 0.3 && this.state !== "clouds");
+    t.near.grass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t));
+  }
+
+  // The grass under the play, `depth` of it down from its top (0 in its
+  // root), with its ground behind (grass.js).
+  _sowNear(depth) {
+    const t = this.tall;
+    if (t.near) {
+      t.near.root.dispose(false, true);
+      t.near.grass.dispose();
+    }
+    const scene = this.scene;
+    const root = new BABYLON.TransformNode("tallNear", scene);
+    const W = 2 * (CAM_FOLLOW_EDGE + 2);
+    const soil = BABYLON.MeshBuilder.CreatePlane("tallSoil", { width: W, height: depth }, scene);
+    soil.material = Grass.soil(scene, "tallSoil");
+    soil.position.set(0, -depth / 2, TALL_NEAR_Z);
+    soil.parent = root;
+    soil.isPickable = false;
+    soil.renderingGroupId = 2;
+    // Blades bigger (nearer) the lower down, as many fewer to a unit.
+    const tries = Math.round(LOBBY_GRASS_PER * W * depth);
+    const blades = new Float32Array(16 * tries);
+    let n = 0;
+    for (let i = 0; i < tries; i++) {
+      const down = Math.random(); // 0 at the top, 1 at the bottom
+      const k = 1 + TALL_NEAR_GROW * down;
+      if (Math.random() * k * k > 1) continue;
+      const tall = (0.6 + 0.6 * Math.random()) * k;
+      Grass.blade(blades, n++, (Math.random() - 0.5) * W, 0.6 * Math.random() - 0.2 - down * depth - tall, TALL_NEAR_Z - 0.2 - 3 * down, (0.14 + 0.1 * Math.random()) * k, tall);
+    }
+    const grass = new Grass(scene, blades.slice(0, 16 * n));
+    grass.mesh.parent = root;
+    grass.mesh.renderingGroupId = 2;
+    t.near = { root, grass };
+    t.depth = depth;
   }
 
   async _init() {
@@ -339,6 +435,7 @@ class Game {
     this.camera.minZ = 0.1;
     this.camera.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
     this._updateOrtho();
+    this._buildTall();
 
     // The platforms' bark (replaced by the tree's own in _buildColumn).
     const bark = new BABYLON.StandardMaterial("barkWood", scene);
@@ -417,7 +514,7 @@ class Game {
     this._clearRound();
     this._queueNext();
 
-    this.round = new Round({ seed: (Math.random() * 2 ** 32) >>> 0, fillAhead: this._fillAhead(), ceiling: this._ceiling() });
+    this.round = new Round({ seed: (Math.random() * 2 ** 32) >>> 0, fillAhead: this._fillAhead() });
     this.state = "lobby";
     this.lobbyTimer = LOBBY_TIME;
     this.goTimer = 0;
@@ -467,7 +564,7 @@ class Game {
     // overlap as a lawn does; behind them a row on the top of the green,
     // so the ground reads as having depth.
     const cam = this.camera;
-    const depth = LOBBY_GROUND_Y - (LOBBY_CAM_Y + cam.orthoBottom); // of ground in view
+    const depth = LOBBY_GROUND_Y - (LOBBY_CAM_Y - CAMERA_HALF_HEIGHT); // of ground over the floor (under it, a tall screen's grass: _buildTall)
     const reach = Math.min(LOBBY_GRASS_REACH, cam.orthoRight + 3);
     const count = Math.round(Math.min(LOBBY_GRASS_MOST, LOBBY_GRASS_PER * 2 * reach * Math.max(depth, 1)));
     const behind = Math.round(LOBBY_GRASS_BEHIND * 2 * reach);
