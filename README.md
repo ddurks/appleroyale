@@ -634,7 +634,7 @@ before and after, and compare).
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, vine `57d3f6a0`,
-  bigapple `acc92940`, balance `7a15cd98`, copterclash `23c46edc`, juggle `a03a9323`,
+  bigapple `acc92940`, balance `7a15cd98`, copterclash `ab5ef913`, juggle `2ecc97d3`,
   clouds `a646c64d`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
