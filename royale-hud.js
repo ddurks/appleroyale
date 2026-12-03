@@ -42,7 +42,7 @@ const BOT_NAMES = [
 ];
 
 // What the charge ring reuses each frame (nothing made new a frame).
-const HUD_SCRATCH = { charge: new V3() };
+const HUD_SCRATCH = { charge: new V3(), name: new V3() };
 
 Object.assign(Game.prototype, {
   // Start a shake unless a stronger one is still running.
@@ -130,25 +130,17 @@ Object.assign(Game.prototype, {
     return i !== this.humanIdx && !(o && o.names && o.names[i]);
   },
 
-  // Each apple's name, centered just under it (HTML over the canvas).
+  // Each apple's name, centered just under it (arena3d.js NameTags: in the
+  // scene, under the apples); none while falling in from the title.
   _updateLabels() {
-    if (!this.namesEl) return;
-    while (this.labels.length < this.views.length) {
-      const el = document.createElement("div");
-      this.namesEl.appendChild(el);
-      this.labels.push(el);
+    if (!this.labels) this.labels = new NameTags(this.scene, this.camera);
+    const falling = document.body.classList.contains("falling");
+    for (const v of this.views) {
+      const kind = v.index === this.humanIdx ? "me" : this._isBot(v.index) ? "bot" : "";
+      const at = v.core.alive && !falling ? HUD_SCRATCH.name.set(v.x, v.y - APPLE_FOOT + APPLE_R, 0) : null;
+      this.labels.put(v.index, at, APPLE_R, this._nameOf(v.index), kind);
     }
-    while (this.labels.length > this.views.length) this.labels.pop().remove();
-    // Each under its apple (arena3d.js NameTags.lay).
-    const tags = this.views.map((v) => {
-      const el = this.labels[v.index];
-      const name = this._nameOf(v.index);
-      if (el.textContent !== name) el.textContent = name;
-      el.classList.toggle("me", v.index === this.humanIdx);
-      el.classList.toggle("bot", this._isBot(v.index));
-      return { el, at: v.core.alive ? new V3(v.x, v.y - APPLE_FOOT + APPLE_R, 0) : null, r: APPLE_R };
-    });
-    NameTags.lay(this.scene, this.camera, tags);
+    this.labels.hideFrom(this.views.length);
   },
 
   // One short status line, top left.

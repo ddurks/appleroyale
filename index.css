@@ -29,39 +29,6 @@
 #hud:empty {
   display: none;
 }
-/* Each apple's name, under it (positioned by royale.js). */
-#names {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-#names div {
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: #fff;
-  font-size: 18px;
-  white-space: nowrap;
-  text-shadow: 0 2px 0 #000, 0 0 4px #000;
-  transform: translate(-50%, 0);
-  will-change: transform;
-}
-/* Smaller on a narrow phone, where the apples are small. */
-@media (max-width: 500px) {
-  #names div {
-    font-size: 14px;
-  }
-}
-#names div.me {
-  color: #ffd23f;
-  z-index: 1;
-}
-/* Bots: faded grey, so white means a real player. */
-#names div.bot {
-  color: #d0d0d0;
-  opacity: 0.55;
-}
 /* Your name, on the multiplayer screen (shown under your apple to the
    others; hidden for single player: royale.js _openSelect). */
 #name {
@@ -602,9 +569,6 @@ body.arriving #title {
     transform: translateX(-50%) translateY(14px);
   }
 }
-body.falling #names {
-  visibility: hidden;
-}
 #titlemsg {
   margin: 0;
   text-align: center;
@@ -936,9 +900,8 @@ body.solo-toss #dist {
   display: flex;
   pointer-events: auto;
 }
-/* The 3D party games keep Royale's status line, names and banner. */
+/* The 3D party games keep Royale's status line and banner. */
 body.solo:not(.solo-3d) #hud,
-body.solo:not(.solo-3d) #names,
 body.solo:not(.solo-3d) #banner,
 body.solo:not(.solo-3d) #howto {
   display: none;

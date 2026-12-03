@@ -30,7 +30,7 @@ const LOOK = (selectors) => `(() => {
   const wide = [...document.querySelectorAll("body *")].filter((el) => {
     const r = el.getBoundingClientRect();
     return r.width && getComputedStyle(el).visibility !== "hidden" && (r.right > W + 0.5 || r.left < -0.5);
-  }).filter((el) => !el.closest("#names")).map((el) => el.id || el.className || el.tagName).slice(0, 5);
+  }).map((el) => el.id || el.className || el.tagName).slice(0, 5);
   const keys = ${JSON.stringify(selectors)}.map((sel) => {
     const el = document.querySelector(sel);
     if (!el) return { sel, missing: true };

@@ -354,6 +354,7 @@
     // its own face, its shadow; yours with the yellow cone over it.
     _addApple(container, i) {
       const rig = rigApple(this.scene, container, "ba", i, { yaw: false, idle: false }); // (facing you, as Branch Climber's)
+      NameTags.above(rig.root); // (over the names)
       const v = {
         i, ...rig,
         gait: new AppleGait(rig.inst),
@@ -372,6 +373,7 @@
     // middle as it rolls (its model hung under a node there).
     _buildBoss(container) {
       const rig = rigApple(this.scene, container, "bigApple", 0, { idle: false });
+      NameTags.above(rig.root);
       rig.node.scaling.setAll(BOSS_K);
       rig.squash.position.y = -BR / BOSS_K; // (its feet under its middle: the node's at its middle)
       // Its glow, so it stands out against the bark and the leaves: a soft

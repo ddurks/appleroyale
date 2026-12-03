@@ -182,11 +182,7 @@
         const human = !!this.names[S];
         v.colour = human ? this.colours[S] || 0 : otherColour(bots++, mine);
         v.body.material = appleSkin(v.red, v.colour);
-        const el = m.tags.els[L];
-        if (L > 0 && el) {
-          el.textContent = this.nameOf(L);
-          el.classList.toggle("bot", !human);
-        }
+        if (L > 0) m.tags.rename(L, this.nameOf(L), human ? "" : "bot");
       });
     }
 

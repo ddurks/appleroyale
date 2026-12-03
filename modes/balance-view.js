@@ -300,6 +300,7 @@
     // face, its shadow; yours with the yellow cone over it.
     _addApple(container, i) {
       const rig = rigApple(this.scene, container, "balance", i);
+      NameTags.above(rig.root); // (over the names)
       // Rolling: turned about its middle (R up), between its place and its
       // facing (as Stump Sumo's).
       const roll = new BABYLON.TransformNode(`balanceRoll${i}`, this.scene);

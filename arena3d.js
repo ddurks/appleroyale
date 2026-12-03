@@ -405,21 +405,33 @@
   });
 
   // ─── NameTags ────────────────────────────────────────────────────────
-  // Each apple's name just under it, as in Royale (index.html #names):
-  // yours (apple 0) in gold, your name or "You"; the bots' Royale names,
-  // faded grey. new NameTags(scene, camera, n); update(spots, r) each frame,
-  // spots[i] apple i's middle (a BABYLON.Vector3), or null to hide its name
-  // (out), r its radius (one for all, or one each); dispose() when done.
+  // Each apple's name just under it, as in Royale: yours (apple 0) in gold,
+  // your name or "You"; the bots' Royale names, faded grey. new
+  // NameTags(scene, camera, n); update(spots, r) each frame, spots[i] apple
+  // i's middle (a BABYLON.Vector3), or null to hide its name (out), r its
+  // radius (one for all, or one each); rename(i, text, kind) online;
+  // dispose() when done. Or put(i, at, r, text, kind) each (Branch
+  // Climber's).
   //
-  // NameTags.lay (Branch Climber's names too) puts each name under its own
-  // apple's outline on the screen at any camera: always under it, whatever
-  // else is there (names may overlap each other).
+  // Each is under its own apple's outline on the screen at any camera, the
+  // same size on the screen however far (names may overlap each other),
+  // drawn in the scene over everything but the apples: those (each game's
+  // NameTags.above(root)) mark the stencil where they're drawn, and the
+  // names come last (the last rendering group, after the rest there), not
+  // depth-tested, only where no apple's been drawn.
 
   const TAG_GAP = 2; // px between an apple and its name
+  const TAG_PAD = 6; // px round the words in a name's picture (its shadow)
+  const TAG_GROUP = 3; // the last rendering group
+  const TAG_NARROW = matchMedia("(max-width: 500px)"); // a narrow phone: smaller words, as the apples are
+  const TAG_LOOK = { me: "#ffd23f", bot: "#d0d0d0", "": "#fff" };
+  const TAG_MEASURE = document.createElement("canvas").getContext("2d");
+  let tagFont = 0; // fonts loaded in so far: names drawn before are drawn again
+  if (document.fonts) document.fonts.addEventListener("loadingdone", () => tagFont++);
 
-  // What drawing words over the canvas each frame reuses, so nothing's made
-  // new a frame: the viewport in pixels, a point projected, a matrix.
-  const SCRATCH = { vp: new BABYLON.Viewport(0, 0, 1, 1), at: new BABYLON.Vector3(), up: new BABYLON.Vector3(), vpm: new BABYLON.Matrix() };
+  // What placing names each frame reuses, so nothing's made new a frame:
+  // the viewport in pixels, points projected, a matrix, the camera's up.
+  const SCRATCH = { vp: new BABYLON.Viewport(0, 0, 1, 1), at: new BABYLON.Vector3(), up: new BABYLON.Vector3(), vpm: new BABYLON.Matrix(), camUp: new BABYLON.Vector3(), camRight: new BABYLON.Vector3() };
   // The camera's viewport in the canvas's CSS pixels (into SCRATCH.vp).
   const onScreen = (camera, canvas) => {
     camera.viewport.toGlobalToRef(canvas.clientWidth, canvas.clientHeight, SCRATCH.vp);
@@ -430,19 +442,21 @@
     camera.getViewMatrix(true).multiplyToRef(camera.getProjectionMatrix(true), SCRATCH.vpm);
     return SCRATCH.vpm;
   };
+  // Names last in their group (yours last of all), the rest as Babylon has them.
+  const tagRank = (s) => s.getMesh().nameRank || 0;
+  const tagOrder = (a, b) => tagRank(a) - tagRank(b) || BABYLON.RenderingGroup.defaultTransparentSortCompare(a, b);
+
   class NameTags {
-    constructor(scene, camera, n) {
+    constructor(scene, camera, n = 0) {
       this.scene = scene;
       this.camera = camera;
-      const host = document.getElementById("names");
-      this.els = Array.from({ length: n }, (_, i) => {
-        const el = document.createElement("div");
-        el.className = i === 0 ? "me" : "bot";
-        el.textContent = NameTags.nameOf(i);
-        el.style.display = "none";
-        host.appendChild(el);
-        return el;
-      });
+      this.n = n;
+      this.tags = [];
+      this.names = []; // (rename's)
+      // The apples' marks kept to the end of the frame (the later groups
+      // still clear the depth, not the stencil).
+      for (let g = 1; g <= TAG_GROUP; g++) scene.setRenderingAutoClearDepthStencil(g, true, true, false);
+      scene.setRenderingOrder(TAG_GROUP, null, null, tagOrder);
     }
 
     static nameOf(i) {
@@ -450,33 +464,150 @@
       return typeof BOT_NAMES !== "undefined" ? BOT_NAMES[(i - 1) % BOT_NAMES.length] : `Apple ${i}`;
     }
 
-    update(spots, r = APPLE_R) {
-      if (this.els[0] && this.els[0].textContent !== NameTags.nameOf(0)) this.els[0].textContent = NameTags.nameOf(0);
-      NameTags.lay(this.scene, this.camera, this.els.map((el, i) => ({ el, at: spots[i], r: typeof r === "number" ? r : r[i] })));
-    }
-
-    // tags: [{ el, at, r }]: at an apple's middle (null: its name hidden),
-    // r its radius.
-    static lay(scene, camera, tags) {
-      const vp = onScreen(camera, scene.getEngine().getRenderingCanvas());
-      const vpm = viewProjection(camera);
-      const up = camera.getDirection(BABYLON.Axis.Y);
-      const project = (v, to) => BABYLON.Vector3.ProjectToRef(v, BABYLON.Matrix.IdentityReadOnly, vpm, vp, to);
-      for (const { el, at, r } of tags) {
-        // Its apple's outline on the screen, a circle: the name just under it.
-        const p = at && project(at, SCRATCH.at);
-        const on = p && p.z > 0 && p.z < 1;
-        el.style.display = on ? "" : "none";
-        if (!on) continue;
-        const e = project(SCRATCH.up.copyFrom(up).scaleInPlace(r).addInPlace(at), SCRATCH.up);
-        const y = p.y + Math.hypot(e.x - p.x, e.y - p.y) + TAG_GAP;
-        el.style.transform = `translate(${p.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`;
+    // An apple's meshes (under `root`), drawn over the names: each marks
+    // the stencil where it's drawn, whatever its material.
+    static above(root) {
+      for (const m of root.getChildMeshes(false)) {
+        if (m.nameCover) continue;
+        m.nameCover = true;
+        const engine = m.getEngine();
+        m.onBeforeRenderObservable.add(() => {
+          engine.setStencilBuffer(true);
+          engine.setStencilFunction(BABYLON.Constants.ALWAYS);
+          engine.setStencilFunctionReference(1);
+          engine.setStencilOperationPass(BABYLON.Constants.REPLACE);
+        });
+        m.onAfterRenderObservable.add(() => {
+          engine.setStencilOperationPass(BABYLON.Constants.KEEP);
+          engine.setStencilBuffer(false);
+        });
       }
     }
 
+    update(spots, r = APPLE_R) {
+      for (let i = 0; i < this.n; i++) {
+        const o = this.names[i];
+        this.put(i, spots[i], typeof r === "number" ? r : r[i], o ? o.text : NameTags.nameOf(i), o ? o.kind : i === 0 ? "me" : "bot");
+      }
+    }
+
+    // Apple i's name `text`, looking `kind`, from now on (online: a
+    // player's, or the bot's in that seat).
+    rename(i, text, kind) {
+      this.names[i] = { text, kind };
+    }
+
+    // Name i, `text` looking `kind` ("me", "bot", or "": white), under the
+    // apple whose middle is `at` (null: hidden), of radius r.
+    put(i, at, r, text, kind) {
+      const t = this.tags[i] || (this.tags[i] = this._make(i));
+      if (!at) return (t.mesh.isVisible = false);
+      const camera = this.camera;
+      const engine = this.scene.getEngine();
+      const canvas = engine.getRenderingCanvas();
+      const s = engine.getRenderWidth() / (canvas.clientWidth || 1); // the canvas's pixels to a CSS pixel
+      if (t.text !== text || t.kind !== kind || t.font !== tagFont || t.narrow !== TAG_NARROW.matches || t.s !== s) this._draw(t, text, kind, s);
+      const vp = onScreen(camera, canvas);
+      const vpm = viewProjection(camera);
+      const up = SCRATCH.camUp;
+      const right = SCRATCH.camRight;
+      camera.getDirectionToRef(BABYLON.Axis.Y, up);
+      camera.getDirectionToRef(BABYLON.Axis.X, right);
+      // Its apple's outline on the screen, a circle: the name just under it.
+      const p = BABYLON.Vector3.ProjectToRef(at, BABYLON.Matrix.IdentityReadOnly, vpm, vp, SCRATCH.at);
+      const e = BABYLON.Vector3.ProjectToRef(SCRATCH.up.copyFrom(up).scaleInPlace(r).addInPlace(at), BABYLON.Matrix.IdentityReadOnly, vpm, vp, SCRATCH.up);
+      const px = Math.hypot(e.x - p.x, e.y - p.y); // its radius, in pixels
+      t.mesh.isVisible = p.z > 0 && p.z < 1 && px > 0;
+      if (!t.mesh.isVisible) return;
+      // Its picture's corner on a whole pixel of the canvas (crisp), in the
+      // plane through the apple's middle facing the camera, where a pixel's
+      // `k` long: the same size on the screen at any camera.
+      const left = Math.round((p.x - t.w / 2) * s) / s;
+      const top = Math.round((p.y + px + TAG_GAP - TAG_PAD) * s) / s;
+      const k = r / px;
+      t.mesh.position.copyFrom(right).scaleInPlace((left + t.w / 2 - p.x) * k).addInPlace(at);
+      t.mesh.position.addInPlace(up.scaleInPlace(-(top + t.h / 2 - p.y) * k));
+      t.mesh.scaling.set(t.w * k, t.h * k, 1);
+    }
+
+    // The names from i on hidden.
+    hideFrom(i) {
+      for (let j = i; j < this.tags.length; j++) if (this.tags[j]) this.tags[j].mesh.isVisible = false;
+    }
+
+    _make(i) {
+      const scene = this.scene;
+      const mesh = BABYLON.MeshBuilder.CreatePlane(`name${i}`, { size: 1 }, scene);
+      mesh.billboardMode = BABYLON.AbstractMesh.BILLBOARDMODE_ALL;
+      mesh.renderingGroupId = TAG_GROUP;
+      mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = true;
+      mesh.isVisible = false;
+      const mat = new BABYLON.StandardMaterial(`name${i}`, scene);
+      mat.disableLighting = true;
+      mat.diffuseColor = BABYLON.Color3.Black();
+      mat.specularColor = BABYLON.Color3.Black();
+      mat.backFaceCulling = false;
+      mat.fogEnabled = false;
+      mat.depthFunction = BABYLON.Constants.ALWAYS; // (over whatever's there…)
+      mat.disableDepthWrite = true;
+      mat.stencil.enabled = true; // (…but an apple)
+      mat.stencil.func = BABYLON.Constants.NOTEQUAL;
+      mat.stencil.funcRef = 1;
+      mat.stencil.mask = 0;
+      mesh.material = mat;
+      return { mesh, mat, tex: null, text: null, kind: null, w: 0, h: 0 };
+    }
+
+    // Its picture, drawn again only when it changes: the words in the
+    // page's font, shadowed as Royale's were.
+    // At `s` of its pixels to a CSS pixel: the canvas's, so one to one.
+    _draw(t, text, kind, s) {
+      Object.assign(t, { text, kind, s, font: tagFont, narrow: TAG_NARROW.matches });
+      text = text.toLowerCase(); // (as the page's every word: common.css)
+      const font = `${TAG_NARROW.matches ? 14 : 18}px ${getComputedStyle(document.body).fontFamily}`;
+      TAG_MEASURE.font = font;
+      const m = TAG_MEASURE.measureText(text);
+      const asc = m.fontBoundingBoxAscent ?? m.actualBoundingBoxAscent;
+      const W = Math.ceil((m.width + 2 * TAG_PAD) * s);
+      const H = Math.ceil((asc + (m.fontBoundingBoxDescent ?? m.actualBoundingBoxDescent) + 2 * TAG_PAD) * s);
+      t.w = W / s; // (in CSS pixels)
+      t.h = H / s;
+      const dpr = s;
+      if (!t.tex || t.tex.getSize().width !== W || t.tex.getSize().height !== H) {
+        if (t.tex) t.tex.dispose();
+        t.tex = new BABYLON.DynamicTexture(`${t.mesh.name}Tex`, { width: W, height: H }, this.scene, false);
+        t.tex.hasAlpha = true;
+        t.tex.wrapU = t.tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+        t.mat.emissiveTexture = t.mat.opacityTexture = t.tex;
+      }
+      const ctx = t.tex.getContext();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, t.w, t.h);
+      ctx.font = font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = TAG_LOOK[kind] || TAG_LOOK[""];
+      // (text-shadow: 0 0 4px #000, 0 2px 0 #000; a canvas's shadow isn't scaled)
+      ctx.shadowColor = "#000";
+      for (const [y, blur] of [[0, 4], [2, 0]]) {
+        ctx.shadowOffsetY = y * dpr;
+        ctx.shadowBlur = blur * dpr;
+        ctx.fillText(text, t.w / 2, TAG_PAD + asc);
+      }
+      t.tex.update(true);
+      t.mat.alpha = kind === "bot" ? 0.55 : 1;
+      t.mesh.nameRank = kind === "me" ? 2 : 1; // (yours over the others')
+    }
+
     dispose() {
-      for (const el of this.els) el.remove();
-      this.els = [];
+      for (const t of this.tags) {
+        if (!t) continue;
+        if (t.tex) t.tex.dispose();
+        t.mat.dispose();
+        t.mesh.dispose();
+      }
+      this.tags = [];
     }
   }
 
