@@ -85,7 +85,7 @@ const LOOK = (selectors) => `(() => {
     await t.run(`document.querySelector('#toPractice [data-game="practice"]').scrollIntoView({ block: "center" })`);
     await tap('#toPractice [data-game="practice"]');
     await t.until("royale.selectKind === 'practice'", "the practice screen", 5);
-    await screen("practice", ['#random [data-game="random"]', "#name"]);
+    await screen("practice", ['#random [data-game="random"]', "#tiers"]);
     const list = await t.run(`[...document.querySelectorAll("#gamelist [data-game]")].map((el) => el.dataset.game)`);
     const reach = await t.run(`[...document.querySelectorAll("#gamelist [data-game], #games [data-game='back']")].filter((el) => { el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return !(r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight); }).map((el) => el.dataset.game)`);
     check(list.length >= 6 && !reach.length, `practice, portrait: each of ${list.length} games to practice, and Back, scrolls fully into view${reach.length ? `; not: ${reach.join(", ")}` : ""}`);

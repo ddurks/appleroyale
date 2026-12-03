@@ -515,12 +515,11 @@ class AppleGait {
 }
 
 // The yellow gem over yours, point down, spinning about its own upright,
-// tipped to the camera, drawn over everything so it's never lost; under
-// `parent` if given (the caller bobs it). A short faceted crown on a long point, each facet its
-// own shade: pale at the top, deep gold at the tip, lit mostly by itself.
+// drawn over everything so it's never lost; under `parent` if given (the
+// caller bobs it). A short faceted crown on a long point, each facet its
+// own shade: pale at the top, a deeper yellow at the tip, lit mostly by itself.
 const YOU_FACETS = 8;
 const YOU_SPIN = 1.8; // radians a second
-const YOU_VIEW = 0.4; // radians above it it's seen from, whatever the camera
 function youCone(scene, parent, height = 0.9, width = 0.8) {
   const r = width / 2, top = height / 2, girdle = top - 0.3 * height, tip = -top;
   const ring = (rad, y, turn) => Array.from({ length: YOU_FACETS }, (_, i) => {
@@ -528,8 +527,8 @@ function youCone(scene, parent, height = 0.9, width = 0.8) {
     return [rad * Math.cos(a), y, rad * Math.sin(a)];
   });
   const g = ring(r, girdle, 0), t = ring(0.55 * r, top, 0.5);
-  const pale = [1, 0.93, 0.3], gold = [1, 0.72, 0.05], deep = [0.9, 0.36, 0];
-  const at = (y) => { // the colour by height: pale over the girdle, deep gold at the tip
+  const pale = [1, 0.97, 0.35], gold = [1, 0.88, 0.1], deep = [1, 0.74, 0];
+  const at = (y) => { // the colour by height: pale over the girdle, a deeper yellow at the tip
     if (y >= girdle) return [1, 0.97, 0.5 - 0.2 * (top - y) / (top - girdle)];
     const f = (girdle - y) / (girdle - tip);
     return f < 0.5 ? pale.map((c, k) => c + (gold[k] - c) * f * 2) : gold.map((c, k) => c + (deep[k] - c) * (f - 0.5) * 2);
@@ -571,31 +570,26 @@ function youCone(scene, parent, height = 0.9, width = 0.8) {
   gem.isPickable = false;
   if (parent) gem.parent = parent;
   gem.renderingGroupId = 1;
-  gem.rotationQuaternion = new BABYLON.Quaternion();
-  const toCam = new V3(), axis = new V3(), inv = new BABYLON.Matrix(), turn = new BABYLON.Quaternion();
+  // Upright, turning about its own axis.
   const spin = scene.onBeforeRenderObservable.add(() => {
-    // Tipped so the camera sees it from YOU_VIEW above (its point and its
-    // crown both), then turned about its own upright.
-    const cam = scene.activeCamera;
-    let lean = 0;
-    if (cam) {
-      toCam.copyFrom(cam.globalPosition);
-      if (gem.parent) {
-        gem.parent.getWorldMatrix().invertToRef(inv);
-        V3.TransformCoordinatesToRef(toCam, inv, toCam);
-      }
-      toCam.subtractInPlace(gem.position);
-      const flat = Math.hypot(toCam.x, toCam.z);
-      if (flat > 1e-4) {
-        lean = YOU_VIEW - Math.atan2(toCam.y, flat);
-        axis.set(toCam.z / flat, 0, -toCam.x / flat); // (its top toward the camera)
-      }
-    }
-    BABYLON.Quaternion.RotationAxisToRef(axis, lean, gem.rotationQuaternion);
-    BABYLON.Quaternion.RotationAxisToRef(V3.Up(), (performance.now() / 1000) * YOU_SPIN, turn);
-    gem.rotationQuaternion.multiplyInPlace(turn);
+    gem.rotation.y = (performance.now() / 1000) * YOU_SPIN;
   });
   gem.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(spin));
+  // Under a parent, upright all the same as the apple rolls or tips: at its
+  // place above the parent's middle (its `position` in the parent's units,
+  // straight up), at the parent's size, never turned with it.
+  if (parent) {
+    const size = new V3(), at = new V3(), turn = new BABYLON.Quaternion();
+    gem.alwaysSelectAsActiveMesh = true; // (drawn where the parent's turn would not have put it)
+    gem.onAfterWorldMatrixUpdateObservable.add(() => {
+      gem.parent.getWorldMatrix().decompose(size, undefined, at);
+      size.set(Math.abs(size.x), Math.abs(size.y), Math.abs(size.z)); // (a model's mirrored axis no matter)
+      at.addInPlaceFromFloats(gem.position.x * size.x, gem.position.y * size.y, gem.position.z * size.z);
+      size.setAll((size.x + size.y + size.z) / 3);
+      BABYLON.Quaternion.RotationYawPitchRollToRef(gem.rotation.y, 0, 0, turn);
+      BABYLON.Matrix.ComposeToRef(size, turn, at, gem.getWorldMatrix());
+    });
+  }
   return gem;
 }
 

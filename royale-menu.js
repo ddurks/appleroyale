@@ -274,10 +274,10 @@ Object.assign(Game.prototype, {
     this._setPath(MENU_PATHS[kind]);
     document.getElementById("games").dataset.kind = kind;
     this._setGamesTitle(kind, multi ? "Multiplayer" : practice ? "Practice" : "Single player");
-    // Your name and colour among other apples; online on Multiplayer, the bots on Practice.
-    document.getElementById("me").hidden = !(multi || practice);
+    // Your name and colour among other apples online (Multiplayer only).
+    document.getElementById("me").hidden = !multi;
     for (const id of ["publicCap", "online", "privateCap", "rooms", "toPractice"]) document.getElementById(id).hidden = !multi;
-    for (const id of ["tiers", "random"]) document.getElementById(id).hidden = !practice;
+    for (const id of ["practiceCap", "tiers", "random"]) document.getElementById(id).hidden = !practice;
     document.getElementById("gamelist").hidden = multi;
     // Each game's picture (assets/thumbs, made by tools/thumbs.js), left out if it has none.
     const thumb = (id) => `<img src="assets/thumbs/${id}.webp" alt="" onerror="this.remove()">`;
