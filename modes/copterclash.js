@@ -327,24 +327,30 @@
   // it picks an apple near it, a little lower, to come down on (a shove
   // down into wood); and one over it it keeps from flying up into (and
   // moves away from along), if it sees it.
-  //   every  steps between looks (a slow reaction)
-  //   noise  how far off its heights are
-  //   slip   the chance a beat it wants is missed
-  //   keen   the chance it goes for a shove, at a rethink
-  //   dodge  the chance it sees the one over it
-  //   edge   how far from the left edge it starts to worry
+  // It flies as a person would: it sees itself as it was `late` ago, and
+  // runs that on through the beats it's made since (it knows those, not a
+  // knock it hasn't seen yet); a beat it means to make comes a little
+  // late (up to `jitter`), or not at all (`slip`).
+  //   late    seconds it sees itself late (a reaction)
+  //   jitter  seconds up to which a beat comes late
+  //   noise   how far off its heights are
+  //   slip    the chance a beat it wants is missed (and the next, for SLIP_T)
+  //   keen    the chance it goes for a shove, at a rethink
+  //   dodge   the chance it sees the one over it
+  //   edge    how far from the left edge it starts to worry
 
   const LEVELS = [
-    { every: 6, noise: 0.8, slip: 0.04, keen: 0, dodge: 0, edge: 1.2 },
-    { every: 3, noise: 0.45, slip: 0.01, keen: 0.12, dodge: 0.5, edge: 2 },
-    { every: 1, noise: 0.2, slip: 0, keen: 0.25, dodge: 1, edge: 2.6 },
+    { late: 0.35, jitter: 0.1, noise: 0.9, slip: 0.04, keen: 0, dodge: 0, edge: 1.2 },
+    { late: 0.25, jitter: 0.07, noise: 0.6, slip: 0.02, keen: 0.08, dodge: 0.4, edge: 2 },
+    { late: 0.18, jitter: 0.04, noise: 0.4, slip: 0.01, keen: 0.15, dodge: 0.8, edge: 2.6 },
   ];
   const RISE = (FLAP_V * FLAP_V) / (2 * GRAVITY); // a beat's climb, from still
   const THINK = 0.6; // seconds between rethinks (a shove, the spot)
   const SHOVE_T = 1.2; // seconds a bot keeps at a shove
+  const SLIP_T = 0.25; // seconds a slip lasts
 
   function newBot(level, rng) {
-    return { level, p: LEVELS[level], rng, k: Math.floor(rng() * 6), next: rng() * THINK, err: 0, target: -1, shoveT: 0, b: false, spot: 0 };
+    return { level, p: LEVELS[level], rng, k: Math.floor(rng() * 6), next: rng() * THINK, err: 0, target: -1, shoveT: 0, b: false, spot: 0, seen: [], beats: [], at: -1, idle: 0 };
   }
 
   // The post an apple at x is in or coming to (the first it's not past),
@@ -391,8 +397,28 @@
     let sx = clamp((wantX - rel) * 0.6 - a.vx * 0.15, -1, 1);
     if (rel < LEFT + p.edge) sx = 1;
 
-    // Up and down, looked at every `every` steps.
-    if (++b.k % p.every === 0) {
+    // Up and down: from where it thinks it is.
+    b.k++;
+    const lag = Math.round(p.late / DT);
+    b.seen.push(a.y, a.vy);
+    if (b.seen.length > 2 * (lag + 1)) b.seen.splice(0, 2);
+    const from = b.k - (b.seen.length / 2 - 1);
+    let y = b.seen[0], vy = b.seen[1];
+    for (let k = from; k < b.k; k++) {
+      if (b.beats.includes(k)) vy = FLAP_V;
+      vy = Math.max(-FALL_MAX, vy - GRAVITY * DT);
+      y += vy * DT;
+    }
+    b.b = false;
+    if (b.at >= 0) {
+      // A beat it meant, now.
+      if (b.k >= b.at) {
+        b.at = -1;
+        b.b = true;
+        b.beats.push(b.k);
+        if (b.beats.length > 8) b.beats.shift();
+      }
+    } else {
       const [cur, next, ext] = postsAt(round, a.x);
       let lo = GROUND + HIT_R + 0.4, hi = TOP - 0.6, goal = (GROUND + TOP) / 2;
       if (cur) {
@@ -405,17 +431,16 @@
       }
       if (target) goal = target.y + 2 * BUMP_R - 0.1; // down onto it
       goal += b.err;
-      const fallSoon = a.y + a.vy * 0.1 - 0.5 * GRAVITY * 0.01;
-      const peak = a.y + (FLAP_V * FLAP_V) / (2 * GRAVITY);
-      let flap = a.y < goal - RISE * 0.55 && a.vy < 2;
+      const fallSoon = y + vy * 0.1 - 0.5 * GRAVITY * 0.01;
+      const peak = y + (FLAP_V * FLAP_V) / (2 * GRAVITY);
+      let flap = y < goal - RISE * 0.55 && vy < 2;
       if (peak > hi && fallSoon > lo) flap = false;
       if (sees && fallSoon > lo + 0.5) flap = false;
-      if (fallSoon < lo && a.vy < 3) flap = true;
-      if (flap && b.rng() < p.slip) flap = false;
-      flap = flap && !b.b; // (a press, let go the next step, so another can follow)
-      if (flap) b.err = (b.rng() - 0.5) * 2 * p.noise;
-      b.b = flap;
-    } else b.b = false;
+      if (fallSoon < lo && vy < 3) flap = true;
+      if (b.k < b.idle) flap = false;
+      else if (flap && b.rng() < p.slip) (flap = false), (b.idle = b.k + Math.round(SLIP_T / DT)); // (a lapse: nothing for a moment)
+      if (flap) (b.err = (b.rng() - 0.5) * 2 * p.noise), (b.at = b.k + 1 + Math.floor((b.rng() * p.jitter) / DT));
+    }
     return { x: sx, b: b.b };
   }
 
@@ -437,7 +462,7 @@
   function hover(round, a) {
     const b = a.bot;
     const rel = a.x - round.x;
-    const flap = ++b.k % b.p.every === 0 && a.y < a.hover - RISE * 0.5 && a.vy < 1;
+    const flap = ++b.k % 3 === 0 && a.y < a.hover - RISE * 0.5 && a.vy < 1;
     return { x: clamp((a.home - rel) * 0.6 - a.vx * 0.15, -1, 1), b: flap };
   }
 
