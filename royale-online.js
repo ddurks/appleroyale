@@ -390,21 +390,33 @@ Object.assign(Game.prototype, {
   },
 
   // A snapshot of the clouds watched: drawn from their first (or another
-  // room's, its seed another), as a room's clouds are.
+  // room's, its seed another), as a room's clouds are. None (no public
+  // room yet; the server makes none for watching): clouds of our own, empty
+  // (those watched till now, going on), till there's one.
   _onWatchSnapshot(s) {
     const w = this.watching;
-    if (s.k === undefined || !w.hello) return; // (no room to watch, just now)
+    if (!w.hello) return;
+    if (s.k === undefined) {
+      const sky = this.sky;
+      if (!sky) this._watchSky(null);
+      else if (!sky.local) {
+        Object.assign(sky, { local: true, k: w.renderK });
+        for (const a of sky.lobby.apples) a.alive = false;
+      }
+      w.snaps = [];
+      return;
+    }
     if (s.n) {
       w.names = s.n;
       w.colours = s.c;
     }
     if (!w.snaps.length) SnapClock.reset(w, s.k);
-    if (this.sky?.seed !== s.seed) this._watchSky(s);
+    if (this.sky?.seed !== s.seed || this.sky.local) this._watchSky(s);
     else this._onSkySnapshot(s);
   },
 
   // The clouds watched, every apple in them another's, faded to from the
-  // title's sky (or the clouds before).
+  // title's sky (or the clouds before); s null: empty clouds of our own.
   _watchSky(s) {
     const w = this.watching;
     this.fader.from(this.scene, this.camera, [this.logo.root]);
@@ -413,10 +425,11 @@ Object.assign(Game.prototype, {
     this.lobbyClouds.show(false);
     this.crown.setEnabled(false);
     this.column?.setEnabled(false);
-    const lobby = new CLOUDS.Lobby(s.seed);
+    const seed = s ? s.seed : (Math.random() * 2 ** 32) >>> 0;
+    const lobby = new CLOUDS.Lobby(seed);
     this.round = lobby.round; // (the views' apples)
-    this.sky = { lobby, seed: s.seed, row: new CLOUDS.Row(this.scene, lobby), t: 0, drop: null, watch: true };
-    SnapClock.reset(w, s.k);
+    this.sky = { lobby, seed, row: new CLOUDS.Row(this.scene, lobby), t: 0, drop: null, watch: true, local: !s, k: 0 };
+    if (s) SnapClock.reset(w, s.k);
     w.events = [];
     w.lastEvent = 0;
     this.humanIdx = -1;
@@ -426,7 +439,7 @@ Object.assign(Game.prototype, {
       v.mesh.setEnabled(false);
       this.views.push(v);
     }
-    this._onSkySnapshot(s);
+    if (s) this._onSkySnapshot(s);
     this._updateOrtho();
   },
 
@@ -631,6 +644,15 @@ Object.assign(Game.prototype, {
   _updateSky(dt) {
     const o = this.online || this.watching;
     const sky = this.sky;
+    if (sky?.local) {
+      // Clouds of our own (_onWatchSnapshot), nobody on them.
+      sky.k += this.frameTime / DT;
+      sky.lobby.place(sky.k);
+      sky.row.update(this.camera);
+      for (const v of this.views) v.mesh.setEnabled(false);
+      this._updateLabels();
+      return;
+    }
     if (!sky || !o?.snaps.length) return;
     const lobby = sky.lobby;
     sky.t += dt;

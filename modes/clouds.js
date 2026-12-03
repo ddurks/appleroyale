@@ -1,7 +1,8 @@
 // The clouds: where the players wait online between matches, voting on the
 // next game (and, watched, the sky behind the multiplayer screen). Cloud
-// platforms drift above a stationary cloud floor, in rows up the sky as the
-// title's clouds are, a staircase of them to climb while waiting. Players
+// platforms drift above a stationary cloud floor: the title's sky of clouds
+// (common.js Clouds), scattered as it is, each a platform to hop up on while
+// waiting. Their scatter is the room's seed's. Players
 // stand and hop on both by Branch Climber's rules (core.js, the lobby
 // phase): the clouds are one-way branches that carry whoever stands on one.
 // Nobody's ever out: an apple that falls past the clouds drops back in from
@@ -29,21 +30,25 @@
   const N = C.NUM_APPLES;
   const HALF_W = 12;
   const MIN_HALF_H = 9;
-  const COUNT = 12; // moving platforms
   const SPAN = 44; // they go round in this, a cloud gone off one side (off any screen but the widest) coming back on the other
-  const WIDE = [3.8, 5.4]; // a cloud's width (where it can be stood on)
-  // The rows of platforms, low to high, a cloud in each in turn (so each is a
-  // step up and along from the last: a hop, or a charged jump); the highest
-  // under the vote's cards.
-  const HIGH = [[2.4, 3.2], [4.8, 6.4], [7.6, 9], [10.2, 11.4]];
-  const SPEED = 0.45; // units a second, to the right, as the title's clouds go
+  // As the title's sky (common.js Clouds, royale.js CLOUD_W, CLOUD_SPEED, at
+  // this view's scale): COUNT clouds, each as near as it happens to be, the
+  // nearer higher, bigger (WIDE: where it can be stood on, its picture a
+  // third wider) and faster (SPEED, units a second, to the right). How near
+  // spread over them all, so some are low enough to hop onto from the
+  // floor, each on up from another passing under it; the highest under the
+  // vote's cards.
+  const COUNT = 10;
+  const WIDE = [1.9, 4.9];
+  const SPEED = [0.24, 1.04];
+  const HIGH = [2.2, 9.4]; // where the nearest is stood on: under the vote's cards, gem and all
   const DROP_Y = 56; // an apple comes in from up here: over the top of a phone's sky
   const FLOOR = -6; // and once it's this far under the bottom, it comes in again
   const JOIN_LOW = 8; // an apple coming in at a height of its own comes in no lower than this
 
   // A cloud's middle at step k (fractional k too: the drawing's).
   const wrap = (x) => ((((x + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
-  const cloudX = (c, k) => wrap(c.x0 + SPEED * k * DT);
+  const cloudX = (c, k) => wrap(c.x0 + c.speed * k * DT);
 
   class Lobby {
     // Ten apples, none of them in yet (join).
@@ -54,12 +59,13 @@
       this.k = 0; // steps so far
       this.clouds = [];
       for (let i = 0; i < COUNT; i++) {
-        const w = WIDE[0] + (WIDE[1] - WIDE[0]) * rng();
-        const [low, high] = HIGH[i % HIGH.length];
-        const top = low + (high - low) * rng();
-        const x0 = wrap(-SPAN / 2 + ((i + 0.5) * SPAN) / COUNT + 1.2 * (rng() - 0.5));
+        const near = (i + rng()) / COUNT;
+        const w = WIDE[0] + (WIDE[1] - WIDE[0]) * near;
+        const speed = (SPEED[0] + (SPEED[1] - SPEED[0]) * near) * (0.9 + 0.2 * rng());
+        const top = HIGH[0] + (HIGH[1] - HIGH[0]) * near;
+        const x0 = wrap(SPAN * rng());
         const c = this.round._branch(x0, top - C.BRANCH_HALF_THICK, w);
-        Object.assign(c, { x0, cloud: true, look: rng() }); // (look: which cloud it's drawn as)
+        Object.assign(c, { x0, speed, near, cloud: true, look: rng() }); // (look: which cloud it's drawn as)
         this.clouds.push(c);
       }
       for (let i = 0; i < N; i++) this.round.addApple(0).alive = false;
@@ -127,7 +133,7 @@
     }
   }
 
-  const Rules = { Lobby, DT, N, HALF_W, MIN_HALF_H, SPAN, SPEED, DROP_Y, FLOOR, cloudX, mulberry32: CORE.mulberry32, fingerprint };
+  const Rules = { Lobby, DT, N, HALF_W, MIN_HALF_H, SPAN, DROP_Y, FLOOR, cloudX, mulberry32: CORE.mulberry32, fingerprint };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   if (typeof BABYLON === "undefined") return;
 
@@ -186,7 +192,8 @@
 
     update(camera) {
       this.lobby.clouds.forEach((c, i) => {
-        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.rise * h - h / 2, layer.z);
+        // (The nearer in front, as the title's.)
+        for (const { mesh, h, layer } of this.pieces[i]) mesh.position.set(c.x, c.y + C.BRANCH_HALF_THICK + layer.rise * h - h / 2, layer.z + 0.5 * (1 - c.near));
       });
       const left = camera.position.x + camera.orthoLeft;
       const bottom = camera.position.y + camera.orthoBottom;
