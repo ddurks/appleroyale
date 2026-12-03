@@ -395,9 +395,7 @@
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this.puffs.update(dt);
       this._hud();
-      // The names clear of the balls, and of the bumpers pressed.
-      const pressed = this.apples.filter((v) => !v.out && v.bump.node.isEnabled() && (v.i === 0 ? v.pop > 0.5 : this.round.apples[v.i].on)).map((v) => ({ at: v.bump.node.position, r: BR }));
-      this.tags.update(this.apples.map((v) => (this.active && !v.out ? this.spots[v.i].copyFrom(v.node.position) : null)), R, pressed);
+      this.tags.update(this.apples.map((v) => (this.active && !v.out ? this.spots[v.i].copyFrom(v.node.position) : null)), R);
     }
 
     _events() {

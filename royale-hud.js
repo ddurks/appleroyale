@@ -136,16 +136,14 @@ Object.assign(Game.prototype, {
       this.labels.push(el);
     }
     while (this.labels.length > this.views.length) this.labels.pop().remove();
-    // Yours first; clear of the apples (arena3d.js NameTags.lay), a bot's
-    // fading out where there's no room.
-    const order = [...this.views].sort((a, b) => (b.index === this.humanIdx) - (a.index === this.humanIdx));
-    const tags = order.map((v) => {
+    // Each under its apple (arena3d.js NameTags.lay).
+    const tags = this.views.map((v) => {
       const el = this.labels[v.index];
       const name = this._nameOf(v.index);
       if (el.textContent !== name) el.textContent = name;
       el.classList.toggle("me", v.index === this.humanIdx);
       el.classList.toggle("bot", this._isBot(v.index));
-      return { el, at: v.core.alive ? new V3(v.x, v.y - APPLE_FOOT + APPLE_R, 0) : null, r: APPLE_R, me: !this._isBot(v.index) };
+      return { el, at: v.core.alive ? new V3(v.x, v.y - APPLE_FOOT + APPLE_R, 0) : null, r: APPLE_R };
     });
     NameTags.lay(this.scene, this.camera, tags);
   },

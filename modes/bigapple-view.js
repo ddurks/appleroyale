@@ -535,7 +535,7 @@
       const me = this.apples[0];
       chargeRing(this.active && !me.out ? r.apples[0] : null, this.camera, new V3(me.node.position.x, me.node.position.y + APPLE_BODY / 2, 0));
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y + APPLE_R, 0) : null)), APPLE_R, [{ at: this.boss.node.position, r: BR }]);
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y + APPLE_R, 0) : null)));
     }
 
     // How high over its place apple i is drawn as the round counts in:
