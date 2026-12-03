@@ -75,6 +75,8 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const Y = new V3(0, 1, 0);
+  const TURN = new BABYLON.Quaternion(); // (scratch, each frame's)
+  const GAZE = new BABYLON.Quaternion();
 
   class CopterClashMode {
     static async create(engine, canvas) {
@@ -410,7 +412,9 @@
       const first = Math.round(camX / GRASS_TILE) - GRASS_TILES / 2;
       this.grass.meshes.forEach((m, i) => {
         const t = first + ((((i >> 1) - first) % GRASS_TILES) + GRASS_TILES) % GRASS_TILES;
-        m.position.set(t * GRASS_TILE, GROUND, 0);
+        // (Only when it moves on: a grass mesh moved, even to where it was, has
+        // its thousands of blades' bounds worked out again.)
+        if (m.position.x !== t * GRASS_TILE || m.position.y !== GROUND || m.position.z !== 0) m.position.set(t * GRASS_TILE, GROUND, 0);
       });
       this.grass.update(dt, -1.1 - 0.5 * Math.sin(0.3 * this.clock));
       this.clouds.update(dt, -1);
@@ -458,10 +462,10 @@
       // The rotor: whirring faster with each beat, easing back; still once it's knocked.
       v.rotorV += ((knocked ? 0 : ROTOR_IDLE) - v.rotorV) * (1 - Math.exp(-(knocked ? 1 : ROTOR_EASE) * dt));
       v.rotorA += v.rotorV * dt;
-      const turn = BABYLON.Quaternion.RotationAxis(Y, v.rotorA);
+      const turn = BABYLON.Quaternion.RotationAxisToRef(Y, v.rotorA, TURN);
       for (const b of v.rotor) {
         b.pos.rotateByQuaternionToRef(turn, b.node.position);
-        b.node.rotationQuaternion = turn.multiply(b.rot);
+        turn.multiplyToRef(b.rot, b.node.rotationQuaternion); // (each bone's own, from the model)
       }
       // Squash and stretch: a spring, kicked flat by each beat.
       const want = -STRETCH * clamp(a.vy / FLAP_V, 0, 1);
@@ -510,8 +514,8 @@
       if (a.state !== "fly") {
         const t = DAZE * this.clock;
         v.eyes.forEach((e, k) => {
-          const gaze = BABYLON.Quaternion.FromEulerAngles(EYE_PITCH * Math.sin(t), (k ? -1 : 1) * EYE_YAW * Math.cos(t), 0);
-          e.node.rotationQuaternion = gaze.multiply(e.rot);
+          const gaze = BABYLON.Quaternion.FromEulerAnglesToRef(EYE_PITCH * Math.sin(t), (k ? -1 : 1) * EYE_YAW * Math.cos(t), 0, GAZE);
+          gaze.multiplyToRef(e.rot, e.node.rotationQuaternion);
         });
         return;
       }
@@ -521,8 +525,8 @@
       const f = 1 - Math.exp(-7 * dt);
       v.eyeYaw = lerp(v.eyeYaw, EYE_YAW, f);
       v.eyePitch = lerp(v.eyePitch, pitch, f);
-      const gaze = BABYLON.Quaternion.FromEulerAngles(v.eyePitch, v.eyeYaw, 0);
-      for (const e of v.eyes) e.node.rotationQuaternion = gaze.multiply(e.rot);
+      const gaze = BABYLON.Quaternion.FromEulerAnglesToRef(v.eyePitch, v.eyeYaw, 0, GAZE);
+      for (const e of v.eyes) gaze.multiplyToRef(e.rot, e.node.rotationQuaternion);
     }
   }
 

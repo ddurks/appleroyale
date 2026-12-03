@@ -22,7 +22,6 @@ the same run on a copy of HEAD before the work, one after the other.
   destructuring) or a new tip object each frame; the leaves' matrices
   without new vectors; name spots reused. Measured: update 1.55 → 1.0
   ms/frame, ~47 KB/frame less garbage. Screens match.
-
 - sumo-view.js: the whole stump built once a round, a loose piece's
   triangles made nothing in it (its indices 0, one index upload) instead of
   the whole mesh made again each time a piece comes loose; `_stumpMesh`
@@ -30,9 +29,16 @@ the same run on a copy of HEAD before the work, one after the other.
   Measured over 45 s: `_drawStump` 66 → 16 ms total, its worst frame 8.8 →
   1.0 ms; ~26 KB/frame less garbage. Screens match (gaps where pieces fell).
 
+- copterclash-view.js: the grass tiles were set to their places every frame,
+  even unmoved, and Babylon then works out a thin-instanced mesh's bounds
+  over all its blades (7004 + 2825) again: ~5 ms a frame here, 62% of the
+  page's CPU. Now set only when a tile moves on. scene.render 11.4 → 3.7
+  ms/frame. Rotor and eyes without new quaternions. Screens match.
+  (copter.js, solo Copter, does the same at its line ~587: not ours, flag.)
+
 ## Next
 
-- copterclash `_eyes`, `_drawApple`; balance `_drawApple`; juggle,
+- balance `_drawApple`; juggle,
   bigapple small ones.
 - Material count grows by 1–4 over two new rounds in several games: look.
 - Not ours (flag to the shared-code agent): arena3d `fitPoints`/`fitRadius`
