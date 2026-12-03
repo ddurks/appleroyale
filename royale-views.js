@@ -145,8 +145,7 @@ class AppleView {
       cone.renderingGroupId = 2;
       this.indicator = cone;
       // …and the yellow glow behind it (drawn before the apples, so they're over it).
-      this.glow = youGlow(this.scene, this.mesh, 3.6 * APPLE_R);
-      this.glow.position.y = APPLE_R - 0.6;
+      this.glow = youGlow(this.scene, this.mesh, 4 * APPLE_R, APPLE_R - 0.6);
     }
 
   }
