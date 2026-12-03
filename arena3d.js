@@ -661,9 +661,11 @@
       return at;
     };
     const fits = (shift, dist) => {
-      for (const [x, y, z] of points) {
-        const [sx, sy] = project(x, y, z, shift, dist);
-        if (Math.abs(sx) > side || sy > top || sy < bottom) return false;
+      // (Indexed, not destructured: each destructuring made an iterator.)
+      for (let i = 0; i < points.length; i++) {
+        const q = points[i];
+        project(q[0], q[1], q[2], shift, dist);
+        if (Math.abs(at[0]) > side || at[1] > top || at[1] < bottom) return false;
       }
       return true;
     };
