@@ -517,15 +517,17 @@ function youCone(scene, parent, height = 0.9, width = 0.8) {
 }
 
 // A soft yellow glow behind yours (the cone's yellow), so it's found in a
-// crowd: a disc `size` across, always facing the camera, its middle hidden
-// by the apple (put it at the apple's middle); under `parent` if given (so
-// it goes and hides with it), never fogged.
-function youGlow(scene, parent, size) {
+// crowd: a disc `size` across (in `node`'s units) following `node`'s point
+// (0, y, 0): the apple's middle, the disc facing the camera, set back from
+// it a little so the apple's always in front; or, `flat` (a camera looking
+// down on the ground), its feet, the disc lying on the ground round it, a
+// pool of light. It goes and hides with `node`, and is never fogged.
+function youGlow(scene, node, size, y = 0, flat = false) {
   const tex = new BABYLON.DynamicTexture("youGlowTex", 128, scene, true);
   const g = tex.getContext();
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0.3, "rgba(255, 230, 25, 0.8)");
-  grad.addColorStop(0.55, "rgba(255, 230, 25, 0.45)");
+  grad.addColorStop(0.3, "rgba(255, 230, 25, 0.9)");
+  grad.addColorStop(0.6, "rgba(255, 230, 25, 0.5)");
   grad.addColorStop(1, "rgba(255, 230, 25, 0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
@@ -537,11 +539,25 @@ function youGlow(scene, parent, size) {
   mat.disableLighting = true;
   mat.disableDepthWrite = true;
   mat.fogEnabled = false;
-  const disc = BABYLON.MeshBuilder.CreatePlane("youGlow", { size }, scene);
+  const disc = BABYLON.MeshBuilder.CreatePlane("youGlow", { size: 1 }, scene);
   disc.material = mat;
-  disc.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  if (flat) disc.rotation.x = Math.PI / 2;
+  else disc.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
   disc.isPickable = false;
-  if (parent) disc.parent = parent;
+  const at = new BABYLON.Vector3(0, y, 0);
+  const follow = scene.onBeforeRenderObservable.add(() => {
+    const on = node.isEnabled();
+    disc.setEnabled(on);
+    const cam = scene.activeCamera;
+    if (!on || !cam) return;
+    const m = node.computeWorldMatrix(true);
+    const k = size * Math.abs(node.absoluteScaling.y);
+    BABYLON.Vector3.TransformCoordinatesToRef(at, m, disc.position);
+    if (flat) disc.position.y += 0.03;
+    else disc.position.addInPlace(cam.getDirection(BABYLON.Axis.Z).scaleInPlace(0.3 * k));
+    disc.scaling.setAll(k);
+  });
+  disc.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(follow));
   return disc;
 }
 

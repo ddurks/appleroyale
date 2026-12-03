@@ -334,8 +334,7 @@
       };
       if (i === 0) {
         v.cone = youCone(this.scene, v.node);
-        v.glow = youGlow(this.scene, v.node, 3.6 * APPLE_R);
-        v.glow.position.y = APPLE_R;
+        v.glow = youGlow(this.scene, v.node, 4 * APPLE_R, APPLE_R);
       }
       return v;
     }

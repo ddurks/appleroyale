@@ -408,8 +408,7 @@
         this.apples.push({ node, yaw, root, body, red: body.material, anims, playing: "", rate: 0, face: new Face(root, textures, `vineFace${i}`), blob, turn: 0, squash: 0, squashV: 0, px: 0, py: 0, pz: 0, gone: false, dying: 0 });
       }
       this.cone = youCone(scene, null, 1.0, 0.9); // (over yours)
-      this.glow = youGlow(scene, this.apples[0].node, 3.6 * APPLE_R); // (behind yours)
-      this.glow.position.y = APPLE_R;
+      this.glow = youGlow(scene, this.apples[0].node, 5 * APPLE_R, 0, true); // (a pool of light round yours: the camera looks down)
       this._addHopRing();
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }

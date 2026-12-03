@@ -328,8 +328,7 @@
       };
       if (i === 0) {
         v.cone = youCone(this.scene, v.node); // (yours)
-        v.glow = youGlow(this.scene, v.node, 3.6 * APPLE_R);
-        v.glow.position.y = APPLE_R;
+        v.glow = youGlow(this.scene, v.node, 5 * APPLE_R, 0, true); // (a pool of light: the camera looks down)
       }
       return v;
     }

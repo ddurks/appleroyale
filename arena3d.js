@@ -415,6 +415,7 @@
   // with nowhere clear fades out till there is.
 
   const TAG_GAP = 2; // px between an apple and its name
+  const STEM = 1.4; // an apple's stem and leaf, over its middle: this many times its radius
 
   class NameTags {
     constructor(scene, camera, n) {
@@ -462,6 +463,12 @@
       const discs = tags.map(disc);
       const all = discs.concat(others.map(disc)).filter(Boolean);
       const placed = [];
+      // The how-to card (#howto), while it's up: kept clear too.
+      const card = document.getElementById("howto");
+      if (card && !card.hidden) {
+        const c = card.getBoundingClientRect(), o = canvas.getBoundingClientRect();
+        if (c.width) placed.push({ x: c.left - o.left, y: c.top - o.top, w: c.width, h: c.height });
+      }
       const clear = (box) =>
         !all.some((c) => {
           const dx = c.x - Math.min(Math.max(c.x, box.x), box.x + box.w);
@@ -480,8 +487,11 @@
         const { w, h } = el.size;
         const at = (y) => ({ x: c.x - w / 2, y: Math.min(y, H - h), w, h }); // (kept on the screen)
         const under = at(c.y + c.r + TAG_GAP);
-        const over = at(c.y - c.r - TAG_GAP - h);
-        const box = clear(under) ? under : clear(over) ? over : tag.me ? under : null;
+        const over = at(c.y - STEM * c.r - TAG_GAP - h); // (over its stem and leaf)
+        // (Where it was first, if that's still clear: no flicking between.)
+        const [first, then] = el.over ? [over, under] : [under, over];
+        const box = clear(first) ? first : clear(then) ? then : tag.me ? under : null;
+        if (box) el.over = box === over;
         el.classList.toggle("hid", !box);
         if (!box) return;
         placed.push(box);

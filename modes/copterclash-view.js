@@ -172,7 +172,7 @@
       if (i === 0) {
         v.cone = youCone(scene, node);
         v.cone.position.y = CONE_Y;
-        v.glow = youGlow(scene, node, 3.6 * APPLE_R * SIZE);
+        v.glow = youGlow(scene, node, 4 * APPLE_R * SIZE);
       }
       return v;
     }

@@ -181,8 +181,8 @@
         ring.isPickable = false;
         v.ring = ring;
         v.cone = youCone(scene, node, 0.7, 0.6);
-        v.glow = youGlow(scene, node, 3.6 * R); // (behind your ball)
-        v.bumpGlow = youGlow(scene, rig.node, 3.6 * MODEL_R); // (behind your bumper, while it's there: its size)
+        v.glow = youGlow(scene, node, 4 * R); // (behind your ball)
+        v.bumpGlow = youGlow(scene, rig.node, 4 * MODEL_R); // (behind your bumper, while it's there: its size)
       }
       return v;
     }
