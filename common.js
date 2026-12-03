@@ -539,7 +539,8 @@ function youGlow(scene, node, size, y = 0, flat = false) {
   const tex = new BABYLON.DynamicTexture("youGlowTex", 128, scene, true);
   const g = tex.getContext();
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0.3, "rgba(255, 230, 25, 0.9)");
+  grad.addColorStop(0.3, "rgba(255, 230, 25, 0)"); // (clear in the middle, where the apple is: never over it)
+  grad.addColorStop(0.45, "rgba(255, 230, 25, 0.9)");
   grad.addColorStop(0.6, "rgba(255, 230, 25, 0.5)");
   grad.addColorStop(1, "rgba(255, 230, 25, 0)");
   g.fillStyle = grad;
@@ -567,7 +568,7 @@ function youGlow(scene, node, size, y = 0, flat = false) {
     const k = size * Math.abs(node.absoluteScaling.y);
     BABYLON.Vector3.TransformCoordinatesToRef(at, m, disc.position);
     if (flat) disc.position.y += 0.03;
-    else disc.position.addInPlace(cam.getDirection(BABYLON.Axis.Z).scaleInPlace(0.3 * k));
+    else disc.position.addInPlace(cam.getDirection(BABYLON.Axis.Z).scaleInPlace(0.5 * k)); // (well behind even a stretched apple)
     disc.scaling.setAll(k);
   });
   disc.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(follow));
