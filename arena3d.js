@@ -564,6 +564,7 @@
     // At `s` of its pixels to a CSS pixel: the canvas's, so one to one.
     _draw(t, text, kind, s) {
       Object.assign(t, { text, kind, s, font: tagFont, narrow: TAG_NARROW.matches });
+      text = text.toLowerCase(); // (as the page's every word: common.css)
       const font = `${TAG_NARROW.matches ? 14 : 18}px ${getComputedStyle(document.body).fontFamily}`;
       TAG_MEASURE.font = font;
       const m = TAG_MEASURE.measureText(text);
