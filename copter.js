@@ -257,7 +257,7 @@
     // about the stem.
     _addApple(container) {
       const scene = this.scene;
-      this.body = new BABYLON.TransformNode("apple", scene);
+      this.body = keepSquashShading(new BABYLON.TransformNode("apple", scene));
       const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
       inst.rootNodes[0].parent = this.body;
       inst.rootNodes[0].position.y = -APPLE_R;

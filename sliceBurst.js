@@ -152,7 +152,7 @@
         let allBelow = typeof completeBelowY === "number";
         for (const piece of pieces) {
           piece.vel.y += gravity * dt;
-          piece.mesh.position.addInPlace(piece.vel.scale(dt));
+          piece.vel.scaleAndAddToRef(dt, piece.mesh.position); // (its velocity's dt added on, nothing made new)
           piece.mesh.rotate(piece.axis, piece.spin * dt, BABYLON.Space.WORLD);
           piece.spin *= 1 - HAND_SPIN_DAMPING * dt;
           if (piece.mesh.position.y >= completeBelowY) allBelow = false;

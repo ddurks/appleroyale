@@ -43,6 +43,10 @@ const GRASS_SOIL = "#29581a"; // the ground between the blades (lit by common.js
 const GRASS_SOIL_SEEN = [0.2, 0.43, 0.1]; // what that shows as on flat ground, and Grass.soil's colour
 
 const GRASS_PRESS_MOST = 12; // apples a field of grass gives way to at once
+// Which ways a press is measured (press()'s sideOn, or all round): kept,
+// never changed, so none is made each frame.
+const GRASS_SIDE_ON = new BABYLON.Vector2(1, 0);
+const GRASS_ALL_ROUND = new BABYLON.Vector2(1, 1);
 
 // Broad patches across the lawn, 0 to 1, by where on the ground (xz).
 const GRASS_PATCH_GLSL = `
@@ -258,11 +262,16 @@ class Grass {
     for (let i = 0; i < GRASS_PRESS_MOST; i++) {
       const s = spots[i];
       this.wanted[i] = s && s.r > 0 ? 1 : 0;
-      if (this.wanted[i]) this.pressed.set([s.x, s.y, s.z, s.r], 4 * i);
-      else if (Math.abs(this.give[i]) < 0.01 && Math.abs(this.giveV[i]) < 0.05) this.pressed[4 * i + 3] = 0; // sprung back: none
+      if (this.wanted[i]) {
+        const p = this.pressed;
+        p[4 * i] = s.x;
+        p[4 * i + 1] = s.y;
+        p[4 * i + 2] = s.z;
+        p[4 * i + 3] = s.r;
+      } else if (Math.abs(this.give[i]) < 0.01 && Math.abs(this.giveV[i]) < 0.05) this.pressed[4 * i + 3] = 0; // sprung back: none
     }
     this.mat.setArray4("press", this.pressed);
-    this.mat.setVector2("pressAxes", sideOn ? new BABYLON.Vector2(1, 0) : new BABYLON.Vector2(1, 1));
+    this.mat.setVector2("pressAxes", sideOn ? GRASS_SIDE_ON : GRASS_ALL_ROUND);
   }
 
   // The wind comes round to its new strength smoothly, gathering and then
@@ -285,7 +294,8 @@ class Grass {
     // Trodden down quickly (critically damped); let go, they spring back up
     // a little past upright and settle (underdamped).
     for (let i = 0; i < GRASS_PRESS_MOST; i++) {
-      const [k, d] = this.wanted[i] ? [256, 32] : [100, 9];
+      const k = this.wanted[i] ? 256 : 100;
+      const d = this.wanted[i] ? 32 : 9;
       this.giveV[i] += (k * (this.wanted[i] - this.give[i]) - d * this.giveV[i]) * dt;
       this.give[i] += this.giveV[i] * dt;
     }
@@ -293,8 +303,10 @@ class Grass {
     // Where it's seen from (a flat camera: from far back along its look).
     const cam = this.scene.activeCamera;
     if (cam) {
-      if (cam.mode === BABYLON.Camera.ORTHOGRAPHIC_CAMERA) cam.globalPosition.subtractToRef(cam.getDirection(BABYLON.Axis.Z).scale(1e4), this.eye);
-      else this.eye.copyFrom(cam.globalPosition);
+      if (cam.mode === BABYLON.Camera.ORTHOGRAPHIC_CAMERA) {
+        cam.getDirectionToRef(BABYLON.Axis.Z, this.eye); // (the look, then the eye that far back along it)
+        this.eye.scaleInPlace(-1e4).addInPlace(cam.globalPosition);
+      } else this.eye.copyFrom(cam.globalPosition);
       this.mat.setVector3("eye", this.eye);
     }
   }

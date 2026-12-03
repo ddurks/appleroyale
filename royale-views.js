@@ -125,7 +125,7 @@ class AppleView {
     this.inst = inst;
     this.root = inst.rootNodes[0];
     // Squash pivot at the apple's feet, so squishing keeps it on its branch.
-    this.squashNode = new BABYLON.TransformNode(`sq${this.index}`, this.scene);
+    this.squashNode = keepSquashShading(new BABYLON.TransformNode(`sq${this.index}`, this.scene));
     this.squashNode.parent = this.mesh;
     this.squashNode.position.set(0, -0.6, 0);
     this.root.parent = this.squashNode;

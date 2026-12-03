@@ -40,6 +40,9 @@ const BOT_NAMES = [
   "Jimmy", "Applebert", "Fear", "Applito", "Hugo", "Abi Al-Apple", "Urpple", "Ahhpple", "Applefonso",
 ];
 
+// What the charge ring reuses each frame (nothing made new a frame).
+const HUD_SCRATCH = { charge: new V3() };
+
 Object.assign(Game.prototype, {
   // Start a shake unless a stronger one is still running.
   shake(amount, kind = "hit") {
@@ -74,7 +77,7 @@ Object.assign(Game.prototype, {
   // chargeRing).
   _updateCharge() {
     const v = this.views[this.humanIdx];
-    chargeRing(v && v.core, this.camera, new V3(v ? v.x : 0, v ? v.y - APPLE_FOOT + APPLE_BODY / 2 : 0, 0));
+    chargeRing(v && v.core, this.camera, HUD_SCRATCH.charge.set(v ? v.x : 0, v ? v.y - APPLE_FOOT + APPLE_BODY / 2 : 0, 0));
   },
 
   // Your apple in colour i (round the end of APPLE_COLOURS), from now on.

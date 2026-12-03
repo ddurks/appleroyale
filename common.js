@@ -17,6 +17,7 @@
 //   Clouds                       clouds drifting across a band of sky
 //   Fader                        one scene's picture fading away over the next
 //   Quality                      stepping down on a device that can't keep up
+//   setStyle                     a style set each frame, written only when it changes
 //   store                        localStorage, never throwing
 
 const V3 = BABYLON.Vector3;
@@ -398,12 +399,22 @@ function paintApple(node, i) {
   body.material = appleSkin(body.red, i);
 }
 
+// A node squashed and stretched (an apple): everything under it shaded as
+// though always squashed (Babylon's NONUNIFORMSCALING: the same picture
+// while it isn't), so each squash and its spring back don't swap the
+// meshes' shaders to and fro, every frame they bounce.
+function keepSquashShading(node) {
+  node._nonUniformScaling = true;
+  node._updateNonUniformScalingState = () => false;
+  return node;
+}
+
 // An apple for a party game, as Royale's: the model under a node placed
 // (`${name}${i}`), turned (yaw, unless `yaw` is false), leaned and squashed
 // (from its feet), its animations stopped and, with `idle`, its idle
 // playing from somewhere in it. → { node, yaw, lean, squash, root, body, red, inst }.
 function rigApple(scene, container, name, i, { yaw = true, idle = true } = {}) {
-  const node = new BABYLON.TransformNode(`${name}${i}`, scene);
+  const node = keepSquashShading(new BABYLON.TransformNode(`${name}${i}`, scene));
   const turn = yaw ? new BABYLON.TransformNode(`${name}Yaw${i}`, scene) : null;
   const lean = new BABYLON.TransformNode(`${name}Lean${i}`, scene);
   const squash = new BABYLON.TransformNode(`${name}Squash${i}`, scene);
@@ -495,9 +506,11 @@ class AppleGait {
     const f = 1 - Math.exp(-EYE_LERP * dt);
     this.yaw += (a.facing * EYE_MAX_YAW - this.yaw) * f;
     this.pitch += (pitch - this.pitch) * f;
-    const gaze = BABYLON.Quaternion.FromEulerAngles(this.pitch, this.yaw, 0);
-    if (this.eyeL && this.eyeLRest) this.eyeL.rotationQuaternion = gaze.multiply(this.eyeLRest);
-    if (this.eyeR && this.eyeRRest) this.eyeR.rotationQuaternion = gaze.multiply(this.eyeRRest);
+    // (Into quaternions of its own, the same each frame: the animation puts
+    // its own back on the bones, never these, so they're only ever ours.)
+    const gaze = BABYLON.Quaternion.FromEulerAnglesToRef(this.pitch, this.yaw, 0, (this.gaze ||= new BABYLON.Quaternion()));
+    if (this.eyeL && this.eyeLRest) this.eyeL.rotationQuaternion = gaze.multiplyToRef(this.eyeLRest, (this.eyeLAt ||= new BABYLON.Quaternion()));
+    if (this.eyeR && this.eyeRRest) this.eyeR.rotationQuaternion = gaze.multiplyToRef(this.eyeRRest, (this.eyeRAt ||= new BABYLON.Quaternion()));
   }
 }
 
@@ -827,6 +840,18 @@ class Quality {
       this.settle = 1;
     }
   }
+}
+
+// ─── Styles ──────────────────────────────────────────────────────────
+// An element's style set only when it isn't that already (what it was last
+// set to kept on it), for what's set each frame: the same again is nothing
+// for the page to redo. (So set that style only through here.)
+
+function setStyle(el, key, value) {
+  const had = (el._styled ||= {});
+  if (had[key] === value) return;
+  had[key] = value;
+  el.style[key] = value;
 }
 
 // ─── Storage ─────────────────────────────────────────────────────────

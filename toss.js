@@ -619,7 +619,7 @@
     _addApple(container) {
       const scene = this.scene;
       // holder at the body's centre (it tumbles about it) ← model at its feet
-      this.holder = new BABYLON.TransformNode("apple", scene);
+      this.holder = keepSquashShading(new BABYLON.TransformNode("apple", scene));
       const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
       inst.rootNodes[0].parent = this.holder;
       inst.rootNodes[0].position.y = -APPLE_R;
