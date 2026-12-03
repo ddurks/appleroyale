@@ -158,6 +158,7 @@
       if (i === 0) {
         v.cone = youCone(scene, node);
         v.cone.position.y = CONE_Y;
+        v.glow = youGlow(scene, node, 4 * APPLE_R * SIZE);
       }
       return v;
     }
@@ -324,7 +325,7 @@
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this.puffs.update(dt);
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.enterT >= ENTER_TIME ? this.spots[v.i].set(v.node.position.x, v.node.position.y - APPLE_R * SIZE - 0.15, 0) : null)));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.enterT >= ENTER_TIME ? this.spots[v.i].copyFrom(v.node.position) : null)), APPLE_R * SIZE);
       // The rotors' wind flattening the grass under an apple low over it.
       this.grass.press(this.apples.map((v) => !v.out && v.node.position.y - HIT_R - GROUND < DOWNWASH && { x: v.node.position.x, y: GROUND, z: 0, r: 2 }));
     }

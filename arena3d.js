@@ -403,11 +403,19 @@
   });
 
   // ─── NameTags ────────────────────────────────────────────────────────
-  // Each apple's name just under it, as in Royale (royale.js _updateLabels,
-  // index.html #names): yours (apple 0) in gold, your name or "You"; the
-  // bots' Royale names, faded grey. new NameTags(scene, camera, n);
-  // update(spots) each frame, spots[i] the world point under apple i (a
-  // BABYLON.Vector3), or null to hide its name (out); dispose() when done.
+  // Each apple's name just under it, as in Royale (index.html #names):
+  // yours (apple 0) in gold, your name or "You"; the bots' Royale names,
+  // faded grey. new NameTags(scene, camera, n); update(spots, r) each frame,
+  // spots[i] apple i's middle (a BABYLON.Vector3), or null to hide its name
+  // (out), r its radius (one for all, or one each); dispose() when done.
+  //
+  // NameTags.lay (Branch Climber's names too) keeps each name off the
+  // apples at any camera: under its apple's outline on the screen, or over
+  // it if under lands on another apple or name. Yours always shows; a bot's
+  // with nowhere clear fades out till there is.
+
+  const TAG_GAP = 2; // px between an apple and its name
+  const STEM = 1.4; // an apple's stem and leaf, over its middle: this many times its radius
 
   class NameTags {
     constructor(scene, camera, n) {
@@ -429,18 +437,65 @@
       return typeof BOT_NAMES !== "undefined" ? BOT_NAMES[(i - 1) % BOT_NAMES.length] : `Apple ${i}`;
     }
 
-    update(spots) {
-      const canvas = this.scene.getEngine().getRenderingCanvas();
-      const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
-      const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
-      this.els.forEach((el, i) => {
-        const at = spots[i];
-        const p = at && BABYLON.Vector3.Project(at, BABYLON.Matrix.IdentityReadOnly, vpm, vp);
-        const show = !!p && p.z > 0 && p.z < 1;
-        el.style.display = show ? "" : "none";
-        if (!show) return;
-        if (i === 0 && el.textContent !== NameTags.nameOf(0)) el.textContent = NameTags.nameOf(0);
-        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, 0)`;
+    update(spots, r = APPLE_R, others) {
+      if (this.els[0] && this.els[0].textContent !== NameTags.nameOf(0)) this.els[0].textContent = NameTags.nameOf(0);
+      NameTags.lay(this.scene, this.camera, this.els.map((el, i) => ({ el, at: spots[i], r: typeof r === "number" ? r : r[i], me: i === 0 })), others);
+    }
+
+    // tags: [{ el, at, r, me }], yours first: at an apple's middle (null:
+    // its name hidden), r its radius. others: more apples ({ at, r }) that
+    // names keep off (the Big Apple).
+    static lay(scene, camera, tags, others = []) {
+      const canvas = scene.getEngine().getRenderingCanvas();
+      const H = canvas.clientHeight;
+      const vp = camera.viewport.toGlobal(canvas.clientWidth, H);
+      const vpm = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
+      const up = camera.getDirection(BABYLON.Axis.Y);
+      const project = (at) => BABYLON.Vector3.Project(at, BABYLON.Matrix.IdentityReadOnly, vpm, vp);
+      // An apple's outline on the screen, a circle.
+      const disc = (q) => {
+        if (!q.at) return null;
+        const p = project(q.at);
+        if (!(p.z > 0 && p.z < 1)) return null;
+        const e = project(q.at.add(up.scale(q.r)));
+        return { x: p.x, y: p.y, r: Math.hypot(e.x - p.x, e.y - p.y) };
+      };
+      const discs = tags.map(disc);
+      const all = discs.concat(others.map(disc)).filter(Boolean);
+      const placed = [];
+      // The how-to card (#howto), while it's up: kept clear too.
+      const card = document.getElementById("howto");
+      if (card && !card.hidden) {
+        const c = card.getBoundingClientRect(), o = canvas.getBoundingClientRect();
+        if (c.width) placed.push({ x: c.left - o.left, y: c.top - o.top, w: c.width, h: c.height });
+      }
+      const clear = (box) =>
+        !all.some((c) => {
+          const dx = c.x - Math.min(Math.max(c.x, box.x), box.x + box.w);
+          const dy = c.y - Math.min(Math.max(c.y, box.y), box.y + box.h);
+          return dx * dx + dy * dy < c.r * c.r;
+        }) && !placed.some((q) => box.x < q.x + q.w && q.x < box.x + box.w && box.y < q.y + q.h && q.y < box.y + box.h);
+      tags.forEach((tag, k) => {
+        const { el } = tag;
+        const c = discs[k];
+        el.style.display = c ? "" : "none";
+        if (!c) return;
+        // Its size, measured once per name and screen width.
+        if (!el.size || !el.size.w || el.size.vw !== innerWidth || el.size.text !== el.textContent) {
+          el.size = { vw: innerWidth, text: el.textContent, w: el.offsetWidth, h: el.offsetHeight };
+        }
+        const { w, h } = el.size;
+        const at = (y) => ({ x: c.x - w / 2, y: Math.min(y, H - h), w, h }); // (kept on the screen)
+        const under = at(c.y + c.r + TAG_GAP);
+        const over = at(c.y - STEM * c.r - TAG_GAP - h); // (over its stem and leaf)
+        // (Where it was first, if that's still clear: no flicking between.)
+        const [first, then] = el.over ? [over, under] : [under, over];
+        const box = clear(first) ? first : clear(then) ? then : tag.me ? under : null;
+        if (box) el.over = box === over;
+        el.classList.toggle("hid", !box);
+        if (!box) return;
+        placed.push(box);
+        el.style.transform = `translate(${c.x.toFixed(1)}px, ${box.y.toFixed(1)}px) translate(-50%, 0)`;
       });
     }
 

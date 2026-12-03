@@ -39,6 +39,21 @@
   const SQUASH = 0.28;
   const EYE_YAW = 0.32;
   const EYE_PITCH = 0.22;
+  // The others' bumpers: always there, see-through (GHOST[0], or GHOST[1]
+  // while pressed), easing after the finger and to how solid.
+  const GHOST = [0.3, 0.6];
+  const GHOST_EASE = 14; // 1/s
+  const GHOST_FADE = 8; // 1/s
+  // A ball's moods (u/s, u, rad/s, s).
+  const MOOD_RISE = 9; // rising this fast: "o"
+  const MOOD_FALL = 9; // falling this fast: "woah"
+  const MOOD_LOW = 2.5; // coming down this low: a frown
+  const MOOD_JOY = 8; // a hit this hard: elated a moment
+  const MOOD_BUMP = 3; // knocked (by a ball, or a wall) this hard: a grimace a moment
+  const MOOD_HOLD = 0.15; // a face kept at least this long
+  const DIZZY = 14; // spinning this fast: its eyes rolling
+  const ROLL = 9; // …this fast
+  const LOOK = 5; // its own bumper this near: looked at
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -119,10 +134,11 @@
       plane("edgeB", W, 1.5 * LINE, (LEFT + RIGHT) / 2, FLOOR, edge("#ffb347", 0.8), 0.5);
     }
 
-    // A player's two apples: the ball (the model without its face and
-    // eyes, in their colour, tumbling about its middle), and the bumper
-    // (their apple, face and all, as the other party games'). Yours: a gold
-    // ring round your ball and the yellow cone over it.
+    // A player's two apples: the ball (the model in their colour, tumbling
+    // about its middle, its face and eyes its own: _ballFace), and the
+    // bumper (their apple, face and all, as the other party games'). Yours:
+    // a gold ring round your ball, the yellow cone over it, the yellow glow
+    // behind it, and behind your bumper.
     _addApple(container, i) {
       const scene = this.scene;
       const node = new BABYLON.TransformNode(`juggleBall${i}`, scene);
@@ -134,21 +150,25 @@
       root.parent = spin;
       root.scaling.scaleInPlace(R / MODEL_R);
       root.position.y = (-APPLE_R * R) / MODEL_R;
-      for (const m of root.getChildMeshes(false)) if (/_face$|eyeball/.test(m.name)) m.setEnabled(false);
       const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
+      const bone = (skel) => (name) => {
+        const b = skel.bones.find((b) => b.name === name).getTransformNode();
+        return { node: b, rot: b.rotationQuaternion.clone() };
+      };
 
       const rig = rigApple(scene, container, "juggleBump", i, { yaw: false, idle: false });
       rig.root.position.y = -APPLE_R;
-      const eye = (name) => {
-        const b = rig.inst.skeletons[0].bones.find((b) => b.name === name).getTransformNode();
-        return { node: b, rot: b.rotationQuaternion.clone() };
-      };
       const v = {
         i, node, spin, body, red: body.material,
+        ballEyes: ["eyeball.l", "eyeball.r"].map(bone(inst.skeletons[0])),
+        ballFace: new Face(root, this.faces, `juggleBallFace${i}`),
         bump: rig, bumpRed: rig.red,
-        eyes: ["eyeball.l", "eyeball.r"].map(eye),
+        bumpMeshes: rig.root.getChildMeshes(false),
+        eyes: ["eyeball.l", "eyeball.r"].map(bone(rig.inst.skeletons[0])),
         face: new Face(rig.root, this.faces, `juggleFace${i}`),
         px: 0, py: 0, pbx: 0, pby: 0, pop: 0, squash: 0, squashV: 0, bsquash: 0, bsquashV: 0, cheer: 0, out: false, eyeYaw: 0, eyePitch: 0,
+        dbx: 0, dby: 0, seen: 0, // (another's bumper: where it's drawn, how solid)
+        mood: null, moodHeld: 0, hurt: 0, joy: 0, lvx: 0, lvy: 0, ballYaw: 0, ballPitch: 0,
       };
       if (i === 0) {
         const ring = BABYLON.MeshBuilder.CreateTorus("youRing", { diameter: 2 * R + 0.3, thickness: 0.13, tessellation: 40 }, scene);
@@ -161,6 +181,8 @@
         ring.isPickable = false;
         v.ring = ring;
         v.cone = youCone(scene, node, 0.7, 0.6);
+        v.glow = youGlow(scene, node, 4 * R); // (behind your ball)
+        v.bumpGlow = youGlow(scene, rig.node, 4 * MODEL_R); // (behind your bumper, while it's there: its size)
       }
       return v;
     }
@@ -286,9 +308,11 @@
       this.apples.forEach((v, i) => {
         const a = this.round.apples[i];
         Object.assign(v, { px: a.x, py: a.y, pbx: a.bx, pby: a.by, pop: 0, out: false, squash: 0, squashV: 0, bsquash: 0, bsquashV: 0, cheer: 0 });
+        Object.assign(v, { dbx: a.home, dby: 3, seen: 0, mood: null, moodHeld: 0, hurt: 0, joy: 0, lvx: 0, lvy: 0 });
         v.node.setEnabled(true);
         v.bump.node.setEnabled(false);
         v.face.set(null);
+        v.ballFace.set(null);
       });
       this.puffs.hide();
       this._fit();
@@ -376,7 +400,9 @@
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this.puffs.update(dt);
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out ? this.spots[v.i].set(v.node.position.x, v.node.position.y - R - 0.1, 0) : null)));
+      // The names clear of the balls, and of the bumpers pressed.
+      const pressed = this.apples.filter((v) => !v.out && v.bump.node.isEnabled() && (v.i === 0 ? v.pop > 0.5 : this.round.apples[v.i].on)).map((v) => ({ at: v.bump.node.position, r: BR }));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out ? this.spots[v.i].copyFrom(v.node.position) : null)), R, pressed);
     }
 
     _events() {
@@ -390,6 +416,7 @@
           v.bsquash = SQUASH * (0.4 + 0.6 * k);
           v.bsquashV = 0;
           v.cheer = 0.5;
+          if (e.v > MOOD_JOY) v.joy = 0.6;
           if (e.v > 4) this.puffs.puff(e.x, e.y, -0.3, 0.2, 0.5 + 0.8 * k, 0.3).rotation.x = Math.PI / 2; // (facing you)
           if (e.i === 0) {
             this.camFx.kick(0.004 + 0.01 * k);
@@ -397,7 +424,7 @@
           }
         } else if (e.type === "knock") {
           const k = Math.min(1, e.v / 12);
-          for (const w of [v, this.apples[e.j]]) (w.squash = SQUASH * (0.3 + 0.6 * k)), (w.squashV = 0);
+          for (const w of [v, this.apples[e.j]]) (w.squash = SQUASH * (0.3 + 0.6 * k)), (w.squashV = 0), e.v > MOOD_BUMP && (w.hurt = 0.4);
           if (e.v > 4) this.puffs.puff(e.x, e.y, -0.3, 0.2, 0.4 + 0.6 * k, 0.25).rotation.x = Math.PI / 2;
           if (e.i === 0 || e.j === 0) navigator.vibrate?.(12);
         } else if (e.type === "out") {
@@ -433,13 +460,29 @@
       v.spin.rotation.z = lerp(v.pa ?? a.a, a.a, alpha);
       if (v.cone) v.cone.position.y = R + 1.5 + 0.12 * Math.sin(this.clock * 4);
 
-      // The bumper: popping in and out, squashed by a hit, looking at its ball.
-      v.pop = clamp(v.pop + (a.on ? 1 : -1) * POP * dt, 0, 1);
+      // The bumper. Yours pops in while you press, solid, and out again.
+      // The others' are always there, see-through, more solid while
+      // pressed: where it is then; else easing after the finger (a bot's,
+      // which it keeps moving; a player's last place).
       const b = v.bump;
+      let bx = a.on ? lerp(v.pbx, a.bx, alpha) : a.bx;
+      let by = a.on ? lerp(v.pby, a.by, alpha) : a.by;
+      if (v.i === 0) v.pop = clamp(v.pop + (a.on ? 1 : -1) * POP * dt, 0, 1);
+      else {
+        v.pop = 1;
+        if (!a.on) {
+          const f = 1 - Math.exp(-GHOST_EASE * dt);
+          bx = lerp(v.dbx, a.bot ? a.bot.fx : a.bx, f);
+          by = lerp(v.dby, a.bot ? a.bot.fy : a.by, f);
+        }
+        v.seen = lerp(v.seen, GHOST[+a.on], 1 - Math.exp(-GHOST_FADE * dt));
+        for (const m of v.bumpMeshes) m.visibility = v.seen;
+      }
+      v.dbx = bx;
+      v.dby = by;
+      this._ballFace(v, a, dt, v.pop > 0.3);
       b.node.setEnabled(v.pop > 0.01);
       if (v.pop <= 0.01) return;
-      const bx = a.on ? lerp(v.pbx, a.bx, alpha) : a.bx;
-      const by = a.on ? lerp(v.pby, a.by, alpha) : a.by;
       b.node.position.set(bx, by, 0);
       const pop = 1 - (1 - v.pop) ** 3;
       b.node.scaling.setAll((BR / MODEL_R) * pop);
@@ -460,6 +503,56 @@
       else if (v.cheer > 0) face = "o";
       else if (a.vy < -8 && a.y < 5) face = "woah";
       v.face.set(face);
+    }
+
+    // A ball's face, from what's happening to it: elated sent up by a good
+    // hit (or having won), "o" rising fast, "woah" falling fast, a frown
+    // coming down low, a grimace knocked (by a ball, or off a wall) and as
+    // it goes out; each kept a moment. Its eyes on its own bumper while
+    // that's there and near, else the way it's going; rolling, dizzy, while
+    // it spins fast. The face tumbles with the ball (its spin shows).
+    _ballFace(v, a, dt, bumper) {
+      const r = this.round;
+      // Off a wall: its speed into it turned round.
+      const side = a.x - R < LEFT + 0.05 || a.x + R > RIGHT - 0.05;
+      if ((side && a.vx * v.lvx < 0 && Math.abs(v.lvx) > MOOD_BUMP) || (a.y + R > TOP - 0.05 && v.lvy > MOOD_BUMP && a.vy <= 0)) v.hurt = 0.4;
+      v.lvx = a.vx;
+      v.lvy = a.vy;
+      v.hurt -= dt;
+      v.joy -= dt;
+      v.moodHeld += dt;
+      let want = null;
+      if (r.over && v.i === r.winner) want = "elated";
+      else if (a.y < FLOOR + R && a.vy < 0) want = "grimace";
+      else if (v.hurt > 0) want = "grimace";
+      else if (v.joy > 0 && a.vy > 0) want = "elated";
+      else if (a.vy > MOOD_RISE) want = "o";
+      else if (a.y < MOOD_LOW && a.vy < 0) want = "frown";
+      else if (a.vy < -MOOD_FALL) want = "woah";
+      if (want !== v.mood && v.moodHeld >= MOOD_HOLD) {
+        v.mood = want;
+        v.moodHeld = 0;
+        v.ballFace.set(want);
+      }
+      if (Math.abs(a.w) > DIZZY) {
+        const t = ROLL * this.clock;
+        v.ballEyes.forEach((e, k) => {
+          const gaze = BABYLON.Quaternion.FromEulerAngles(EYE_PITCH * Math.sin(t), (k ? -1 : 1) * EYE_YAW * Math.cos(t), 0);
+          e.node.rotationQuaternion = gaze.multiply(e.rot);
+        });
+        return;
+      }
+      // Where it looks, turned into the tumbling ball's own way up.
+      let dx = v.dbx - a.x, dy = v.dby - a.y;
+      if (!bumper || Math.hypot(dx, dy) > LOOK) (dx = a.vx), (dy = a.vy);
+      const d = Math.hypot(dx, dy) || 1;
+      const c = Math.cos(a.a), s = Math.sin(a.a);
+      const lx = (dx * c + dy * s) / d, ly = (dy * c - dx * s) / d;
+      const f = 1 - Math.exp(-10 * dt);
+      v.ballYaw = lerp(v.ballYaw, -EYE_YAW * lx, f);
+      v.ballPitch = lerp(v.ballPitch, -EYE_PITCH * ly, f);
+      const gaze = BABYLON.Quaternion.FromEulerAngles(v.ballPitch, v.ballYaw, 0);
+      for (const e of v.ballEyes) e.node.rotationQuaternion = gaze.multiply(e.rot);
     }
   }
 

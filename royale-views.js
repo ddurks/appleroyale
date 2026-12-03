@@ -144,6 +144,8 @@ class AppleView {
       cone.rotation.x = Math.PI + YOU_TILT;
       cone.renderingGroupId = 2;
       this.indicator = cone;
+      // …and the yellow glow behind it (drawn before the apples, so they're over it).
+      this.glow = youGlow(this.scene, this.mesh, 4 * APPLE_R, APPLE_R - 0.6);
     }
 
   }
@@ -220,6 +222,7 @@ class AppleView {
     const pos = this.mesh.position.clone();
     if (this.root) this.root.setEnabled(false);
     if (this.indicator) this.indicator.setEnabled(false);
+    if (this.glow) this.glow.setEnabled(false);
 
     const burst = this.game.sliceBurst;
     if (burst) {
@@ -249,6 +252,7 @@ class AppleView {
     }
     if (this.root) this.root.dispose();
     if (this.indicator) this.indicator.dispose(false, true);
+    if (this.glow) this.glow.dispose(false, true);
     this.mesh.dispose();
   }
 }
