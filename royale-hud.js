@@ -21,6 +21,7 @@ const COLUMN_TILES = 3; // enough to fill the tallest view at its smallest
 const COLUMN_TOP_H = 9.7; // the dome at its top, scallops and all
 const COLUMN_DEEP = 0.34; // how dark its leaves get, deepest inside
 const COLUMN_OPEN_TIME = 1.4; // seconds for the near half to fade away as a round begins
+const COLUMN_IN_TIME = 0.6; // seconds for the tree to fade in as it arrives, after the title's up
 
 // Screen shake. Stomped on: a jittery wobble ("hit"). Stomping: one
 // vertical thump that springs back ("bounce"). Pounds shake harder;
@@ -184,9 +185,31 @@ Object.assign(Game.prototype, {
     this.howShown = how ? text : ""; // (_update)
   },
 
+  // The tree, fetched and built once (begun by _init once the title's up;
+  // what needs it waits for it: _pickGame). Failed, the next ask tries
+  // again. The frame rate isn't measured meanwhile (columnBuilding).
+  _columnReady() {
+    if (!this.columnBuild) {
+      this.columnBuilding = true;
+      this.columnBuild = this._buildColumn(BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "treecolumn.glb", this.scene)).then(
+        () => {
+          this.columnBuilding = false;
+          const quality = (this.solo || this).quality;
+          if (quality) quality.settle = Math.max(quality.settle, 1); // (and its shaders' building)
+        },
+        (error) => {
+          this.columnBuilding = false;
+          this.columnBuild = null;
+          throw error;
+        },
+      );
+    }
+    return this.columnBuild;
+  },
+
   // The tree, standing on the lobby's ground, with copies of its repeating
   // piece kept round the view by _updateBgScroll. `load`: treecolumn.glb's
-  // container, being fetched (_init).
+  // container, being fetched.
   async _buildColumn(load) {
     const scene = this.scene;
     const c = await load;
@@ -255,12 +278,21 @@ Object.assign(Game.prototype, {
       top: parts(r, `${name}_top`)[0],
     }));
     for (const m of column.getChildMeshes(false)) m.isPickable = false;
+    this._updateBgScroll(); // (placed for the view it arrives in)
+    // Faded in (_updateColumn), not snapped.
+    this.columnMeshes = column.getChildMeshes(false);
+    this.columnIn = 0;
+    for (const m of this.columnMeshes) m.visibility = 0;
   },
 
   // The near half is there in the title and the lobbies, and fades out as a
   // round begins (and back for the next lobby).
   _updateColumn(dt) {
     if (!this.columnFront) return;
+    if (this.columnIn < 1) {
+      this.columnIn = Math.min(1, this.columnIn + dt / COLUMN_IN_TIME);
+      for (const m of this.columnMeshes) m.visibility = this.columnIn;
+    }
     const whole = this.state === "lobby" || this.state === "title" || this.state === "loading" || this.state === "ascent";
     const to = whole ? 0 : 1;
     if (this.columnOpen === to) return;
