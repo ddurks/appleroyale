@@ -34,7 +34,8 @@
   const GRAVITY = 30;
   const FLAP_V = 10.5;
   const FALL_MAX = 16;
-  const HIT_R = 0.72; // round the body's middle, what can touch wood (a little inside the skin)
+  const SIZE = 0.7; // an apple, against Apple Copter's (smaller: ten fit through a gap)
+  const HIT_R = 0.72 * SIZE; // round the body's middle, what can touch wood (a little inside the skin)
   // Along: the stick sets the speed against the screen's, MOVE at full;
   // GRIP 1/s, how fast it gets there (and a knock's speed goes).
   const MOVE = 6;
@@ -43,7 +44,7 @@
   // (closing faster than BUMP_V) whichever's on top shoves the one under it
   // down, SHOVE u/s at least (all of it from straight above, less from the
   // side).
-  const BUMP_R = 0.8;
+  const BUMP_R = 0.8 * SIZE;
   const BUMP_E = 0.6;
   const SHOVE = 4.5;
   const BUMP_V = 1.5;
@@ -464,7 +465,7 @@
   const STATES = ["fly", "fall", "out"];
   const ME = ["x", "y", "vx", "vy"];
 
-  const Rules = { Round, DT, N, LEAD, GROUND, TOP, LEFT, RIGHT, HIT_R, BUMP_R, FLAP_V, GRAVITY, LEVELS, mulberry32, fingerprint, clearance, speedAt, STATES, ME };
+  const Rules = { Round, DT, N, LEAD, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, BUMP_R, FLAP_V, GRAVITY, LEVELS, mulberry32, fingerprint, clearance, speedAt, STATES, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else window.Copterthon = { Rules };
 })();

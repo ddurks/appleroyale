@@ -11,7 +11,7 @@
   "use strict";
 
   const { Rules } = Copterthon;
-  const { Round, DT, N, GROUND, TOP, LEFT, RIGHT, HIT_R, FLAP_V, GRAVITY } = Rules;
+  const { Round, DT, N, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, FLAP_V, GRAVITY } = Rules;
   const C = Copter.prototype; // (its builders: the field, the trees behind, the posts)
 
   const NAME = "copterthon";
@@ -19,6 +19,7 @@
   const KEYS = "A/D or arrows to move · Space or W to fly";
   const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap anywhere to fly`; // on a touch screen (arena3d.js Stick)
   const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
+  const CONE_Y = 2.6 * SIZE + 0.6; // the cone over yours, from its middle
 
   // The view, at the apples' depth: the screen's left edge the rules' (an
   // apple behind it is out), at least as far on as the furthest an apple
@@ -153,7 +154,8 @@
       const inst = container.instantiateModelsToScene((n) => `copterthon${i}_${n}`, false);
       const root = inst.rootNodes[0];
       root.parent = node;
-      root.position.y = -APPLE_R;
+      root.position.y = -APPLE_R * SIZE;
+      root.scaling.scaleInPlace(SIZE); // (the cone over yours stays full size)
       for (const ag of inst.animationGroups) ag.stop();
       const bone = (name) => {
         const b = inst.skeletons[0].bones.find((b) => b.name === name).getTransformNode();
@@ -169,7 +171,7 @@
       };
       if (i === 0) {
         v.cone = youCone(scene, node);
-        v.cone.position.y = 2.6;
+        v.cone.position.y = CONE_Y;
       }
       return v;
     }
@@ -323,7 +325,7 @@
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this.puffs.update(dt);
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.enterT >= ENTER_TIME ? this.spots[v.i].set(v.node.position.x, v.node.position.y - APPLE_R - 0.15, 0) : null)));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.enterT >= ENTER_TIME ? this.spots[v.i].set(v.node.position.x, v.node.position.y - APPLE_R * SIZE - 0.15, 0) : null)));
       // The rotors' wind flattening the grass under an apple low over it.
       this.grass.press(this.apples.map((v) => !v.out && v.node.position.y - HIT_R - GROUND < DOWNWASH && { x: v.node.position.x, y: GROUND, z: 0, r: 2 }));
     }
@@ -463,7 +465,7 @@
       v.node.rotation.z = v.tilt;
       v.node.scaling.set(1 + 0.6 * s, 1 - 0.7 * s, 1 + 0.6 * s);
       if (v.cone) v.cone.setEnabled(!knocked);
-      if (v.cone) v.cone.position.y = 2.6 + 0.15 * Math.sin(this.clock * 4);
+      if (v.cone) v.cone.position.y = CONE_Y + 0.15 * Math.sin(this.clock * 4);
       this._face(v, a, dt);
       this._eyes(v, a, dt);
     }
