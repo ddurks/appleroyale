@@ -10,19 +10,18 @@
 //   royale   tilting right: a tap jumps on the run, a hold charges
 //            higher; a drag never steers; a tap in the air pounds; no
 //            tilt: ◀ ▶ shown, ▶ runs right
-//   bunch    shuffle, lift, tap: a lunge the way you went
 //   bigapple as royale's (its rules are Branch Climber's)
 //
 // No server needed. Each game's round is held before it starts (the
 // others out of the way), your apple put back in its place before each.
 //
-//   node tools/one-finger-check.js [timber|royale|bunch …]
+//   node tools/one-finger-check.js [timber|royale|bigapple …]
 //   SHOTS=dir  a picture of each game at the end
 
 const path = require("path");
 const { sleep, log, serve, chrome, tab, checker } = require("./browser");
 
-const GAMES = process.argv.slice(2).length ? process.argv.slice(2) : ["timber", "royale", "bunch", "bigapple"];
+const GAMES = process.argv.slice(2).length ? process.argv.slice(2) : ["timber", "royale", "bigapple"];
 const SHOTS = process.env.SHOTS;
 
 // A single finger's strokes in legs ({ dx, dy, ms, steps }, or { up: ms }
@@ -90,14 +89,6 @@ const GAME = {
       return true;
     })()`,
   ),
-  bunch: PARTY(
-    "bunch",
-    `(() => {
-      const s = royale.solo, r = s.round;
-      Object.defineProperty(s, "lobbyT", { get: () => 4, set() {}, configurable: true });
-      return true;
-    })()`,
-  ),
   royale: {
     open: async (t) => {
       await t.run(`document.querySelector('#games [data-game="royale"]').click()`);
@@ -143,7 +134,6 @@ const GAME = {
 
 const HOME = {
   timber: `(() => { const a = royale.solo.round.apples[0]; Object.assign(a, { x: -12, z: 0, vx: 0, vz: 0, y: 0, vy: 0, grounded: true, want: Infinity }); return true; })()`,
-  bunch: `(() => { const a = royale.solo.round.apples.find((a) => a.who === 0); Object.assign(a, { x: -4, z: 0, vx: 0, vz: 0 }); return true; })()`,
   royale: `(() => { const c = royale.views[royale.humanIdx].core; c.x = -12; return c.grounded; })()`,
   bigapple: `(() => { const a = bigApple.round.apples[0]; if (a.y > 1.2) Object.assign(a, { y: 1.2, vy: 0, grounded: false, standingBranch: null }); a.x = -10; return a.grounded && a.y < 1; })()`,
 };
@@ -231,13 +221,6 @@ const HOME = {
         const right = await t.middle(".arrows.on b + b");
         const arrow = await play("hold ▶", () => finger(t, right, [{ hold: 600 }]), 200);
         check(Math.max(...arrow.map((s) => s.vx)) > 5 && !arrow.some((s) => s.jump), `${game}: ▶ runs right, and isn't the button (fastest ${Math.max(...arrow.map((s) => s.vx)).toFixed(1)} u/s)`);
-      }
-
-      if (game === "bunch") {
-        const lunge = await play("shuffle, lift, tap", () => finger(t, mid, [run, { hold: 300 }, { up: 70 }, { hold: 80 }]), 600);
-        const d = lunge.find((s) => s.state === "dash");
-        check(!!d, `bunch: shuffle, lift and tap lunges`);
-        if (d) check(d.fx > 0.8, `bunch: …the way you went (facing x ${d.fx.toFixed(2)})`);
       }
 
       if (SHOTS) await t.shot(path.join(SHOTS, `one-finger-${game}.png`));

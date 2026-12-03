@@ -67,18 +67,6 @@ const LOOK = {
   },
   toss: { wait: 6, crop: [0.2, 0.3, 0.6] },
   run: { wait: 6, crop: [0.22, 0.3, 0.56] },
-  // A few seconds in, one of the players shown among the rest.
-  bunch: {
-    wait: 2,
-    crop: [0.26, 0.24, 0.48],
-    stage: `(async () => {
-      const later = (ms) => new Promise((r) => setTimeout(r, ms));
-      const s = royale.solo;
-      while (s.state !== "play" || s.round.t < 3) await later(100);
-      Object.assign(s.round.apples[s.round.players[4].slot], { x: 0, z: 0, shown: 9 });
-      await later(500);
-    })()`,
-  },
   // The Big Apple among them, winding up its first stomp.
   bigapple: {
     wait: 1,

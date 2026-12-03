@@ -88,7 +88,7 @@ const LOOK = (selectors) => `(() => {
     await screen("practice", ['#random [data-game="random"]', "#name"]);
     const list = await t.run(`[...document.querySelectorAll("#gamelist [data-game]")].map((el) => el.dataset.game)`);
     const reach = await t.run(`[...document.querySelectorAll("#gamelist [data-game], #games [data-game='back']")].filter((el) => { el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return !(r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight); }).map((el) => el.dataset.game)`);
-    check(list.length >= 7 && !reach.length, `practice, portrait: each of ${list.length} games to practice, and Back, scrolls fully into view${reach.length ? `; not: ${reach.join(", ")}` : ""}`);
+    check(list.length >= 6 && !reach.length, `practice, portrait: each of ${list.length} games to practice, and Back, scrolls fully into view${reach.length ? `; not: ${reach.join(", ")}` : ""}`);
     await t.run(`document.querySelector("#games [data-game='back']").scrollIntoView({ block: "center" })`);
     await tap("#games [data-game='back']");
     await t.until("royale.state === 'select' && royale.selectKind === 'multi'", "Back to multiplayer", 5);

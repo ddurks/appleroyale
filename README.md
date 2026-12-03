@@ -153,7 +153,7 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 
 ## Party 3d
 
-Six 3D games for ten apples (you and
+Five 3D games for ten apples (you and
 nine bots at the title's difficulty), each one file in `modes/` signing up
 with `PARTY3D.add` (`arena3d.js`) to be picked after Local, and run as
 the solo games are, each with its own lobby; names under the apples as in
@@ -190,23 +190,6 @@ bots.
   from a lost connection gets them all at once. Your own vine is laid as
   your apple's predicted, the server's pieces taking its place as they
   come.
-- **One of the Bunch** (`bunch.js`): a bluffing game. The ten players are
-  tipped into a log pen with 36 windfalls that amble about on their own,
-  and every apple looks the same: no colours, no names, no marker on
-  yours, and a camera that never follows you. Move to find out which one
-  you are; walk as the windfalls do (short walks, stops, turns) or you're
-  spotted. Tap to lunge: into a player's apple, it's out (and you've a
-  thick skin: the next lunge bounces off you); into a windfall, you
-  sprawl and are shown, name and colour, for 3 s. The pickers take the
-  windfalls away one by one and the logs roll in as the pen empties. The
-  bots are handed only what a player sees (`Round.view`: each apple's
-  place, moving and facing, and what `Watch` makes of it), never whose an
-  apple is. The bunch is one apple drawn 46 times (thin instances).
-  Online, a page is sent no more than that either: every apple in the pen
-  by its slot (where, facing which way, doing what), and whose
-  while it's shown, when it's knocked out or has won. Each page also gets
-  its own player's slot so it can predict that apple. The server deals
-  the round from a seed it keeps private.
 
 ## Apple Toss
 
@@ -407,9 +390,8 @@ pixels.
 ## Online
 
 The multiplayer screen's online buttons play the games the server runs
-against people (all seven: Branch Climber, stump sumo, timber!, Vine
-Line, One of the Bunch, Big Apple and Balance; see "Putting a game
-online"):
+against people (all six: Branch Climber, stump sumo, timber!, Vine
+Line, Big Apple and Balance; see "Putting a game online"):
 
 - **Play online** joins a public cloud lobby. Tap one of the three game
   cards to vote. The winning game starts after the vote closes.
@@ -455,17 +437,12 @@ show the server's round. Each game brings its own part of both, in files
 of its own; what's shared is touched in one place (the server's list of
 games). Balance (`modes/balance.js`, and `sims/balance.ts` on the
 server) is the one to copy for a game with a lobby of its own
-(`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo, One of the
-Bunch); timber! (`modes/timber.js`, `sims/timber.ts`) for one
-whose round counts itself in (`Round(seed, n, count)` and a `Bot` class:
-Vine Line). One of the Bunch (`modes/bunch.js`, `sims/bunch.ts`) is the
-one whose round isn't ten apples by seat (46 in a pen, and nobody told
-whose is whose): its Sim is its own, its `online` part has `me`, `place`,
-`paint` and `status`, and its events are of slots (`event`'s third
-argument).
+(`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo); timber!
+(`modes/timber.js`, `sims/timber.ts`) for one whose round counts itself
+in (`Round(seed, n, count)` and a `Bot` class: Vine Line).
 
 The games have one order, everywhere they're listed or their fingerprints
-compared: **`royale, stump, timber, vine, bunch, bigapple, balance`**. A new
+compared: **`royale, stump, timber, vine, bigapple, balance`**. A new
 one goes in at its place in that.
 
 How it works, in short (`online3d.js`'s header has the rest): the server
@@ -508,10 +485,10 @@ before and after, and compare).
     only, to predict from: no `Infinity`) and `ev` (events, `[type,
     apple, other]`). A game's own names are its alone: taken so far `g k
     ph seed lt w you ack n c ev rc m3` (all), `rt sy ss cd tt a me`
-    (royale), `sa` (stump), `ta tr lg` (timber), `va vv` (vine), `ba bp
-    bm` (bunch), `pa pt` (balance), `jb jw`
+    (royale), `sa` (stump), `ta tr lg` (timber), `va vv` (vine), `pa pt`
+    (balance), `jb jw`
     (bigapple, which sends its apples in Royale's `a`, as the clouds
-    do). A snapshot can have 53 fields in all (33 are taken), so keep a game to four or so: a
+    do). A snapshot can have 53 fields in all (30 are taken), so keep a game to four or so: a
     list of rows, not a field for each thing. The server won't start with
     a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
@@ -532,7 +509,7 @@ before and after, and compare).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
-  `134089d3`, vine `57d3f6a0`, bunch `af989757`,
+  `134089d3`, vine `57d3f6a0`,
   bigapple `acc92940`, balance `7a15cd98`, clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
@@ -621,7 +598,7 @@ before and after, and compare).
   swipes, drags and Space in Stump Sumo practice),
   `node tools/one-finger-check.js` (one finger only, on a touch screen:
   Timber!'s hop and that tilt doesn't steer it, Branch Climber's and Big
-  Apple's tilt, taps, charge, pound and ◀ ▶, One of the Bunch's lunge), `node tools/balance-touch-check.js`,
+  Apple's tilt, taps, charge, pound and ◀ ▶), `node tools/balance-touch-check.js`,
   `node tools/scene-fail-check.js` (a scene's asset failing to load: the
   menu, the next game built ahead, the rematch), and with a server
   `SERVER=… node tools/stall-check.js` (a swipe through a stalled
