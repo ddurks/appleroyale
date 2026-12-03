@@ -29,7 +29,10 @@
   // tall post over grass lowered to make room (so the low side never
   // reaches it); the camera banking a share of it, toward the low side.
   const STEEP = 2;
-  const GROUND = GROUND_Y - 4.5; // the grass as drawn (the rules' GROUND_Y is where a fall ends)
+  const GROUND = GROUND_Y - 4.5; // the grass as drawn (lower than the rules' GROUND_Y: a fall's drawn on its own, _drawApple)
+  const FALL_G = 26; // u/s², an apple falling as drawn
+  const TUMBLE = 6; // rad/s, …turning over as it goes
+  const LEVEL = 0.03; // the slice's slope, near enough level for the winner to start jumping
   const BANK = 0.25;
   const ROLL_UPRIGHT = 1.5; // u/s: slower than this, a rolling apple rights itself (its face to you)
   const SUN = [-0.4, -0.2]; // the slice's shadow on the grass: it's cast along (x, -1, z)
@@ -306,7 +309,7 @@
         i, ...rig, roll,
         face: new Face(rig.root, this.faces, `balanceFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`shadow${i}`), { rotationQuaternion: BABYLON.Quaternion.Identity() }),
-        tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, wobble: 0, px: 0, pz: 0, py: 0, fellFrom: null,
+        tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, wobble: 0, px: 0, pz: 0, py: 0, fall: null,
         drop: new DropIn(40),
       };
       if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
@@ -370,7 +373,8 @@
         v.tall = 1;
         v.tallV = v.tilt = v.hurt = 0;
         v.roll.rotationQuaternion.copyFromFloats(0, 0, 0, 1);
-        v.fellFrom = null;
+        v.fall = null;
+        v.hop = undefined;
         v.node.setEnabled(true);
         v.shadow.setEnabled(true);
         v.root.setEnabled(true);
@@ -455,7 +459,7 @@
       // The names under the apples, as Royale's.
       this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 25 ? this.spots[v.i].copyFrom(v.node.position) : null)));
       // The grass giving way under an apple come down onto it.
-      this.grass.press(this.apples.map((v) => (!v.out && r.apples[v.i].state === "fall" && v.node.position.y < GROUND + 1.5 ? { x: v.node.position.x, y: GROUND, z: v.node.position.z, r: 1.2 } : null)));
+      this.grass.press(this.apples.map((v) => (!v.out && v.fall && v.node.position.y < GROUND + 1.5 ? { x: v.node.position.x, y: GROUND, z: v.node.position.z, r: 1.2 } : null)));
     }
 
     _events() {
@@ -483,14 +487,6 @@
             this.stick.enable(false);
             this.camFx.jolt.start();
           }
-        } else if (e.type === "thump") {
-          // Down on the grass: a puff of dust, and it bursts, as Royale's.
-          const a = r.apples[e.i];
-          this.puffs.puff(a.x, GROUND + 0.05, a.z, 0.4, 3, 0.8);
-          this.burst.burst({ center: new V3(a.x, GROUND + 0.6, a.z), colour: v.colour, ...PARTY3D.BURST });
-          v.node.setEnabled(false);
-          v.shadow.setEnabled(false);
-          v.out = true;
         } else if (e.type === "win") {
           this.state = "over";
           this.overT = 0;
@@ -529,18 +525,36 @@
       if (v.out) return;
       const r = this.round;
       const a = r.apples[v.i];
-      const x = lerp(v.px, a.x, alpha);
-      const z = lerp(v.pz, a.z, alpha);
+      let x = lerp(v.px, a.x, alpha);
+      let z = lerp(v.pz, a.z, alpha);
       const flatTop = r.heightAt(x, z); // the rules' top
       const top = STEEP * flatTop; // …as drawn
       let y = top;
       if (a.state !== "roll") {
-        // Falling: from where it went over, as drawn, down to the drawn
-        // grass, as far down as it is between there and the rules' ground.
-        const ry = lerp(v.py, a.y, alpha);
-        if (v.fellFrom === null) v.fellFrom = ry;
-        const f = Math.min(1, Math.max(0, (ry - GROUND_Y) / Math.max(0.05, v.fellFrom - GROUND_Y)));
-        y = GROUND + f * (STEEP * v.fellFrom - GROUND);
+        // Gone over (the rules have it out): drawn falling on its own from
+        // where it went, under gravity, clear of the slice's side, down to
+        // the drawn grass, where it bursts (its thump's ignored: the rules'
+        // ground isn't the drawn one). Seen only out, it's just gone.
+        if (!v.fall && a.state === "out") return this._gone(v);
+        const f = (v.fall = v.fall || { x, z, y: v.node.position.y, vx: a.vx, vz: a.vz, vy: 0 });
+        f.vy -= FALL_G * dt;
+        f.y += f.vy * dt;
+        f.x += f.vx * dt;
+        f.z += f.vz * dt;
+        const d = Math.hypot(f.x, f.z) || 1;
+        const rim = STEEP * r.heightAt((f.x / d) * r.radius, (f.z / d) * r.radius);
+        const clear = r.radius + 0.9 * R * Math.min(1, Math.max(0, rim - f.y) / R);
+        if (d < clear && f.y > rim - SLAB - R) (f.x *= clear / d), (f.z *= clear / d);
+        if (f.y <= GROUND) {
+          // Down on the grass: a puff of dust, and it bursts; a knock if it's
+          // yours, or near.
+          this.puffs.puff(f.x, GROUND + 0.05, f.z, 0.4, 3, 0.8);
+          this.burst.burst({ center: new V3(f.x, GROUND + 0.6, f.z), colour: v.colour, ...PARTY3D.BURST });
+          if (v.i === 0) navigator.vibrate?.(30);
+          if (v.i === 0 || Math.hypot(f.x - this.view.x, f.z - this.view.z) < this.view.r + 4) this.camFx.kick(v.i === 0 ? 0.03 : 0.012);
+          return this._gone(v);
+        }
+        [x, y, z] = [f.x, f.y, f.z];
       }
       // Dropping in, through the 3-2-1.
       if (this.state === "lobby" || v.drop.y > 0 || v.drop.t < 0.3) {
@@ -566,9 +580,8 @@
       v.yaw.rotation.y = v.heading;
       v.wobble += dt * speed * 2.2;
       const stunned = a.stun > 0;
-      let tilt = a.state === "fall" ? v.tilt + 6 * dt : -Math.min(0.3, 0.045 * speed) + (stunned ? 0.25 * Math.sin(this.clock * 30) : 0);
-      if (a.state === "fall") v.tilt = tilt;
-      else v.tilt += (tilt - v.tilt) * (1 - Math.exp(-12 * dt));
+      const tilt = v.fall ? 0 : -Math.min(0.3, 0.045 * speed) + (stunned ? 0.25 * Math.sin(this.clock * 30) : 0);
+      v.tilt += (tilt - v.tilt) * (1 - Math.exp(-12 * dt));
       v.lean.rotation.x = v.tilt;
       v.lean.rotation.z = a.state === "roll" ? Math.min(0.12, 0.02 * speed) * Math.sin(v.wobble) : 0;
       // Rolling the way it goes, as far round as it's come (distance over
@@ -576,7 +589,12 @@
       if (a.state === "roll" && speed > 0.05 && v.drop.landed) {
         BABYLON.Quaternion.RotationAxis(new V3(a.vz / speed, 0, -a.vx / speed), (speed * dt) / R).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
       }
-      if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, BABYLON.Quaternion.Identity(), 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
+      // Falling: turning over outward, about its middle (so it meets the
+      // grass with its side, not its feet sunk in).
+      if (v.fall) {
+        const d = Math.hypot(x, z) || 1;
+        BABYLON.Quaternion.RotationAxis(new V3(z / d, 0, -x / d), TUMBLE * dt).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
+      } else if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, BABYLON.Quaternion.Identity(), 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
       // Squash: a spring for its height.
       v.tallV += (90 * (1 - v.tall) - 9 * v.tallV) * dt;
       v.tall += v.tallV * dt;
@@ -584,8 +602,8 @@
       const wide = 1 / Math.sqrt(Math.max(0.4, tl));
       v.squash.scaling.set(wide, tl, wide);
       v.squash.position.y = 0;
-      if (r.over && v.i === r.winner) {
-        // The winner jumps for joy.
+      if (r.over && v.i === r.winner && (v.hop !== undefined || Math.hypot(r.tilt.x, r.tilt.z) < LEVEL)) {
+        // The winner jumps for joy, once the slice has come back level.
         v.hop = (v.hop || 0) + dt * 7;
         v.squash.position.y = 0.9 * Math.abs(Math.sin(v.hop));
       }
@@ -607,11 +625,18 @@
       // Its face: what it's doing, and where it is.
       v.hurt -= dt;
       let face = null;
-      if (a.state === "fall") face = "woah";
+      if (v.fall) face = "woah";
       else if (r.over && v.i === r.winner) face = "elated";
       else if (v.hurt > 0 || stunned) face = "grimace";
       else if (this.state === "play" && Math.hypot(x + a.vx * 0.4, z + a.vz * 0.4) > r.radius - 0.3) face = "o";
       v.face.set(face);
+    }
+
+    // An apple out of sight for the rest of the round.
+    _gone(v) {
+      v.node.setEnabled(false);
+      v.shadow.setEnabled(false);
+      v.out = true;
     }
 
     // The camera: fixed, looking down at a three-quarter, back far enough

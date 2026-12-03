@@ -39,6 +39,8 @@
   const BUMP_V = 2;
   const STUN = 0.05;
   const STUN_MAX = 0.5;
+  const SETTLE = 4; // 1/s: the winner slowing to a stop, once it's won…
+  const LEVEL_W = 3.5; // …and the slice easing back to level (critically damped, rad/s)
 
   // The slice: a disc on a springy joint. It leans toward the apples'
   // weight, GAIN of where their middle is over the slice's radius (so the
@@ -125,8 +127,10 @@
       this.t += DT;
       if (this.t < 0) return;
       if (this.over) {
-        for (const a of this.apples) if (a.alive) this._move(a, null);
-        this._tilt(gainAt(this.t));
+        // Won: the slice eases back to level, and the winner comes to a
+        // stop on it (not rolling on down the slope, nor off).
+        for (const a of this.apples) if (a.alive) this._settle(a);
+        this._level();
         this._falls();
         return;
       }
@@ -199,6 +203,24 @@
       a.y = this.heightAt(a.x, a.z);
     }
 
+    // The winner, once it's won: slowing to a stop, no slope's pull, its
+    // middle drawn in off the rim to where it stands wholly on.
+    _settle(a) {
+      const k = Math.exp(-SETTLE * DT);
+      a.vx *= k;
+      a.vz *= k;
+      a.x += a.vx * DT;
+      a.z += a.vz * DT;
+      const d = Math.hypot(a.x, a.z);
+      const edge = Math.max(0, this.radius - R);
+      if (d > edge) {
+        const f = ((d - edge) / d) * (1 - k);
+        a.x -= a.x * f;
+        a.z -= a.z * f;
+      }
+      a.y = this.heightAt(a.x, a.z);
+    }
+
     // Two apples touching: apart, half each, and their speeds along the
     // line between swapped (bouncy, BUMP_E). A hard one's a bump, the one
     // knocked the slower.
@@ -260,6 +282,15 @@
       T.z += T.vz * DT;
       const s = Math.hypot(T.x, T.z);
       if (s > most) (T.x *= most / s), (T.z *= most / s);
+    }
+
+    // The slice once it's won: easing back to level, no overshoot.
+    _level() {
+      const T = this.tilt;
+      T.vx += (-LEVEL_W * LEVEL_W * T.x - 2 * LEVEL_W * T.vx) * DT;
+      T.vz += (-LEVEL_W * LEVEL_W * T.z - 2 * LEVEL_W * T.vz) * DT;
+      T.x += T.vx * DT;
+      T.z += T.vz * DT;
     }
 
     // Whoever's middle is past the rim now goes over (all at once, so
@@ -530,6 +561,10 @@
       mix(round.tilt.x), mix(round.tilt.z);
     }
     mix(round.winner);
+    // And on past the win: the slice levelling, the winner settling on it.
+    for (let k = 0; k < 60 * 3; k++) round.step(inputs());
+    for (const a of round.apples) if (a.alive) mix(a.x), mix(a.z), mix(a.y);
+    mix(round.tilt.x), mix(round.tilt.z);
     const bots = new Round(54321, [2, 2, 2, 1, 1, 1, 0, 0, 0, 2]);
     for (let k = 0; k < 60 * 150 && !bots.over; k++) {
       bots.step();

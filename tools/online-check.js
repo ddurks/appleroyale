@@ -171,10 +171,18 @@ const CHECKS = {
       const gx = 2.5 * Math.cos(t / 40) - 6 * r.tilt.x, gz = 2.5 * Math.sin(t / 40) - 6 * r.tilt.z;
       return { x: gx - me.x, z: gz - me.z };
     }`,
-    look: `(s, r) => ({ tilt: Math.hypot(r.tilt.x, r.tilt.z), rim: r.radius })`,
+    look: `(s, r) => {
+      const w = r.over && r.winner >= 0 ? r.apples[r.winner] : null;
+      return { tilt: Math.hypot(r.tilt.x, r.tilt.z), rim: r.radius, won: w && { d: Math.hypot(w.x, w.z), drawn: s.apples[r.winner].node.isEnabled() } };
+    }`,
     checks(seen, check) {
       const tilts = seen.looks.filter((l) => l.own).map((l) => l.own.tilt);
       check(Math.max(...tilts) > 0.1, `the slice tips (to a slope of ${Math.max(...tilts).toFixed(2)})`);
+      for (const [who, looks] of [["A", seen.looks], ["B", seen.looksB]]) {
+        const won = looks.filter((l) => l.own && l.own.won);
+        const end = won[won.length - 1];
+        check(won.length && won.every((l) => l.own.won.drawn && l.own.won.d <= l.own.rim), `${who}: the winner stays on the slice after winning (${won.map((l) => `${l.own.won.d.toFixed(2)} of ${l.own.rim.toFixed(2)}`).join(", ")}; slope ${end ? end.own.tilt.toFixed(3) : "?"} at the end)`);
+      }
       check(seen.alive[seen.alive.length - 1] === 1 && seen.alive.every((n, k) => !k || n < seen.alive[k - 1]), `apples out one by one: ${seen.alive.join(" → ")}`);
     },
   },

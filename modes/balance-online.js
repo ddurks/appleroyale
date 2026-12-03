@@ -58,7 +58,7 @@
       const m = d.mode;
       const r = m.round;
       r.t = lerp(s0.rc, s1.rc, f);
-      r.radius = radiusAt(r.t);
+      if (s1.ph !== "over") r.radius = radiusAt(r.t); // (won, the rules' rim stops crumbling: its clock doesn't)
       const t0 = s0.pt || s1.pt, t1 = s1.pt;
       if (t1) [r.tilt.x, r.tilt.z, r.tilt.vx, r.tilt.vz] = [0, 1, 2, 3].map((n) => lerp(t0[n], t1[n], f));
       r.over = s1.ph === "over";
