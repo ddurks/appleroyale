@@ -627,6 +627,31 @@ body.falling #names {
 #games .solo button.busy {
   opacity: 0.6; /* loading, the first time */
 }
+/* Any game's button while it loads (royale-menu.js _buildBusy): a
+   spinner at its right. */
+#title button.busy,
+#games button.busy {
+  position: relative;
+}
+#title button.busy::after,
+#games button.busy::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-top: -13px;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: busySpin 0.8s linear infinite;
+}
+@keyframes busySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 /* The title's buttons: their apples (tools/thumbs.js) standing on the
    bottom edge at the left and up out of the top, the words beside. */
 #title .play button {

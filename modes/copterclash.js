@@ -1,4 +1,4 @@
-// Copterthon: Apple Copter for ten. Every apple a helicopter (its leaves the
+// Copter Clash: Apple Copter for ten. Every apple a helicopter (its leaves the
 // rotor), all flying the same orchard: little trees up from the grass,
 // boughs down from above, a gap between. A tap beats your rotor (a lift, as
 // Flappy Bird's flap); tilt (or ◀ ▶, or A/D) moves you along the screen.
@@ -10,8 +10,8 @@
 //
 // This file is the rules (apples, the orchard, bots): no Babylon, no page,
 // so they run in node (module.exports) and could on the server.
-// copterthon-view.js (the drawing) and copterthon-online.js (PARTY3D) find
-// them on window.Copterthon.
+// copterclash-view.js (the drawing) and copterclash-online.js (PARTY3D) find
+// them on window.CopterClash.
 
 (function () {
   "use strict";
@@ -467,5 +467,5 @@
 
   const Rules = { Round, DT, N, LEAD, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, BUMP_R, FLAP_V, GRAVITY, LEVELS, mulberry32, fingerprint, clearance, speedAt, STATES, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
-  else window.Copterthon = { Rules };
+  else window.CopterClash = { Rules };
 })();

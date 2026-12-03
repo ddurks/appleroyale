@@ -322,7 +322,7 @@ the model's leaves, which hang off two bones (named for eyebrows), turned
 together about the stem. Behind: the field, a row of Apple Toss's trees
 (`tosstree.glb`) and the clouds, passing slower the farther they are.
 
-## Copterthon
+## Copter Clash
 
 Apple Copter for ten, one of the multiplayer screen's party games
 (practice against bots only, so far). Every apple is a helicopter apple in
@@ -337,10 +337,10 @@ than a little short of the right edge. Apples bounce off each other both
 ways, and in a bump the one on top shoves the one under it down, into a
 crown, or back off the screen. It gets faster, the gaps smaller and
 further up or down from one to the next as the round goes on (the numbers
-are at the top of `modes/copterthon.js`), so a round of bots lasts a
+are at the top of `modes/copterclash.js`), so a round of bots lasts a
 minute or so. The last apple flying wins.
 
-- `modes/copterthon.js`: the rules and bots, headless as the other party
+- `modes/copterclash.js`: the rules and bots, headless as the other party
   games' (`Round(seed, levels)`, `lobby`, `start`, `step` in fixed steps;
   `fingerprint` for `modes/digest.js`). The course has its own rng from
   the seed, so it's the same whoever's playing. A bot flies for the middle
@@ -348,20 +348,20 @@ minute or so. The last apple flying wins.
   low), holds its own spot along the screen, keeps out from under an
   apple over it, and now and then comes down on one under it; easy looks
   less often, misses beats and misjudges heights more.
-- `modes/copterthon-view.js`: the drawing. The field, its grass, the trees
+- `modes/copterclash-view.js`: the drawing. The field, its grass, the trees
   behind and the trees and boughs to fly between are Apple Copter's,
   built by `copter.js`'s own methods (`Copter.prototype`); each apple flies
   as Copter's (its leaves the rotor, lean, squash, faces, eyes on the next
   gap). The screen's left edge is the rules' (`LEFT`); a screen held up
   shows less ahead and, over the top, shaded sky.
-- `modes/copterthon-online.js`: signs it up with `PARTY3D`, with no
+- `modes/copterclash-online.js`: signs it up with `PARTY3D`, with no
   `online` part, so it isn't offered online.
-- `node tools/copterthon-check.js`: practice in headless Chrome, on a
+- `node tools/copterclash-check.js`: practice in headless Chrome, on a
   desktop and a phone: a click, Space and a tap beat the rotor, D and ▶
   move you on, the bots fly and are knocked out, a winner, no errors.
 
 Still to do to put it online (see "Putting a game online"): its place in
-`GAME_ORDER` (`royale.js`) and the server's `GAME_LIST`; `sims/copterthon.ts`
+`GAME_ORDER` (`royale.js`) and the server's `GAME_LIST`; `sims/copterclash.ts`
 on the server with its snapshot fields (each apple's x, y, vx, vy and state;
 the posts, which can be sent as laid: they're rounded for it); an `online`
 part here (`mirror`, `event`, `setMe`, `predict` with `_fly`, `gone`) and

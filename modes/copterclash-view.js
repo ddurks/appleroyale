@@ -1,20 +1,20 @@
-// Copterthon's drawing: Apple Copter's orchard side on, ten helicopter
-// apples in it, and the camera (modes/copterthon.js has the rules and the
+// Copter Clash's drawing: Apple Copter's orchard side on, ten helicopter
+// apples in it, and the camera (modes/copterclash.js has the rules and the
 // game's description). The field, its grass, the trees behind and the
 // trees and boughs to fly between are Apple Copter's own (copter.js's
 // builders, borrowed: Copter.prototype), as are how an apple flies (its
 // leaves the rotor, its lean, squash and face). Needs common.js, grass.js,
-// sliceBurst.js, arena3d.js, copter.js and copterthon.js; adds the game to
-// window.Copterthon.
+// sliceBurst.js, arena3d.js, copter.js and copterclash.js; adds the game to
+// window.CopterClash.
 
 (function () {
   "use strict";
 
-  const { Rules } = Copterthon;
+  const { Rules } = CopterClash;
   const { Round, DT, N, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, FLAP_V, GRAVITY } = Rules;
   const C = Copter.prototype; // (its builders: the field, the trees behind, the posts)
 
-  const NAME = "copterthon";
+  const NAME = "copter clash";
   const HOW_TO = "apple copter for ten: tap to beat your rotor\nmiss the wood, the ground and the top; don't fall behind\nland on the others to shove them down: last apple flying wins";
   const KEYS = "A/D or arrows to move · Space or W to fly";
   const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap anywhere to fly`; // on a touch screen (arena3d.js Stick)
@@ -74,9 +74,9 @@
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const Y = new V3(0, 1, 0);
 
-  class CopterthonMode {
+  class CopterClashMode {
     static async create(engine, canvas) {
-      const m = new CopterthonMode(engine, canvas);
+      const m = new CopterClashMode(engine, canvas);
       await m._init();
       return m;
     }
@@ -125,7 +125,7 @@
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-      window.copterthon = this; // handy for debugging in the console
+      window.copterclash = this; // handy for debugging in the console
     }
 
     // The sky over the top, shaded (seen on a tall screen): a sheet in
@@ -150,8 +150,8 @@
     // with the yellow cone over it.
     _addApple(container, i) {
       const scene = this.scene;
-      const node = new BABYLON.TransformNode(`copterthon${i}`, scene);
-      const inst = container.instantiateModelsToScene((n) => `copterthon${i}_${n}`, false);
+      const node = new BABYLON.TransformNode(`copterclash${i}`, scene);
+      const inst = container.instantiateModelsToScene((n) => `copterclash${i}_${n}`, false);
       const root = inst.rootNodes[0];
       root.parent = node;
       root.position.y = -APPLE_R * SIZE;
@@ -167,7 +167,7 @@
       const v = {
         i, node, root, body, red: body.material, rotor,
         eyes: ["eyeball.l", "eyeball.r"].map(bone),
-        face: new Face(root, this.faces, `copterthonFace${i}`),
+        face: new Face(root, this.faces, `copterclashFace${i}`),
       };
       if (i === 0) {
         v.cone = youCone(scene, node);
@@ -511,5 +511,5 @@
     }
   }
 
-  Object.assign(Copterthon, { Mode: CopterthonMode, NAME, HOW_TO });
+  Object.assign(CopterClash, { Mode: CopterClashMode, NAME, HOW_TO });
 })();

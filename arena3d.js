@@ -264,7 +264,7 @@
     // now); off, it lets go of everything.
     enable(on) {
       if (on && !this.on) Tilt.calibrate();
-      this.on = on;
+      this.on = !!on;
       if (!on) {
         this.keys.clear();
         this.fingers.clear();
@@ -322,7 +322,7 @@
 
     // ◀ ▶ while they steer: on a touch screen, playing, tilt not live.
     _drawPad() {
-      const show = this.on && !this.tilt && isTouch();
+      const show = !!this.on && !this.tilt && isTouch(); // (a boolean: toggle(…, undefined) flips)
       if (this.pad.classList.contains("on") !== show) this.pad.classList.toggle("on", show);
       if (!show && this.arrowX) this._unpad();
     }
