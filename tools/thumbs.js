@@ -31,6 +31,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { tie } = require("./browser"); // (its Chrome gone with it, however it ends)
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "assets/thumbs");
@@ -184,6 +185,7 @@ function serve() {
 async function chrome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thumbs-"));
   const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
+  tie(proc, dir);
   const portFile = path.join(dir, "DevToolsActivePort");
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
     if (i > 100) throw new Error(`Chrome didn't start (${CHROME})`);

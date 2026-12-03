@@ -37,10 +37,26 @@ function serve() {
   });
 }
 
+// Every Chrome this check started, ended as it exits: on an error, a
+// process.exit, Ctrl-C or a kill.
+const live = new Set();
+process.on("exit", () => live.forEach((p) => p.kill("SIGKILL")));
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
+
+// A Chrome (on its own profile `dir`) gone with this process, however it
+// ends: even killed outright (a timeout's SIGKILL can't be caught), a
+// watcher ends Chrome and its helpers once this process is gone.
+function tie(proc, dir) {
+  live.add(proc);
+  proc.once("exit", () => live.delete(proc));
+  spawn("sh", ["-c", `while kill -0 ${process.pid} 2>/dev/null; do sleep 2; done; pkill -f -- '--user-data-dir=${dir}'`], { stdio: "ignore", detached: true }).unref();
+}
+
 async function chrome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "browser-check-"));
   const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
   const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", ...flags, "about:blank"], { stdio: "ignore" });
+  tie(proc, dir);
   const portFile = path.join(dir, "DevToolsActivePort");
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
     if (i > 100) throw new Error(`Chrome didn't start (${CHROME})`);
@@ -182,4 +198,4 @@ function checker() {
   };
 }
 
-module.exports = { ROOT, sleep, log, serve, chrome, tab, checker };
+module.exports = { ROOT, sleep, log, serve, chrome, tab, checker, tie };

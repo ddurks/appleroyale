@@ -34,6 +34,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { tie } = require("./browser"); // (its Chrome gone with it, however it ends)
 
 const ROOT = path.join(__dirname, "..");
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -131,6 +132,7 @@ async function chrome() {
   // (Two windows, both to keep drawing: neither is to be slowed as hidden.)
   const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
   const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", ...flags, ...(process.env.CHROME_FLAGS || "").split(" ").filter(Boolean), "about:blank"], { stdio: "ignore" });
+  tie(proc, dir);
   const portFile = path.join(dir, "DevToolsActivePort");
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
     if (i > 100) throw new Error(`Chrome didn't start (${CHROME})`);
