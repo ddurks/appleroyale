@@ -317,6 +317,11 @@
   user-select: none;
   display: none;
 }
+/* Under the trophy (you won: arena3d.js showBanner). */
+#banner.won {
+  top: 63%;
+  font-size: min(30px, 6vw);
+}
 /* Not over the fall from the
    title. */
 body.falling #banner,

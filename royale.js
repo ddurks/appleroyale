@@ -300,6 +300,7 @@ class Game {
 
     this._init().then(() => {
       this.fader = new Fader(this.engine);
+      this.trophy = new Trophy(this.engine); // (royale-views.js) over any game you've won
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
       // One loop for the page: the title and Royale, or the solo game; over
       // either, the fader.
@@ -310,7 +311,10 @@ class Game {
         const solo = this.solo;
         (solo || this).quality.update(raw);
         this.fader.update(dt);
-        const over = () => this.fader.render();
+        const over = () => {
+          this.trophy.render(dt, PARTY3D.won);
+          this.fader.render();
+        };
         // Royale's pad, while it's Royale being played.
         const steer = !solo && document.body.classList.contains("royale");
         if (steer !== this.input.stick.on) this.input.stick.enable(steer);
@@ -460,7 +464,6 @@ class Game {
     scene.onAfterAnimationsObservable.add(() => {
       const dt = this.engine.getDeltaTime() / 1000;
       for (const v of this.views) v.updateEyes(dt);
-      if (this.trophy) this.trophy.update(dt, this.state === "over" && this.youWon);
       if (this.lobbyClouds) this.lobbyClouds.update(dt);
       this._updateCharge();
       this._updateColumn(dt);
@@ -469,7 +472,6 @@ class Game {
 
     this.logo = new Logo(scene, this.camera, titleWords, this.appleContainer, this.faceTextures, () => this._logoBand());
     paintApple(this.logo.apple.node, this.colour);
-    this.trophy = new Trophy(this, titleWords);
     this._buildCrown();
     // Clouds over the treetop (the title, and the fall from it), from the
     // treetop up to the top of the title's view, so the fall carries them
@@ -704,11 +706,11 @@ class Game {
       this.goTimer = GO_BANNER_TIME;
     } else if (e.phase === "over") {
       this.state = "over";
+      this.goTimer = 0; // (its "GO!" running out mustn't clear these words)
       this.input.consumeRestart(); // drop a stale press/tap from mid-round
       const w = this.views[this.round.winner];
-      this.youWon = !!w && w.isHuman; // the trophy comes out
-      const msg = w ? `${this._nameOf(w.index)} wins` : "Draw";
-      this.setBanner(this.youWon ? "" : wonWords(msg)); // the trophy says it
+      const msg = !w ? "Draw" : w.isHuman ? "you win" : `${this._nameOf(w.index)} wins`;
+      this.setBanner(wonWords(msg)); // (yours: the trophy, arena3d.js showBanner)
     }
   }
 
