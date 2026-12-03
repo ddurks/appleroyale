@@ -40,6 +40,8 @@
 
   const SHADE = [0.16, 0.6]; // a shadow's darkness, first shake to falling
   const SHAKE_FALL = 0.012; // the camera's kick at a crash, at its nearest
+  const SPIN = new BABYLON.Quaternion(); // (scratch, each frame's)
+  const AXIS = new V3();
 
   // An instance of each of `meshes` under `parent`. The models' own root
   // mirrors z (glTF's handedness); `parent` must too, so the faces wind the
@@ -244,14 +246,14 @@
         l.v.x *= Math.exp(-1.5 * dt);
         l.v.z *= Math.exp(-1.5 * dt);
         const p = l.mesh.position;
-        p.addInPlace(l.v.scale(dt));
+        l.v.scaleAndAddToRef(dt, p);
         p.x += Math.sin(3 * l.life + l.spin.x) * 0.6 * dt;
         if (p.y < 0.05) {
           p.y = 0.05;
           l.v.set(0, 0, 0);
         } else {
-          const q = BABYLON.Quaternion.RotationYawPitchRoll(l.spin.y * dt, l.spin.x * dt, l.spin.z * dt);
-          l.mesh.rotationQuaternion.multiplyInPlace(q);
+          BABYLON.Quaternion.RotationYawPitchRollToRef(l.spin.y * dt, l.spin.x * dt, l.spin.z * dt, SPIN);
+          l.mesh.rotationQuaternion.multiplyInPlace(SPIN);
         }
         if (l.life <= 0) l.mesh.setEnabled(false);
       }
@@ -480,7 +482,10 @@
     // it's out, or when the game's not being played.
     _names() {
       const r = this.round;
-      this.tags.update(this.apples.map((v, i) => (this.active && r.apples[i].alive ? new V3(v.node.position.x, 0, v.node.position.z - BODY_R) : null)));
+      const spots = (this.spots = this.spots || this.apples.map(() => new V3()));
+      const shown = (this.shown = this.shown || []);
+      this.apples.forEach((v, i) => (shown[i] = this.active && r.apples[i].alive ? spots[i].set(v.node.position.x, 0, v.node.position.z - BODY_R) : null));
+      this.tags.update(shown);
     }
 
     _step() {
@@ -617,7 +622,7 @@
           // Over towards (dx, dz), or in the ring, towards the middle.
           const dx = t.state === "stand" || t.state === "grow" ? -t.bx / RING_R : t.dx;
           const dz = t.state === "stand" || t.state === "grow" ? -t.bz / RING_R : t.dz;
-          BABYLON.Quaternion.RotationAxisToRef(new V3(dz, 0, -dx), fall, pivot.rotationQuaternion);
+          BABYLON.Quaternion.RotationAxisToRef(AXIS.set(dz, 0, -dx), fall, pivot.rotationQuaternion);
           body.scaling.set(TREE_SCALE * scale, TREE_SCALE * scale, -TREE_SCALE * scale);
         }
         // The shadow where it will land, darkening as its time comes.
@@ -742,11 +747,11 @@
       let how = false;
       let status = "";
       const left = r.apples.filter((a) => a.alive).length;
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true];
+        const touch = () => matchMedia("(hover: none) and (pointer: coarse)").matches; // (asked only when it's needed)
+        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${touch() ? GESTURES : KEYS}`, true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";
@@ -769,13 +774,16 @@
     // screen, below the HUD.
     _frame(room) {
       const aspect = this.engine.getRenderWidth() / this.engine.getRenderHeight();
+      const was = this.framed; // (the last one's, as it's the same till the room or the screen changes)
+      if (was && was.room === room && was.aspect === aspect) return was.at;
       const points = [];
       for (let k = 0; k < 24; k++) {
         const ang = (2 * Math.PI * k) / 24;
         for (const y of [0, 2]) points.push([room * Math.cos(ang), y, room * Math.sin(ang)]);
       }
       const { dist, shift } = fitPoints(FOV, PITCH, aspect, points, [[0, 0, room], [0, 0, -room]], VIEW_TOP, VIEW_BOTTOM, 0.97, 400);
-      return [dist, shift];
+      this.framed = { room, aspect, at: [dist, shift] };
+      return this.framed.at;
     }
 
     _fit(dt) {
