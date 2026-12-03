@@ -112,7 +112,7 @@ const CHECKS = {
       const goal = next ? next.gapY : 6.5;
       return { x: Math.max(-1, Math.min(1, -(me.x - r.x) * 0.4)), z: 0, tap: me.y < goal - 1.2 && me.vy < 1 && t % 2 === 0 };
     }`,
-    look: `(s, r) => ({ posts: r.posts.length, x: r.x, drawn: s.posts.filter((p) => p.on).length })`,
+    look: `(s, r, d) => ({ posts: r.posts.length, x: r.x, drawn: s.posts.filter((p) => p.on).length, err: Math.hypot(d.err.x, d.err.y) })`,
     checks(seen, check) {
       const own = seen.looks.filter((l) => l.own && l.ph === "playing").map((l) => l.own);
       check(own.some((o) => o.posts > 2 && o.drawn > 2), `the orchard's trees laid and drawn (up to ${Math.max(...own.map((o) => o.drawn))})`);
@@ -120,6 +120,10 @@ const CHECKS = {
       const ys = seen.looks.filter((l) => l.ph === "playing" && l.me && l.me.alive).map((l) => l.me.y);
       check(ys.length > 20 && Math.max(...ys) - Math.min(...ys) > 1.5, `your apple flies up and down (${Math.min(...ys).toFixed(1)} to ${Math.max(...ys).toFixed(1)}, for ${ys.length} looks)`);
       check(seen.alive[0] === 10 && seen.alive[seen.alive.length - 1] === 1 && seen.alive.every((n, k) => !k || n < seen.alive[k - 1]), `apples out till one's left: ${seen.alive.join(" → ")}`);
+      // (Yours, flown ahead, is put right when the server's bumps and shoves come.)
+      const errs = own.filter((o) => o.err > 0);
+      const small = errs.filter((o) => o.err < 0.5).length;
+      check(small >= 0.7 * errs.length, `yours, flown ahead, mostly where the server has it (${small} of ${errs.length} looks under 0.5 off; the most ${Math.max(0, ...errs.map((o) => o.err)).toFixed(2)})`);
     },
   },
 };

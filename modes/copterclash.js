@@ -471,7 +471,7 @@
   const STATES = ["fly", "fall", "out"];
   const ME = ["x", "y", "vx", "vy"];
 
-  const Rules = { Round, DT, N, LEAD, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, BUMP_R, FLAP_V, GRAVITY, HARD_T, LEVELS, mulberry32, fingerprint, clearance, speedAt, STATES, ME };
+  const Rules = { Round, DT, N, LEAD, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, BUMP_R, FLAP_V, GRAVITY, HARD_T, BUMP_E, LEVELS, mulberry32, fingerprint, clearance, speedAt, STATES, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else window.CopterClash = { Rules };
 })();

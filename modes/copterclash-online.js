@@ -5,7 +5,7 @@
   "use strict";
 
   const { Rules, Mode, NAME, HOW_TO } = CopterClash;
-  const { STATES, ME, DT, HARD_T, speedAt, clearance } = Rules;
+  const { STATES, ME, DT, HARD_T, BUMP_R, BUMP_E, speedAt, clearance } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
@@ -21,6 +21,28 @@
   // and pace at that step (d.meX, d.meT), not as drawn (behind).
 
   const speedOf = (t, over) => speedAt(over ? HARD_T * 0.5 : t);
+
+  // Yours against the others as drawn: kept out of them, and bounced off
+  // them as the rules would (they don't move for it, and the shove down is
+  // the server's, with a snapshot). So yours doesn't fly through an apple
+  // before it's put back.
+  function touch(r, me) {
+    for (const o of r.apples) {
+      if (o === me || o.state !== "fly") continue;
+      let nx = me.x - o.x, ny = me.y - o.y;
+      const d = Math.hypot(nx, ny);
+      if (d >= 2 * BUMP_R || d === 0) continue;
+      nx /= d;
+      ny /= d;
+      me.x = o.x + nx * 2 * BUMP_R;
+      me.y = o.y + ny * 2 * BUMP_R;
+      const closing = (o.vx - me.vx) * nx + (o.vy - me.vy) * ny;
+      if (closing <= 0) continue;
+      const j = ((1 + BUMP_E) * closing) / 2;
+      me.vx += j * nx;
+      me.vy += j * ny;
+    }
+  }
   const postOf = ([id, x, gapY, gapH, s0, s1]) => ({ id, x, gapY, gapH, sizes: [s0, s1] });
 
   const online = {
@@ -44,7 +66,7 @@
     },
 
     // One step of yours, as the round's step flies it: the screen on, then
-    // the rotor and the stick. (Bumps are the server's.)
+    // the rotor and the stick, then the others (as drawn) in the way.
     predict(d, input, again) {
       const r = d.mode.round;
       const [x, speed, n] = [r.x, r.speed, r.events.length];
@@ -53,6 +75,7 @@
       d.meX += r.speed * DT;
       r.x = d.meX;
       r._fly(r.apples[0], { x: input.x, b: input.button });
+      touch(r, r.apples[0]);
       [r.x, r.speed] = [x, speed];
       if (again) r.events.length = n; // (its beat shown already)
     },
