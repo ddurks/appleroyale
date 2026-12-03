@@ -320,7 +320,11 @@ class Game {
       // either, the fader.
       this.engine.runRenderLoop(() => {
         const raw = this.engine.getDeltaTime() / 1000;
-        const dt = Math.min(raw, 0.05);
+        // A 60 Hz frame (give or take the clock's jitter) is one step
+        // exactly: else a game's steps, lined up with the screen's frames
+        // (as they come, starting smoothly), go 0 or 2 a frame by the
+        // jitter, and a quick flick's end is never read.
+        const dt = Math.abs(raw - DT) < 0.002 ? DT : Math.min(raw, 0.05);
         this.frameTime = raw; // (online inputs keep to the real clock: a slow frame's lost time would lose them)
         const solo = this.solo;
         if (!this.columnBuilding) (solo || this).quality.update(raw); // (the tree's arrival isn't the device struggling)
