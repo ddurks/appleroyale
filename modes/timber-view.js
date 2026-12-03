@@ -14,9 +14,9 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "Timber!";
-  const HOW_TO = "Dodge the falling trees: watch for their shadows\nJump the rolling logs";
-  const KEYS = "WASD or arrows to move · Space to jump";
-  const GESTURES = "drag to move · lift and tap to jump: you run on"; // on a touch screen (arena3d.js Stick)
+  const HOW_TO = "dodge the trees, jump the logs";
+  const KEYS = "WASD move · Space jump";
+  const GESTURES = "drag to move · tap to jump"; // on a touch screen (arena3d.js Stick)
   const LEVEL_KEY = "appleRoyale.difficulty";
   // Milling about in the clearing LOBBY_TIME before the first tree shakes;
   // "GO!" up GO_TIME; DESCEND coming down from the sky as you come in.

@@ -78,7 +78,7 @@ const NAME_KEY = "appleRoyale.name";
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
-  isTouch() ? `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to jump\nhold to charge · in the air to pound` : "A/D to move · Space to jump\nhold to charge · in the air to pound";
+  isTouch() ? `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to jump, hold to charge` : "A/D move · Space jump, hold to charge";
 
 // A key pressed while typing in the name box.
 const typing = (e) => e.target && e.target.tagName === "INPUT";
@@ -241,9 +241,11 @@ class Game {
     this.menuBtn = document.getElementById("menuBtn");
     this.menuBtn.addEventListener("click", () => this._menu());
 
-    // Tilt steers the games steered across on a touch screen (iOS is asked
-    // when a game is picked: _pickGame); where it can't, ◀ ▶ (arena3d.js Stick).
+    // Tilt steers the games steered across on a touch screen; where it
+    // can't, ◀ ▶ (arena3d.js Stick). iOS asks from a tap only: the page's
+    // first, and again as a game is picked (_pickGame), if not yet allowed.
     Tilt.on = isTouch();
+    if (Tilt.on) window.addEventListener("touchend", () => Tilt.ask(), { once: true });
 
     // Your apple's colour: the arrows either side of it on the multiplayer screen.
     this.colour = appleColour();

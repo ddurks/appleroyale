@@ -310,14 +310,56 @@
   user-select: none;
   display: none;
 }
-/* A game's what-to-do: smaller, in lines; not over the fall from the
+/* Not over the fall from the
    title. */
-#banner.how {
-  font-size: clamp(20px, 5.6vw, 30px);
-  white-space: pre-line;
-}
-body.falling #banner {
+body.falling #banner,
+body.falling #howto {
   visibility: hidden;
+}
+/* A game's what-to-do (arena3d.js showBanner, how): a green card, as
+   the game buttons, its name over a line or two; a tap hides it. */
+#howto {
+  position: absolute;
+  top: max(64px, 20vh); /* clear of Menu and the status */
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 60vmax, calc(100vw - 32px)); /* sized by the screen's shorter side, whichever way up */
+  box-sizing: border-box;
+  padding: min(12px, 2vmin) 40px min(14px, 2.4vmin);
+  text-align: center;
+  color: #fff;
+  background: #4e8a37;
+  border: 3px solid #16300f;
+  border-radius: 14px;
+  box-shadow: 0 5px 0 #16300f;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 6;
+}
+#howto[hidden] {
+  display: none;
+}
+#howto b {
+  display: block;
+  font-weight: normal;
+  font-size: clamp(20px, 6.4vmin, 30px);
+}
+#howto p {
+  margin: 4px 0 0;
+  font-size: clamp(14px, 4.4vmin, 19px);
+  white-space: pre-line;
+  line-height: 1.3;
+}
+#howto i {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  font-style: normal;
+  font-size: 18px;
+  opacity: 0.8;
 }
 /* The choice of game (body.selecting, royale.js _openSelect), fading
    in as the title fades away: on the multiplayer screen who you are
@@ -790,7 +832,8 @@ body.solo-toss #dist {
 /* The 3D party games keep Royale's status line, names and banner. */
 body.solo:not(.solo-3d) #hud,
 body.solo:not(.solo-3d) #names,
-body.solo:not(.solo-3d) #banner {
+body.solo:not(.solo-3d) #banner,
+body.solo:not(.solo-3d) #howto {
   display: none;
 }
 #soloHud {

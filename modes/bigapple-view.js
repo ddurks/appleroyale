@@ -15,10 +15,10 @@
   const FOOT = C.APPLE_FOOT;
 
   const NAME = "big apple";
-  const HOW_TO = "the big apple wants you squashed!\nget out from under its pounce, hop its shockwaves,\nhold to jump up a branch or over its roll";
-  const KEYS = "A/D or arrows to move · Space: tap to hop, hold to jump higher, in the air to pound";
-  const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to hop\nhold to jump higher · in the air to pound`; // on a touch screen (arena3d.js Stick)
-  const { GO_T, OVER_WAIT } = PARTY3D.T;
+  const HOW_TO = "don't get squashed";
+  const KEYS = "A/D move · Space hop, hold to jump higher";
+  const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to hop, hold to jump higher`; // on a touch screen (arena3d.js Stick)
+  const { GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
   // Seen nearly flat, as Branch Climber is (its camera's orthographic; this
   // one's narrow, so the shared shake and fall-in still work).
   const FOV = 0.4;
@@ -408,6 +408,13 @@
 
     // A new round, counting in as everyone falls onto the bottom branch.
     // (Online, the server's seed: online3d.js.)
+    // What to do, on the card (arena3d.js showBanner): for this screen,
+    // and whatever steers it now.
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES() : KEYS}`;
+    }
+
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
@@ -432,8 +439,7 @@
       Object.assign(this.boss, { spin: 0, mood: null, moodT: 0, land: Infinity, at: null });
       this.boss.face.set("frown");
       this.puffs.hide();
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active && !this.online) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES() : KEYS}`, true);
+      if (this.active && !this.online) showBanner(this._how(), true);
       this._hud();
     }
 
@@ -480,6 +486,7 @@
         this.bossT = r.t + f * DT;
         if (this.state === "lobby") {
           if (!this.stick.on && this.active && this._fall(0) === 0 && !this.youOut) this.stick.enable(true);
+          if (this.active && !this.online) showBanner(-r.t > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
           if (r.t >= 0) {
             this.state = "play";
             this.goT = GO_T;
