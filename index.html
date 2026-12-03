@@ -19,7 +19,11 @@
     </div>
     <div id="games">
       <div>
-        <button class="menu-button" data-game="back">Back</button>
+        <div class="bar">
+          <button class="menu-button" data-game="back">Back</button>
+          <!-- Multiplayer's link to the server (royale-online.js _netState). -->
+          <span id="netState" role="status"></span>
+        </div>
         <div class="who">
           <!-- The screen's name, made as the logo's words (tools/title-images.js). -->
           <img id="gamesTitle" alt="" />

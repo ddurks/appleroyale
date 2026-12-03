@@ -2,7 +2,8 @@
 // worldserver, games/appleroyale). Speaks its protocol:
 //   → auth, join, c (your apple's colour), then one of q (a public room),
 //     mk (make a private room, playing a game), jn (join one by its code, or
-//     rejoin yours with your token); v (your vote: one of the games a public
+//     rejoin yours with your token), w (watch the public room q would
+//     join: its clouds' snapshots, no seat; then q, mk or jn); v (your vote: one of the games a public
 //     room offers), pk (a private room's host picks its game), go (and
 //     starts it), i (one step's input), n (rename)
 //   ← welcome, hi (the server's rules fingerprints), rm (your room: its code,
@@ -116,6 +117,18 @@
       if (this.codec && this.codec.has("i")) this._sendRaw(this.codec.encode(m));
       else this._send(m);
       return true;
+    }
+
+    // Watching (entry w), into a room after all: the room's handlers, its
+    // entry, and our name and colour as they are now.
+    enter(handlers, entry, name, colour) {
+      this.h = handlers;
+      this.entry = entry;
+      if (name !== this.name) this.rename(name);
+      this.colour = colour;
+      this._send({ t: "c", c: colour });
+      this._send(entry);
+      return this;
     }
 
     startNow() {

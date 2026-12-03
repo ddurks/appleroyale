@@ -100,19 +100,28 @@ Object.assign(Game.prototype, {
     } else entry = { t: "q" };
     if (btn.tagName === "BUTTON") btn.classList.add("busy");
     const at = this._pictureAt();
-    if (at) entry.at = at.at;
+    // (Over the clouds watched, our apple drops in from the top, over its picture.)
+    if (at) entry.at = this.sky?.watch ? [at.at[0], CLOUDS.DROP_Y] : at.at;
     this._goOnline(entry, btn);
   },
 
+  // Each online game's rules fingerprint, in GAME_ORDER, the clouds', then
+  // the protocol's version: the server's `hi` must say the same. (Worked
+  // out once: each plays a headless round.)
+  _rules() {
+    const digest = (id) => (RULES_DIGESTS[id] ??= id === "royale" ? APPLE_CORE.rulesDigest() : modeDigest(id, this._party3d(id).Rules));
+    return [...ONLINE_GAMES.map(digest), (RULES_DIGESTS.clouds ??= modeDigest("clouds", CLOUDS)), NET_PROTOCOL].join(".");
+  },
+
   // Connect, and into a room (entry: net.js's). We stay on the menu till the
-  // server says what we're in (_onlineView).
+  // server says what we're in (_onlineView). Watching the clouds
+  // (_watch), on the same connection, the clouds drawn on meanwhile.
   _goOnline(entry, btn) {
     this._onlineError("");
     const name = this.playerName || "Apple";
-    // Each online game's rules fingerprint, in GAME_ORDER, the clouds', then
-    // the protocol's version: the server's `hi` must say the same.
-    // (Worked out once: each plays a headless round.)
-    const digest = (id) => (RULES_DIGESTS[id] ??= id === "royale" ? APPLE_CORE.rulesDigest() : modeDigest(id, this._party3d(id).Rules));
+    const w = this.watching;
+    this.watching = null;
+    if (w && !w.hello) w.net.close(); // (not there yet: start again)
     const o = (this.online = {
       net: null,
       view: null, // what's shown: "clouds", "royale", or a 3D game's id
@@ -121,7 +130,7 @@ Object.assign(Game.prototype, {
       phase: null, // the match's, as the newest snapshot has it
       d3: null, // a 3D game's Online3D (online3d.js)
       mirror: null, // the core Round mirroring our match (Royale)
-      rules: [...ONLINE_GAMES.map(digest), (RULES_DIGESTS.clouds ??= modeDigest("clouds", CLOUDS)), NET_PROTOCOL].join("."),
+      rules: this._rules(),
       snaps: [], // recent snapshots, oldest first
       renderK: 0, // the (fractional) server step others are drawn at
       events: [], // not yet shown: [id, step, type, ...]
@@ -131,10 +140,7 @@ Object.assign(Game.prototype, {
       acc: 0,
     });
     const live = (fn) => (...args) => this.online === o && fn(...args);
-    o.net = new AppleNet(
-      name,
-      this.colour,
-      {
+    const handlers = {
         onHello: live((rules) => {
           if (rules === o.rules) return;
           console.warn(`Rules differ: this page ${o.rules}, the server ${rules}`);
@@ -145,9 +151,10 @@ Object.assign(Game.prototype, {
         onSnapshot: live((s) => this._onSnapshot(s)),
         onReconnecting: live(() => (o.reconnecting = true)),
         onClose: live((reason) => this._goOffline(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),
-      },
-      entry,
-    );
+    };
+    if (!w?.hello) return void (o.net = new AppleNet(name, this.colour, handlers, entry));
+    o.net = w.net.enter(handlers, entry, name, this.colour);
+    for (const k of ["snaps", "renderK", "events", "lastEvent", "names", "colours"]) o[k] = w[k];
   },
 
   // Why online didn't work, in red under Apple Royale online ("" to clear):
@@ -167,7 +174,8 @@ Object.assign(Game.prototype, {
   },
 
   // Online's gone (`message`, why). From the menu, the Multiplayer screen
-  // stays, the why under Apple Royale online; from a game, back up to it.
+  // stays, the why under Apple Royale online; from the clouds, it fades in
+  // over them, watched now (_skyToMenu); from a game, back up to it.
   _goOffline(message) {
     const o = this.online;
     if (!o) return;
@@ -182,8 +190,13 @@ Object.assign(Game.prototype, {
     if (!o.view) {
       if (!multi) document.getElementById("titlemsg").textContent = message || ""; // (an invite, straight from the title)
     } else if (this.solo) this._leaveSolo(multi ? undefined : message);
-    else this._beginAscent(multi ? undefined : message);
+    else if (!multi || o.view !== "clouds") this._beginAscent(multi ? undefined : message);
     this.humanIdx = Math.floor(NUM_APPLES / 2);
+    if (multi && o.view === "clouds") this._skyToMenu();
+    if (this.state !== "select") return;
+    // (From Multiplayer, never in: watching again, but for a page out of date.)
+    if (message === OUT_OF_DATE) this._stopWatching(message);
+    else if (multi) this._watch(true);
   },
 
   // Our room, as it changes (who's in it, its vote or game).
@@ -207,6 +220,7 @@ Object.assign(Game.prototype, {
   _onSnapshot(s) {
     const o = this.online;
     if (!o || s.k === undefined) return; // not in a room yet
+    if (s.you === undefined) return void (this.sky?.watch && this._onSkySnapshot(s)); // (still the clouds watched: into a room's next)
     o.latest = s;
     o.phase = s.ph;
     o.lobbyLeft = s.lt; // (seconds left to vote)
@@ -333,6 +347,141 @@ Object.assign(Game.prototype, {
     else prompt("Copy this link:", url);
   },
 
+  // ── Watching (Multiplayer) ──
+  // Multiplayer connects as it opens, and shows the public lobby's clouds
+  // behind its menu: the server's watching (`w`: the room Apple Royale
+  // online would join, every apple in it but none of ours, and we're no
+  // member of it). Pressing Apple Royale online (or Invite, or Join) goes
+  // into a room on the same connection (_goOnline); our apple drops in from
+  // the top as the menu fades (_enterSky). Leaving Multiplayer (but for its
+  // Practice) stops it (_stopWatching). Its state, top right: _netState.
+
+  // Watching, if we aren't (or aren't online). `keep`: the why under Apple
+  // Royale online stays (a try at a room that failed), else it goes once
+  // the server's reached.
+  _watch(keep) {
+    if (this.watching || this.online) return;
+    if (this.sky?.watch) this.humanIdx = -1;
+    const w = (this.watching = { net: null, hello: false, snaps: [], renderK: 0, events: [], lastEvent: 0, pending: [], acc: 0 });
+    const live = (fn) => (...args) => this.watching === w && fn(...args);
+    const lost = (message) => {
+      this._stopWatching(message);
+      this._netState("offline");
+    };
+    this._netState("connecting");
+    w.net = new AppleNet(
+      this.playerName || "Apple",
+      this.colour,
+      {
+        onHello: live((rules) => {
+          if (rules !== this._rules()) return lost(OUT_OF_DATE);
+          w.hello = true;
+          this._netState("online");
+          if (!keep) this._onlineError(""); // (reached: as it was before is past)
+        }),
+        onRoom: () => {},
+        onNoRoom: live(() => lost("")), // (watched too long untouched)
+        onSnapshot: live((s) => this._onWatchSnapshot(s)),
+        onReconnecting: () => {},
+        onClose: live((reason) => lost(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),
+      },
+      { t: "w" },
+    );
+  },
+
+  // A snapshot of the clouds watched: drawn from their first (or another
+  // room's, its seed another), as a room's clouds are.
+  _onWatchSnapshot(s) {
+    const w = this.watching;
+    if (s.k === undefined || !w.hello) return; // (no room to watch, just now)
+    if (s.n) {
+      w.names = s.n;
+      w.colours = s.c;
+    }
+    if (!w.snaps.length) SnapClock.reset(w, s.k);
+    if (this.sky?.seed !== s.seed) this._watchSky(s);
+    else this._onSkySnapshot(s);
+  },
+
+  // The clouds watched, every apple in them another's, faded to from the
+  // title's sky (or the clouds before).
+  _watchSky(s) {
+    const w = this.watching;
+    this.fader.from(this.scene, this.camera, [this.logo.root]);
+    this._clearRound();
+    this.clouds.show(false);
+    this.lobbyClouds.show(false);
+    this.crown.setEnabled(false);
+    this.column?.setEnabled(false);
+    const lobby = new CLOUDS.Lobby(s.seed);
+    this.round = lobby.round; // (the views' apples)
+    this.sky = { lobby, seed: s.seed, row: new CLOUDS.Row(this.scene, lobby), t: 0, drop: null, watch: true };
+    SnapClock.reset(w, s.k);
+    w.events = [];
+    w.lastEvent = 0;
+    this.humanIdx = -1;
+    for (let i = 0; i < CLOUDS.N; i++) {
+      const v = new AppleView(this, i, false);
+      v.attachModel(this.appleContainer);
+      v.mesh.setEnabled(false);
+      this.views.push(v);
+    }
+    this._onSkySnapshot(s);
+    this._updateOrtho();
+  },
+
+  // Out of our room's clouds to Multiplayer, its menu fading in over them:
+  // they're watched from here on (our apple just another's, standing a while
+  // where we left it, as anyone's who goes).
+  _skyToMenu() {
+    const sky = this.sky;
+    sky.watch = true;
+    sky.drop = null;
+    const i = this.views.findIndex((v) => v.isHuman);
+    if (i >= 0) {
+      this.views[i].dispose();
+      this.views[i] = new AppleView(this, i, false);
+      this.views[i].attachModel(this.appleContainer);
+    }
+    this.humanIdx = -1;
+    document.body.classList.remove("royale", "cloud-lobby");
+    this.setBanner("");
+    this.hud.textContent = "";
+    this._watch(true); // (any why for leaving stays)
+    this._openSelect("multi", true);
+    this._updateBar();
+  },
+
+  // Not watching (`message`, why, under Apple Royale online), the title's
+  // sky back behind the menu.
+  _stopWatching(message) {
+    const w = this.watching;
+    this.watching = null;
+    if (w) w.net.close();
+    if (message) this._onlineError(message);
+    this._netState("");
+    if (!this.sky?.watch || this.online) return;
+    this.fader.from(this.scene, this.camera);
+    this._clearRound();
+    this.round = null;
+    this.humanIdx = Math.floor(NUM_APPLES / 2);
+    this.clouds.show(true);
+    this.lobbyClouds.show(true);
+    this.crown.setEnabled(true);
+    this.column?.setEnabled(true);
+    this._updateOrtho();
+    this._placeCrown();
+  },
+
+  // Multiplayer's link, top right: "connecting", "online", "offline" (or
+  // "": none, off Multiplayer).
+  _netState(state) {
+    const el = document.getElementById("netState");
+    const art = { connecting: "<i></i>", online: '<img src="assets/thumbs/apple-0.webp" alt="">', offline: '<img src="assets/thumbs/apple-off.webp" alt="">' }[state];
+    el.dataset.state = state;
+    el.innerHTML = state ? `${art}${state === "connecting" ? "connecting…" : state}` : "";
+  },
+
   // ── The clouds (modes/clouds.js) ──
   // Our room's clouds, between matches: the clouds' rules (the core's, with
   // clouds for branches) mirrored as a match's are (_onRoyaleSnapshot,
@@ -340,12 +489,20 @@ Object.assign(Game.prototype, {
 
   // Into the clouds: from the multiplayer screen (from null), our apple
   // dropping from its place there; or back from a match.
+  // From the clouds watched behind the menu (_watch): the menu fading out
+  // as our apple drops into them from the top (or, other clouds, faded to).
   _enterSky(from, s) {
     const o = this.online;
     if (this.solo) this._endSolo();
     const cam = this.camera;
-    const pic = !from && this._pictureAt();
+    const watched = this.sky?.watch;
+    if (watched && this.sky.seed !== s.seed) this.fader.from(this.scene, cam);
+    const pic = !from && !watched && this._pictureAt();
     const was = { l: cam.orthoLeft, r: cam.orthoRight, t: cam.orthoTop, b: cam.orthoBottom };
+    if (document.body.classList.contains("selecting")) {
+      document.body.classList.add("menu-out");
+      setTimeout(() => document.body.classList.remove("menu-out"), 450);
+    }
     document.body.classList.remove("selecting", "titlescreen");
     document.body.classList.add("royale");
     this.logo.show(false);
@@ -437,7 +594,7 @@ Object.assign(Game.prototype, {
   // A snapshot of the clouds: as a match's (_onRoyaleSnapshot); ours replayed
   // from the server's state with the clouds placed for each pending step.
   _onSkySnapshot(s) {
-    const o = this.online;
+    const o = this.online || this.watching;
     const sky = this.sky;
     if (!sky) return;
     const lobby = sky.lobby;
@@ -470,11 +627,11 @@ Object.assign(Game.prototype, {
     lobby.fall(me);
   },
 
-  // A frame in the clouds.
+  // A frame in the clouds (or watching them: no apple of ours).
   _updateSky(dt) {
-    const o = this.online;
+    const o = this.online || this.watching;
     const sky = this.sky;
-    if (!sky || !o.snaps.length) return;
+    if (!sky || !o?.snaps.length) return;
     const lobby = sky.lobby;
     sky.t += dt;
     if (sky.drop && sky.t >= SKY_DROP_TIME) {
@@ -488,7 +645,7 @@ Object.assign(Game.prototype, {
 
     // Our inputs: one per step, sent and predicted.
     o.acc = Math.min(o.acc + this.frameTime, 0.25); // (the real time, not dt: one input per step the server takes)
-    while (o.acc >= DT) {
+    while (o.acc >= DT && !sky.watch) {
       o.acc -= DT;
       const input = this.input.sample();
       o.seq++;
@@ -521,6 +678,8 @@ Object.assign(Game.prototype, {
       v.mesh.setEnabled(v.core.alive);
       v.render(dt, v.index === this.humanIdx ? alpha : 1);
     }
+    this._updateLabels();
+    if (sky.watch) return;
     // Ours, the size of its picture at first, shrinking to its own (on its feet).
     const d = sky.drop;
     const k = d ? d.k + (1 - d.k) * fallEase(Math.min(1, sky.t / SKY_DROP_TIME)) : 1;
@@ -528,7 +687,6 @@ Object.assign(Game.prototype, {
     mine.mesh.position.y += APPLE_FOOT * (k - 1);
 
     this._updateShake(dt);
-    this._updateLabels();
     this._updateHUD();
   },
 

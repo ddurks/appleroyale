@@ -1,5 +1,7 @@
 // The clouds: where the players wait online between matches, voting on the
-// next game. Cloud platforms drift above a stationary cloud floor. Players
+// next game (and, watched, the sky behind the multiplayer screen). Cloud
+// platforms drift above a stationary cloud floor, in rows up the sky as the
+// title's clouds are, a staircase of them to climb while waiting. Players
 // stand and hop on both by Branch Climber's rules (core.js, the lobby
 // phase): the clouds are one-way branches that carry whoever stands on one.
 // Nobody's ever out: an apple that falls past the clouds drops back in from
@@ -27,10 +29,13 @@
   const N = C.NUM_APPLES;
   const HALF_W = 12;
   const MIN_HALF_H = 9;
-  const COUNT = 9; // moving platforms
+  const COUNT = 12; // moving platforms
   const SPAN = 44; // they go round in this, a cloud gone off one side (off any screen but the widest) coming back on the other
   const WIDE = [3.8, 5.4]; // a cloud's width (where it can be stood on)
-  const HIGH = [[2.4, 3.2], [4.8, 6.4]]; // lower and upper platforms
+  // The rows of platforms, low to high, a cloud in each in turn (so each is a
+  // step up and along from the last: a hop, or a charged jump); the highest
+  // under the vote's cards.
+  const HIGH = [[2.4, 3.2], [4.8, 6.4], [7.6, 9], [10.2, 11.4]];
   const SPEED = 0.45; // units a second, to the right, as the title's clouds go
   const DROP_Y = 56; // an apple comes in from up here: over the top of a phone's sky
   const FLOOR = -6; // and once it's this far under the bottom, it comes in again
