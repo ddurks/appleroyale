@@ -204,10 +204,11 @@ Object.assign(Game.prototype, {
   },
 
   // The tree, standing on the lobby's ground, with copies of its repeating
-  // piece kept round the view by _updateBgScroll.
-  async _buildColumn() {
+  // piece kept round the view by _updateBgScroll. `load`: treecolumn.glb's
+  // container, being fetched (_init).
+  async _buildColumn(load) {
     const scene = this.scene;
-    const c = await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "treecolumn.glb", scene);
+    const c = await load;
     c.addAllToScene();
     const column = new BABYLON.TransformNode("column", scene);
     column.position.set(0, LOBBY_GROUND_Y, COLUMN_Z);

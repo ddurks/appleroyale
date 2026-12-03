@@ -333,6 +333,10 @@ class Game {
 
   async _init() {
     const scene = this.scene;
+    // The models, fetched side by side (each still put to use in turn below).
+    const [appleLoad, titleLoad, columnLoad] = ["apple", "title", "treecolumn"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene));
+    const slices = typeof window.AppleSliceBurstEffect === "function" && new window.AppleSliceBurstEffect(scene);
+    const slicesLoad = slices && slices.preload();
 
     this.camera = new BABYLON.FreeCamera("cam", new V3(0, 0, -18), scene);
     this.camera.setTarget(new V3(0, 0, 0));
@@ -345,17 +349,13 @@ class Game {
     bark.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
     bark.specularColor = BABYLON.Color3.Black();
     this.branchMats = { platform: bark };
-    this.appleContainer = await BABYLON.SceneLoader.LoadAssetContainerAsync(
-      "./assets/",
-      "apple.glb",
-      scene,
-    );
-    const titleWords = await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "title.glb", scene);
-    await this._buildColumn();
+    this.appleContainer = await appleLoad;
+    const titleWords = await titleLoad;
+    await this._buildColumn(columnLoad);
     this.faceTextures = loadFaces(scene);
-    if (typeof window.AppleSliceBurstEffect === "function") {
-      this.sliceBurst = new window.AppleSliceBurstEffect(scene);
-      await this.sliceBurst.preload();
+    if (slices) {
+      this.sliceBurst = slices;
+      await slicesLoad;
     }
 
     // After animations, so the eyes override the animated bones.
