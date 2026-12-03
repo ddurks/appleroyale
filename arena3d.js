@@ -22,7 +22,8 @@
 //   CamFx                                   the camera coming in from the sky, shaken, jolted
 //   fitRadius, fitPoints                    how far back a camera goes to fit the play
 //   showBanner(text, how)                   Royale's big words mid-screen (index.html
-//       #banner); `how` for a game's what-to-do, smaller, in lines
+//       #banner); `how` for a game's what-to-do: its name, then a line or
+//       two, on a green card (#howto) a tap hides
 //   wonWords(who)                           the end of a round, in every game alike:
 //       "<who> wins — tap to play again" (R on a keyboard)
 //   chargeRing(a, camera, at)               a charge jump's charge round your apple,
@@ -40,6 +41,7 @@
     GO_T: 0.6, // "go!" up this long as it starts (royale.js GO_BANNER_TIME)
     FALL_IN: 1.1, // seconds of the camera tipping down from the sky, coming in
     OVER_WAIT: 1, // before a tap plays again
+    HOW_GONE: 1.5, // the what-to-do card put away this long before a round starts
   };
 
   // ─── Stick ───────────────────────────────────────────────────────────
@@ -657,12 +659,30 @@
 
   // ─── Words ───────────────────────────────────────────────────────────
 
+  // A what-to-do (`how`) goes on the card, its first line the title; tapped,
+  // it's hidden till a different one. Anything else (a 3-2-1, "go!") puts it
+  // away.
+  let howHidden = "";
   function showBanner(text, how = false) {
     const el = document.getElementById("banner");
-    if (el.textContent !== text) el.textContent = text;
-    el.style.display = text ? "block" : "none";
-    el.classList.toggle("how", how);
+    const card = document.getElementById("howto");
+    const words = how ? "" : text;
+    if (el.textContent !== words) el.textContent = words;
+    el.style.display = words ? "block" : "none";
+    const show = how && !!text && text !== howHidden;
+    if (show && card.dataset.text !== text) {
+      const [title, ...lines] = text.split("\n");
+      card.dataset.text = text;
+      card.children[0].textContent = title;
+      card.children[1].textContent = lines.join("\n");
+    }
+    if (card.hidden === show) card.hidden = !show;
   }
+  document.getElementById("howto").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    howHidden = e.currentTarget.dataset.text;
+    e.currentTarget.hidden = true;
+  });
 
   // A charge jump's charge, drawn round your apple (index.html #charge): a
   // ring filling up, gold once full (and the phone ticks). a: your apple

@@ -15,10 +15,10 @@
   const { Round, DT, N, LEFT, RIGHT, FLOOR, TOP, R, BR, LIFT, G } = Rules;
 
   const NAME = "keepy uppy";
-  const HOW_TO = "keep your own apple up: press under it, flick up to send it high\nyou only hit your own; the balls knock each other about\nlet yours fall off the bottom and you're out: last one up wins";
-  const KEYS = "hold the mouse button under your ball · or Space, and the arrows";
-  const GESTURES = "a finger down: you're just over it · flick up to hit";
-  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
+  const HOW_TO = "keep your apple up";
+  const KEYS = "hold the mouse under it, flick up";
+  const GESTURES = "hold under it, flick up";
+  const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
 
   // The view, at the balls' depth: the rules' box, MARGIN round it, and
   // under the bottom room for a finger to hold a bumper just over it (and
@@ -284,6 +284,13 @@
     }
 
     // A new round, from its lobby: everyone juggling, nobody out, till it starts.
+    // What to do, on the card (arena3d.js showBanner): for this screen,
+    // and whatever steers it now.
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+    }
+
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
@@ -310,8 +317,7 @@
       this.puffs.hide();
       this._fit();
       this.clouds.scatter();
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
+      if (this.active) showBanner(this._how(), true);
       this._hud();
     }
 
@@ -374,6 +380,7 @@
         }
         if (this.state === "lobby") {
           this.lobbyT -= dt;
+          if (this.active) showBanner(this.lobbyT > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
           if (this.lobbyT <= 0) {
             r.start();
             keep();

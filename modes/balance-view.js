@@ -13,10 +13,10 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "balance";
-  const HOW_TO = "drag to roll · the log tips where the apples are\nbump the others off: last apple on wins";
-  const KEYS = "WASD or arrows to roll";
+  const HOW_TO = "bump them off the log";
+  const KEYS = "WASD to roll";
   const GESTURES = "drag to roll"; // on a touch screen (arena3d.js Stick)
-  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
+  const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
   const PITCH = 0.75; // the camera, looking down this far from level (radians): low enough to see the slice's edge
   const FOV = 0.8;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the slice (the HUD over the rest)
@@ -358,6 +358,13 @@
     // A new round, from its lobby: everyone dropping onto the slice, free to
     // roll about (its edge holding them) till it starts.
     // (Online, the server's seed: online3d.js.)
+    // What to do, on the card (arena3d.js showBanner): for this screen,
+    // and whatever steers it now.
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+    }
+
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
@@ -389,8 +396,7 @@
       });
       this.view = { x: 0, z: 0, r: PLAT_R + 1.2 };
       this.puffs.hide();
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
+      if (this.active) showBanner(this._how(), true);
       this._hud();
     }
 
@@ -435,6 +441,7 @@
           // from where everyone stands.
           if (!this.stick.on && this.apples[0].drop.landed) this.stick.enable(this.active);
           this.lobbyT -= dt;
+          if (this.active) showBanner(this.lobbyT > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
           if (this.lobbyT <= 0) {
             r.start();
             this.state = "play";

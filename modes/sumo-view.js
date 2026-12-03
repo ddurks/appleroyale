@@ -13,10 +13,10 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "stump sumo";
-  const HOW_TO = "flick to lunge and knock them off the stump!\nlonger flicks wind up longer and hit harder; a run-up adds to it";
-  const KEYS = "WASD or arrows to move · swipe with the mouse to lunge";
-  const GESTURES = "drag to move"; // on a touch screen (arena3d.js Stick)
-  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
+  const HOW_TO = "knock them off the stump";
+  const KEYS = "WASD move · swipe the mouse to lunge";
+  const GESTURES = "drag to move · flick to lunge"; // on a touch screen (arena3d.js Stick)
+  const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
   const PITCH = 1; // the camera, looking down this far from level (radians)
   const FOV = 0.8;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the stump (the HUD over the rest)
@@ -372,6 +372,13 @@
     // A new round, from its lobby: everyone dropping onto the stump, free
     // to mill about (the stump holding them) till it starts.
     // (Online, the server's seed: online3d.js.)
+    // What to do, on the card (arena3d.js showBanner): for this screen,
+    // and whatever steers it now.
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+    }
+
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
@@ -401,8 +408,7 @@
       const m = this.round.middle();
       this.view = { x: m.x, z: m.z, r: m.r + 1.2 };
       this.puffs.hide();
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`, true);
+      if (this.active) showBanner(this._how(), true);
       this._hud();
     }
 
@@ -493,6 +499,7 @@
           // from where everyone stands.
           if (!this.stick.on && this.apples[0].drop.landed) this.stick.enable(this.active);
           this.lobbyT -= dt;
+          if (this.active) showBanner(this.lobbyT > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
           if (this.lobbyT <= 0) {
             r.start();
             this.state = "play";
@@ -638,8 +645,9 @@
       v.squash.scaling.set(wide, tl, wide);
       v.lean.rotation.x = v.tilt;
       // Rolling the way it goes, as far round as it's come (distance over
-      // its radius); righting itself as it slows, its face back up.
-      if (a.y === 0 && a.state !== "fall" && speed > 0.05 && this.state !== "lobby") {
+      // its radius), in the lobby too; righting itself as it slows, its
+      // face back up.
+      if (a.y === 0 && a.state !== "fall" && speed > 0.05 && (this.state !== "lobby" || v.drop.landed)) { // (in the lobby, once it's landed)
         const turn = (speed * dt) / R;
         v.roll.rotationQuaternion = BABYLON.Quaternion.RotationAxis(new V3(a.vz / speed, 0, -a.vx / speed), turn).multiply(v.roll.rotationQuaternion);
       }

@@ -15,10 +15,10 @@
   const C = Copter.prototype; // (its builders: the field, the trees behind, the posts)
 
   const NAME = "copter clash";
-  const HOW_TO = "apple copter for ten: tap to beat your rotor\nmiss the wood, the ground and the top; don't fall behind\nland on the others to shove them down: last apple flying wins";
-  const KEYS = "A/D or arrows to move · Space or W to fly";
-  const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap anywhere to fly`; // on a touch screen (arena3d.js Stick)
-  const { LOBBY_TIME, GO_T, OVER_WAIT } = PARTY3D.T;
+  const HOW_TO = "last copter flying wins";
+  const KEYS = "A/D move · Space to fly";
+  const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to fly`; // on a touch screen (arena3d.js Stick)
+  const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
   const CONE_Y = 2.6 * SIZE + 0.6; // the cone over yours, from its middle
 
   // The view, at the apples' depth: the screen's left edge the rules' (an
@@ -214,6 +214,13 @@
 
     // A new round, from its lobby: everyone flying down into the orchard,
     // free to fly about (nobody out) till it starts.
+    // What to do, on the card (arena3d.js showBanner): for this screen,
+    // and whatever steers it now.
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES() : KEYS}`;
+    }
+
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
       const level = +store.get("appleRoyale.difficulty", "1");
       this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
@@ -242,8 +249,7 @@
       this._fit();
       C._scatterTrees.call(this);
       this.clouds.scatter();
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (this.active) showBanner(`${NAME}\n${HOW_TO}\n${touch ? GESTURES() : KEYS}`, true);
+      if (this.active) showBanner(this._how(), true);
       this._hud();
     }
 
@@ -317,6 +323,7 @@
         }
         if (this.state === "lobby") {
           this.lobbyT -= dt;
+          if (this.active) showBanner(this.lobbyT > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
           if (this.lobbyT <= 0) {
             r.start();
             this.state = "play";

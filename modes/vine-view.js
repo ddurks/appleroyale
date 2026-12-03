@@ -15,7 +15,9 @@
   // ─── The drawing ─────────────────────────────────────────────────────
 
   const NAME = "Vine Line";
-  const HOW_TO = "Steer: you can't stop, and a vine grows behind you\nTouch a vine or the edge and you're out\nSlip through the gaps, or tap to hop one";
+  const HOW_TO = "steer clear of every vine";
+  const KEYS = "WASD steer · Space to hop a vine";
+  const GESTURES = "drag to steer · tap to hop a vine"; // on a touch screen (arena3d.js Stick)
   const LEVEL_KEY = "appleRoyale.difficulty";
   // Walking about the clearing LOBBY_TIME before the round; "GO!" up
   // GO_TIME; DESCEND coming down from the sky as you come in.
@@ -737,7 +739,7 @@
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}`, true];
+        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${matchMedia("(hover: none) and (pointer: coarse)").matches ? GESTURES : KEYS}`, true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";
