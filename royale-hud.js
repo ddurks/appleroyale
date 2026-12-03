@@ -40,6 +40,9 @@ const BOT_NAMES = [
   "Jimmy", "Applebert", "Fear", "Applito", "Hugo", "Abi Al-Apple", "Urpple", "Ahhpple", "Applefonso",
 ];
 
+// What the labels and charge ring reuse each frame (nothing made new a frame).
+const HUD_SCRATCH = { charge: new V3(), at: new V3(), p: new V3(), vp: new BABYLON.Viewport(0, 0, 1, 1), vpm: new BABYLON.Matrix(), order: [] };
+
 Object.assign(Game.prototype, {
   // Start a shake unless a stronger one is still running.
   shake(amount, kind = "hit") {
@@ -74,7 +77,7 @@ Object.assign(Game.prototype, {
   // chargeRing).
   _updateCharge() {
     const v = this.views[this.humanIdx];
-    chargeRing(v && v.core, this.camera, new V3(v ? v.x : 0, v ? v.y - APPLE_FOOT + APPLE_BODY / 2 : 0, 0));
+    chargeRing(v && v.core, this.camera, HUD_SCRATCH.charge.set(v ? v.x : 0, v ? v.y - APPLE_FOOT + APPLE_BODY / 2 : 0, 0));
   },
 
   // Your apple in colour i (round the end of APPLE_COLOURS), from now on.
@@ -133,16 +136,26 @@ Object.assign(Game.prototype, {
     }
     while (this.labels.length > this.views.length) this.labels.pop().remove();
     const canvas = this.engine.getRenderingCanvas();
-    const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
-    const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
+    const S = HUD_SCRATCH;
+    // (The sizes read once, before any label's moved: read after, each makes
+    // the page work its styles and layout out again, once a label.)
+    const height = canvas.clientHeight;
+    const vw = innerWidth;
+    const vp = S.vp;
+    this.camera.viewport.toGlobalToRef(canvas.clientWidth, height, vp);
+    const vpm = S.vpm;
+    this.camera.getViewMatrix(true).multiplyToRef(this.camera.getProjectionMatrix(true), vpm);
     // Yours first; a bot's name that would overlap one already shown isn't.
     const placed = [];
-    const order = [...this.views].sort((a, b) => (b.index === this.humanIdx) - (a.index === this.humanIdx));
+    const order = S.order;
+    order.length = 0;
+    for (const v of this.views) if (v.index === this.humanIdx) order.push(v);
+    for (const v of this.views) if (v.index !== this.humanIdx) order.push(v);
     for (const v of order) {
       const el = this.labels[v.index];
       let show = v.core.alive;
       if (!show) {
-        el.style.display = "none";
+        setStyle(el, "display", "none");
         continue;
       }
       const name = this._nameOf(v.index);
@@ -152,19 +165,19 @@ Object.assign(Game.prototype, {
       }
       el.classList.toggle("me", v.index === this.humanIdx);
       el.classList.toggle("bot", this._isBot(v.index));
-      const p = BABYLON.Vector3.Project(new V3(v.x, v.y - APPLE_FOOT - 0.1, 0), BABYLON.Matrix.IdentityReadOnly, vpm, vp);
-      const y = Math.min(p.y, canvas.clientHeight - 24); // keep it on screen (the lobby ground is at the very bottom)
+      const p = BABYLON.Vector3.ProjectToRef(S.at.set(v.x, v.y - APPLE_FOOT - 0.1, 0), BABYLON.Matrix.IdentityReadOnly, vpm, vp, S.p);
+      const y = Math.min(p.y, height - 24); // keep it on screen (the lobby ground is at the very bottom)
       // Its size, measured once per name and screen width.
-      if (!el.size || el.size.vw !== innerWidth) {
-        el.style.display = "";
-        el.size = el.offsetWidth ? { vw: innerWidth, w: el.offsetWidth, h: el.offsetHeight } : null;
+      if (!el.size || el.size.vw !== vw) {
+        setStyle(el, "display", "");
+        el.size = el.offsetWidth ? { vw, w: el.offsetWidth, h: el.offsetHeight } : null;
       }
       const { w, h } = el.size || { w: 0, h: 0 };
       if (this._isBot(v.index)) show = !placed.some((q) => Math.abs(q.x - p.x) < (q.w + w) / 2 && Math.abs(q.y - y) < (q.h + h) / 2);
-      el.style.display = show ? "" : "none";
+      setStyle(el, "display", show ? "" : "none");
       if (!show) continue;
       placed.push({ x: p.x, y, w, h });
-      el.style.transform = `translate(${p.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`;
+      setStyle(el, "transform", `translate(${p.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`);
     }
   },
 

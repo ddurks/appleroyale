@@ -507,7 +507,7 @@
       const scene = this.scene;
       // body (position, heading, squash) ← spin (the roll) ← the model,
       // origin at its feet
-      this.body = new BABYLON.TransformNode("apple", scene);
+      this.body = keepSquashShading(new BABYLON.TransformNode("apple", scene));
       this.spin = new BABYLON.TransformNode("appleSpin", scene);
       this.spin.parent = this.body;
       const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);

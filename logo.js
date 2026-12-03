@@ -65,6 +65,7 @@ class Logo {
     this.words = part("logoWords", wordsContainer);
     this.words.node.rotation.y = Math.PI; // the export faces away from our camera
     this.apple = part("logoApple", appleContainer);
+    keepSquashShading(this.apple.node); // (it squashes as it lands)
     this.face = new Face(this.apple.node, faces, "logoFace");
     this.faceT = LOGO_FACE_EVERY;
     for (const ag of this.apple.inst.animationGroups) ag.stop();

@@ -95,7 +95,8 @@
   const now = () => performance.now() / 1000;
   const stamp = (e) => (Math.abs(e.timeStamp / 1000 - now()) < 1 ? e.timeStamp / 1000 : now()); // when the finger got there
   const buzz = (ms) => navigator.vibrate?.(ms); // a tick under the thumb, where a phone can
-  const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
+  const touchQuery = matchMedia("(hover: none) and (pointer: coarse)"); // (it keeps itself up to date: asked once, not each frame)
+  const isTouch = () => touchQuery.matches;
   // A finger's offset in pixels → the stick: nothing inside STICK_DEAD, then
   // from 0 (not a jump to STICK_DEAD) up to 1 at STICK_R on a mild curve.
   const shape = (dx, dy) => {
@@ -409,6 +410,19 @@
   // update(spots) each frame, spots[i] the world point under apple i (a
   // BABYLON.Vector3), or null to hide its name (out); dispose() when done.
 
+  // What drawing words over the canvas each frame reuses, so nothing's made
+  // new a frame: the viewport in pixels, a point projected, a matrix.
+  const SCRATCH = { vp: new BABYLON.Viewport(0, 0, 1, 1), at: new BABYLON.Vector3(), up: new BABYLON.Vector3(), vpm: new BABYLON.Matrix() };
+  // The camera's viewport in the canvas's CSS pixels (into SCRATCH.vp).
+  const onScreen = (camera, canvas) => {
+    camera.viewport.toGlobalToRef(canvas.clientWidth, canvas.clientHeight, SCRATCH.vp);
+    return SCRATCH.vp;
+  };
+  // The camera's view × projection (into SCRATCH.vpm).
+  const viewProjection = (camera) => {
+    camera.getViewMatrix(true).multiplyToRef(camera.getProjectionMatrix(true), SCRATCH.vpm);
+    return SCRATCH.vpm;
+  };
   class NameTags {
     constructor(scene, camera, n) {
       this.scene = scene;
@@ -431,17 +445,19 @@
 
     update(spots) {
       const canvas = this.scene.getEngine().getRenderingCanvas();
-      const vp = this.camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
-      const vpm = this.camera.getViewMatrix(true).multiply(this.camera.getProjectionMatrix(true));
-      this.els.forEach((el, i) => {
+      const vp = onScreen(this.camera, canvas);
+      const vpm = viewProjection(this.camera);
+      const p = SCRATCH.at;
+      for (let i = 0; i < this.els.length; i++) {
+        const el = this.els[i];
         const at = spots[i];
-        const p = at && BABYLON.Vector3.Project(at, BABYLON.Matrix.IdentityReadOnly, vpm, vp);
-        const show = !!p && p.z > 0 && p.z < 1;
-        el.style.display = show ? "" : "none";
-        if (!show) return;
+        if (at) BABYLON.Vector3.ProjectToRef(at, BABYLON.Matrix.IdentityReadOnly, vpm, vp, p);
+        const show = !!at && p.z > 0 && p.z < 1;
+        setStyle(el, "display", show ? "" : "none");
+        if (!show) continue;
         if (i === 0 && el.textContent !== NameTags.nameOf(0)) el.textContent = NameTags.nameOf(0);
-        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, 0)`;
-      });
+        setStyle(el, "transform", `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, 0)`);
+      }
     }
 
     dispose() {
@@ -540,6 +556,7 @@
 
   // A circle of radius `rad` round where it looks (and apples standing on
   // its rim) inside `side` of the width and under `top`.
+  const FIT_HEIGHTS = [0, 2.4]; // (an apple's feet and top, on the rim)
   function fitRadius(fov, pitch, aspect, rad, top, side) {
     const tanV = Math.tan(fov / 2);
     const tanH = tanV * aspect;
@@ -548,7 +565,7 @@
       for (let i = 0; i < 16; i++) {
         const px = rad * Math.cos((i * Math.PI) / 8);
         const pz = rad * Math.sin((i * Math.PI) / 8);
-        for (const py of [0, 2.4]) {
+        for (const py of FIT_HEIGHTS) {
           // From the camera (looking at the origin from D back).
           const dx = px, dy = py - D * sp, dz = pz + D * cp;
           const depth = -dy * sp + dz * cp;
@@ -578,12 +595,16 @@
   function fitPoints(fov, pitch, aspect, points, ends, top, bottom, side, far = 600) {
     const tan = Math.tan(fov / 2);
     const sp = Math.sin(pitch), cp = Math.cos(pitch);
-    // A point's place on the screen (−1 to 1 each way).
+    // A point's place on the screen (−1 to 1 each way), into `at` (one
+    // pair, reused: this runs thousands of times a frame).
+    const at = [0, 0];
     const project = (x, y, z, shift, dist) => {
       const ry = y - dist * sp;
       const rz = z - shift + dist * cp;
       const depth = -ry * sp + rz * cp;
-      return [x / (depth * tan * aspect), (ry * cp + rz * sp) / (depth * tan)];
+      at[0] = x / (depth * tan * aspect);
+      at[1] = (ry * cp + rz * sp) / (depth * tan);
+      return at;
     };
     const fits = (shift, dist) => {
       for (const [x, y, z] of points) {
@@ -618,12 +639,14 @@
   // it's hidden till a different one. Anything else (a 3-2-1, "go!") puts it
   // away.
   let howHidden = "";
+  const bannerEl = document.getElementById("banner");
+  const howtoEl = document.getElementById("howto");
   function showBanner(text, how = false) {
-    const el = document.getElementById("banner");
-    const card = document.getElementById("howto");
+    const el = bannerEl;
+    const card = howtoEl;
     const words = how ? "" : text;
     if (el.textContent !== words) el.textContent = words;
-    el.style.display = words ? "block" : "none";
+    setStyle(el, "display", words ? "block" : "none");
     const show = how && !!text && text !== howHidden;
     if (show && card.dataset.text !== text) {
       const [title, ...lines] = text.split("\n");
@@ -633,7 +656,7 @@
     }
     if (card.hidden === show) card.hidden = !show;
   }
-  document.getElementById("howto").addEventListener("pointerdown", (e) => {
+  howtoEl.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     howHidden = e.currentTarget.dataset.text;
     e.currentTarget.hidden = true;
@@ -645,20 +668,22 @@
   // the world, as `camera` sees it.
   const RING = 1.5 * 1.7; // its size: half as big again as an apple's body (royale.js APPLE_BODY)
   let chargeFull = false;
+  const chargeEl = document.getElementById("charge");
   function chargeRing(a, camera, at) {
     const { C } = window.APPLE_CORE;
-    const el = document.getElementById("charge");
+    const el = chargeEl;
     const f = a && a.alive && a.charging ? Math.max(0, (a.charge - C.CHARGE_TAP) / (C.CHARGE_TIME - C.CHARGE_TAP)) : 0;
     if (f === 1 && !chargeFull) navigator.vibrate?.(15);
     chargeFull = f === 1;
-    el.style.display = f > 0 ? "block" : "none";
+    setStyle(el, "display", f > 0 ? "block" : "none");
     if (!f) return;
     const canvas = camera.getEngine().getRenderingCanvas();
-    const vp = camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
-    const vpm = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
-    const project = (v) => BABYLON.Vector3.Project(v, BABYLON.Matrix.IdentityReadOnly, vpm, vp);
-    const p = project(at);
-    const unit = Math.abs(project(at.add(new V3(0, 1, 0))).y - p.y); // (a unit there, in pixels)
+    const vp = onScreen(camera, canvas);
+    const vpm = viewProjection(camera);
+    const project = (v, to) => BABYLON.Vector3.ProjectToRef(v, BABYLON.Matrix.IdentityReadOnly, vpm, vp, to);
+    const p = project(at, SCRATCH.at);
+    SCRATCH.up.set(at.x, at.y + 1, at.z);
+    const unit = Math.abs(project(SCRATCH.up, SCRATCH.up).y - p.y); // (a unit there, in pixels)
     const size = Math.max(56, RING * unit); // never lost under a thumb
     el.style.width = el.style.height = `${size.toFixed(1)}px`;
     el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;

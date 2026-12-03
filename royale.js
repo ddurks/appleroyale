@@ -75,7 +75,8 @@ const LOBBY_GRASS_REACH = 32; // at most this far either side of the middle
 const CLOUD_W = [2.5, 9]; // world-unit widths, farthest (lowest) to nearest (highest)
 const CLOUD_SPEED = [0.35, 1.5]; // units/s, likewise
 const NAME_KEY = "appleRoyale.name";
-const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
+const TOUCH_QUERY = matchMedia("(hover: none) and (pointer: coarse)"); // (it keeps itself up to date: asked once, not each frame)
+const isTouch = () => TOUCH_QUERY.matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
   isTouch() ? `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to jump, hold to charge` : "A/D move · Space jump, hold to charge";
@@ -618,7 +619,8 @@ class Game {
   // Online, a match's carry up is drawn as a fall (_fallIn): the start branch
   // there from the first, nothing carrying anyone.
   _syncBranches(alpha) {
-    const live = new Set();
+    const live = (this._liveBranches ||= new Set()); // (one, emptied each frame)
+    live.clear();
     const r = this.round;
     const fall = this.online && r.phase === "transition";
     for (const b of fall ? [...r.branches, FALL_START] : r.branches) {
