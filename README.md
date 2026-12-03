@@ -505,7 +505,15 @@ pixels.
 
 The multiplayer screen's online buttons play the games the server runs
 against people (all eight: Branch Climber, stump sumo, timber!, Vine
-Line, Big Apple, Balance, Copter Clash and Keepy Uppy; see "Putting a game online"):
+Line, Big Apple, Balance, Copter Clash and Keepy Uppy; see "Putting a game online").
+The screen connects as it opens (not before) and shows, behind its menu,
+the public lobby Play online would join, its players moving on its clouds:
+the server's watching (`w`), with no seat in the room, so a watcher is
+never counted, never votes and gets no `rm`. Top right, opposite Back, the
+link: connecting… (a spinner), online (your red apple) or offline (Apple
+Ninja's grey crossed-out apple; why, in red under Apple Royale online).
+Leaving Multiplayer for the title, or for a game vs bots, stops it. Its
+buttons:
 
 - **Play online** joins a public cloud lobby. Tap one of the three game
   cards to vote. The winning game starts after the vote closes.
@@ -514,12 +522,14 @@ Line, Big Apple, Balance, Copter Clash and Keepy Uppy; see "Putting a game onlin
   to bring friends in. The link opens multiplayer with **Join CODE**.
 - **Join with code** lets you enter a friend's private lobby directly.
 
-Your apple drops from character select onto drifting clouds. Move left or
+Your apple drops in from the top of the clouds watched as the menu fades
+(or, connecting only then, from character select). Move left or
 right, hold jump to charge it, and release to jump, just as in Branch Climber.
 All players fall into the match when it starts. Bots fill empty match seats.
 After the match, players return to the same clouds for another public vote
 or for the private host to start again. The server holds your place for
-30 seconds if your connection drops. **Menu** goes back to the title.
+30 seconds if your connection drops. **Menu** in the clouds brings
+Multiplayer's menu back over them, watched from then on.
 
 - Server: the `appleroyale` world in `../drawvidverse` (port 7781;
   `npm run dev:appleroyale` there). On localhost the page connects to
@@ -625,7 +635,7 @@ before and after, and compare).
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, vine `57d3f6a0`,
   bigapple `acc92940`, balance `7a15cd98`, copterclash `23c46edc`, juggle `a03a9323`,
-  clouds `40533e47`. Run it again after
+  clouds `a646c64d`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.balance.test.ts` (a match of humans and bots played

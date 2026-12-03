@@ -483,24 +483,34 @@ body.selecting #games {
   }
   /* Back beside the name, not a row of its own (taking back its height
      and the gap after it; over the rule below). */
-  #games > div > .menu-button[data-game="back"] {
+  #games > div > .bar {
     grid-row: 1;
-    justify-self: start;
-    height: 42px;
     margin-bottom: -50px;
+  }
+  #games .bar .menu-button[data-game="back"] {
+    height: 42px;
   }
   #games .who {
     grid-row: 1;
   }
 }
-/* Back, at the top of the column, on its left, staying there as the
-   column scrolls: a full button, as the others (not the small Menu one). */
-#games .menu-button[data-game="back"] {
+/* Back, at the top of the column, on its left, and the link's state on
+   its right, staying there as the column scrolls: a full button, as the
+   others (not the small Menu one). */
+#games .bar {
   position: sticky;
   top: 0;
   z-index: 1;
-  align-self: flex-start;
-  justify-self: start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+#games .bar > * {
+  pointer-events: auto;
+}
+#games .menu-button[data-game="back"] {
   width: auto;
   height: auto;
   padding: 6px 24px 4px;
@@ -609,6 +619,56 @@ body.falling #names {
 }
 #titlemsg:empty {
   display: none;
+}
+/* Multiplayer's link to the server (royale-online.js _netState): a
+   spinner connecting, your red apple online, Ninja's grey crossed-out
+   one offline; on a pill, to read over the clouds. */
+#netState {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 5px;
+  color: #fff;
+  font-size: clamp(15px, 4vw, 18px);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  background: rgba(26, 46, 92, 0.55);
+  border-radius: 999px;
+}
+#netState:empty,
+#games:not([data-kind="multi"]) #netState {
+  visibility: hidden;
+}
+#netState img,
+#netState i {
+  flex: none;
+  width: 1.7em;
+  height: 1.7em;
+}
+#netState i {
+  box-sizing: border-box;
+  width: 1.2em;
+  height: 1.2em;
+  margin: 0.25em;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: busySpin 0.8s linear infinite;
+}
+#netState[data-state="online"] img {
+  animation: strikeIn 0.35s cubic-bezier(0.3, 1.7, 0.6, 1) both;
+}
+/* Joined from Multiplayer (royale-online.js _enterSky): the menu fades away
+   as your apple drops into the clouds behind it. */
+body.menu-out #games {
+  display: flex;
+  pointer-events: none;
+  animation: gamesOut 0.45s ease-in both;
+}
+@keyframes gamesOut {
+  to {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
 }
 /* Why online didn't work, under its button. */
 #onlineErr {

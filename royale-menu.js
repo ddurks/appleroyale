@@ -301,6 +301,9 @@ Object.assign(Game.prototype, {
     else rooms.innerHTML = button("private", "Invite", "", INVITE_ICON) + button("code", "Join", "", JOIN_ICON);
     if (this.codeEntry && multi) document.getElementById("code").focus();
     if (practice) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
+    // Online as Multiplayer opens: the public lobby behind it (royale-online.js _watch).
+    if (multi) this._watch();
+    else if (!practice) this._stopWatching();
     if (this.state === "select") return;
     this.state = "select";
     document.body.classList.remove("titlescreen");
@@ -338,6 +341,7 @@ Object.assign(Game.prototype, {
       this.online.net.close();
       this.online = null;
     }
+    this._stopWatching();
     this.codeEntry = false;
     this.state = "title";
     this._setPath("/");
@@ -364,9 +368,13 @@ Object.assign(Game.prototype, {
     this.pick = id;
     store.set(MODE_KEY, id);
     const game = this._chooseGame();
-    if (!this._party3d(game)) return this._play(game);
+    if (!this._party3d(game)) {
+      this._stopWatching(); // (the title's sky to fall from)
+      return this._play(game);
+    }
     if (!this.solos[game] && (!(await this._buildBusy(game, btn)) || this.state !== "select")) return;
     this.fader.from(this.scene, this.camera, [this.logo.root]);
+    this._stopWatching();
     document.body.classList.remove("selecting");
     this.logo.show(false);
     this.logoOut = null;

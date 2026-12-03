@@ -99,7 +99,8 @@ Object.assign(Game.prototype, {
   // offline, the bots take the other colours in turn, never yours.
   _colourOf(i) {
     if (i === this.humanIdx) return this.colour;
-    if (this.online) return (this.online.colours && this.online.colours[i]) || 0;
+    const o = this.online || this.watching; // (watching: royale-online.js _watch)
+    if (o) return (o.colours && o.colours[i]) || 0;
     return otherColour(i - (i > this.humanIdx ? 1 : 0), this.colour);
   },
 
@@ -115,7 +116,8 @@ Object.assign(Game.prototype, {
 
   _nameOf(i) {
     if (i === this.humanIdx) return this.playerName || "You";
-    const online = this.online && this.online.names && this.online.names[i];
+    const o = this.online || this.watching;
+    const online = o && o.names && o.names[i];
     if (online) return online;
     if (i < BOT_NAMES.length) return BOT_NAMES[i];
     for (let seat = 0; seat < BOT_NAMES.length; seat++) if (!this._isBot(seat)) return BOT_NAMES[seat];
@@ -124,7 +126,8 @@ Object.assign(Game.prototype, {
 
   // Everyone but you offline; online, the seats without a player's name.
   _isBot(i) {
-    return i !== this.humanIdx && !(this.online && this.online.names && this.online.names[i]);
+    const o = this.online || this.watching;
+    return i !== this.humanIdx && !(o && o.names && o.names[i]);
   },
 
   // Each apple's name, centered just under it (HTML over the canvas).
@@ -283,6 +286,7 @@ Object.assign(Game.prototype, {
     this.columnMeshes = column.getChildMeshes(false);
     this.columnIn = 0;
     for (const m of this.columnMeshes) m.visibility = 0;
+    if (this.sky) column.setEnabled(false); // (arriving behind the clouds watched: no tree there)
   },
 
   // The near half is there in the title and the lobbies, and fades out as a

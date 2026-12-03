@@ -349,7 +349,7 @@ class Game {
   _updateOrtho() {
     if (!this.camera) return;
     const aspect = this.engine.getAspectRatio(this.camera);
-    if (this.state === "clouds") return this._skyOrtho(aspect);
+    if (this.state === "clouds" || this.sky?.watch) return this._skyOrtho(aspect); // (or watched, behind Multiplayer)
     // Narrow (portrait) screens zoom out until the play width fits, the
     // play (the floor to the ceiling, CAMERA_HALF_HEIGHT either side of
     // camera.y) in the middle of the screen: near grass under it, the sky's
@@ -632,8 +632,11 @@ class Game {
     if (this.state === "loading") return;
     this.t += dt;
     if (this.state === "title" || this.state === "select") {
-      this._placeCrown(); // the view's size may have changed
-      this.clouds.update(dt);
+      if (this.sky) this._updateSky(dt); // (the clouds watched, behind Multiplayer)
+      else {
+        this._placeCrown(); // the view's size may have changed
+        this.clouds.update(dt);
+      }
       this.logo.update(dt);
       this._fadeLogoIn(dt);
       this._fadeLogoOut(dt);
