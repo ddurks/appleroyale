@@ -507,7 +507,8 @@ The multiplayer screen's online buttons play the games the server runs
 against people (all eight: Branch Climber, stump sumo, timber!, Vine
 Line, Big Apple, Balance, Copter Clash and Keepy Uppy; see "Putting a game online").
 The screen connects as it opens (not before) and shows, behind its menu,
-the public lobby Play online would join, its players moving on its clouds:
+the public lobby Play online would join, its players moving on its clouds
+(no public room yet: empty clouds, none made till someone joins one):
 the server's watching (`w`), with no seat in the room, so a watcher is
 never counted, never votes and gets no `rm`. Top right, opposite Back, the
 link: connecting… (a spinner), online (your red apple) or offline (Apple
@@ -635,7 +636,7 @@ before and after, and compare).
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, vine `57d3f6a0`,
   bigapple `acc92940`, balance `7a15cd98`, copterclash `ab5ef913`, juggle `2ecc97d3`,
-  clouds `a646c64d`. Run it again after
+  clouds `59692a33`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.balance.test.ts` (a match of humans and bots played
