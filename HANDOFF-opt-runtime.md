@@ -27,6 +27,16 @@ time/assets/deploy.sh (another agent), no rules (core.js, modes/<m>.js).
 - **DOM writes skipped when unchanged**: common.js `setStyle` (display and
   transform of name tags, labels, banner, charge ring).
 
+## Verified (commit 15989ca)
+
+- tools/quick-check.sh (MAX=2): balance-touch, one-finger bigapple/royale/
+  timber, gesture-stump all ok (one-finger-royale flaked once at MAX=4
+  under load; passes alone and on rerun). No online checks picked (no
+  net/online files changed).
+- Headless practice of every party game (stump, timber, vine, bigapple,
+  balance, copterclash, juggle) and toss, run, maze, copter: no console errors.
+- Pinned vs unpinned NONUNIFORMSCALING, lobby held still: 0 pixels differ.
+
 ## Measuring
 
 Scripts live in the session scratchpad (`rt/perf.js`, `rt/ab.sh`): headless
