@@ -27,15 +27,13 @@
   // apples aren't tiny); the ground BELOW the bottom, the top a little
   // under the top of the screen. A taller screen than that (a phone held
   // up) has the play in its middle: the field coming on toward you below
-  // it (NEAR), the sky over TOP above, shaded (out of bounds), the trees
-  // fading into it.
+  // it (NEAR), the sky over TOP above, the trees fading out into it.
   const FOV = 0.8;
   const LOOK = 7;
   const LOOK_UP = 3.5;
   const BELOW = 1.5;
   const ABOVE = 0.6;
   const VIEW_H = TOP - GROUND + BELOW + ABOVE;
-  const OVER_SHADE = 0.22; // how dark the sky over TOP is
 
   // The orchard behind, as copter.js's (its numbers).
   const FIELD_D = 34;
@@ -119,7 +117,6 @@
       C._buildTrees.call(this, tree);
       C._buildPosts.call(this, tree); // (this.posts: each a tree up and a bough down, drawn for a post of the rules')
       this.puffs = new Puffs(scene);
-      this._buildCeiling();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
 
       this.canvas.addEventListener("pointerdown", () => this._again());
@@ -128,19 +125,6 @@
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
       window.copterclash = this; // handy for debugging in the console
-    }
-
-    // The sky over the top, shaded (seen on a tall screen): a sheet in
-    // front of everything from TOP up.
-    _buildCeiling() {
-      const sheet = BABYLON.MeshBuilder.CreatePlane("ceiling", { width: 400, height: 100 }, this.scene);
-      const m = flatMaterial(this.scene, "ceilingMat", "#000000");
-      m.disableLighting = true;
-      m.alpha = OVER_SHADE;
-      sheet.material = m;
-      sheet.applyFog = false;
-      sheet.isPickable = false;
-      this.ceiling = sheet;
     }
 
     _hidePost(post) {
@@ -406,7 +390,6 @@
       cam.rotation.set(0, 0, 0);
       this.camFx.apply(cam, dt, this.clock);
       this.field.position.set(camX, GROUND - 20, (FIELD_D + NEAR) / 2);
-      this.ceiling.position.set(camX, TOP + ABOVE + 50, -1);
       const first = Math.round(camX / GRASS_TILE) - GRASS_TILES / 2;
       this.grass.meshes.forEach((m, i) => {
         const t = first + ((((i >> 1) - first) % GRASS_TILES) + GRASS_TILES) % GRASS_TILES;

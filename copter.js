@@ -99,14 +99,18 @@
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const Y = new V3(0, 1, 0);
 
-  // The boughs' wood fading into the sky just over the top of the screen,
-  // so the camera tipping up (coming in, going out) sees no ends: each
-  // pixel mixed toward the fog's colour from world height `y()[0]` (none)
-  // to `y()[1]` (all sky).
+  // The trees fading out just over the top of the screen (or the play), so
+  // the camera tipping up (coming in, going out) sees no ends: each pixel
+  // more see-through from world height `y()[0]` (solid) to `y()[1]`
+  // (gone), the real sky and its clouds showing through. Blended, still
+  // writing depth, so a crown's leaves cover each other as before.
   class SkyFade extends BABYLON.MaterialPluginBase {
     constructor(material, y) {
       super(material, "SkyFade", 200, { SKYFADE: false });
       this.y = y;
+      const test = material.transparencyMode === BABYLON.Material.MATERIAL_ALPHATEST;
+      material.transparencyMode = test ? BABYLON.Material.MATERIAL_ALPHATESTANDBLEND : BABYLON.Material.MATERIAL_ALPHABLEND;
+      material.forceDepthWrite = true;
       this._enable(true);
     }
 
@@ -130,10 +134,8 @@
     getCustomCode(shaderType) {
       if (shaderType !== "fragment") return null;
       return {
-        CUSTOM_FRAGMENT_BEFORE_FOG: `
-        #ifdef FOG
-        finalColor.rgb = mix(finalColor.rgb, vFogColor, smoothstep(skyFadeY.x, skyFadeY.y, vPositionW.y));
-        #endif
+        CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+        finalColor.a *= 1.0 - smoothstep(skyFadeY.x, skyFadeY.y, vPositionW.y);
         `,
       };
     }
