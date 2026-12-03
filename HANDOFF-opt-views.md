@@ -23,12 +23,15 @@ the same run on a copy of HEAD before the work, one after the other.
   without new vectors; name spots reused. Measured: update 1.55 → 1.0
   ms/frame, ~47 KB/frame less garbage. Screens match.
 
+- sumo-view.js: the whole stump built once a round, a loose piece's
+  triangles made nothing in it (its indices 0, one index upload) instead of
+  the whole mesh made again each time a piece comes loose; `_stumpMesh`
+  into typed arrays; rolling and tipping without new quaternions/vectors.
+  Measured over 45 s: `_drawStump` 66 → 16 ms total, its worst frame 8.8 →
+  1.0 ms; ~26 KB/frame less garbage. Screens match (gaps where pieces fell).
+
 ## Next
 
-- sumo-view.js: `_wholeStump` remade every time a piece comes loose (1.6
-  ms avg, 7.8 ms max here; a phone ~4x): build it once a round and make
-  the loose piece's triangles degenerate instead; `_stumpMesh` into typed
-  arrays; `_drawApple`'s RotationAxis/multiply/Identity each frame.
 - copterclash `_eyes`, `_drawApple`; balance `_drawApple`; juggle,
   bigapple small ones.
 - Material count grows by 1–4 over two new rounds in several games: look.

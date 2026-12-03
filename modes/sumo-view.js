@@ -25,6 +25,9 @@
   const DROP_GAP = 0.12; // seconds between apples dropping onto the stump, in the lobby
   const CRACK = new BABYLON.Color3(0.15, 0.03, 0);
   const lerp = (a, b, t) => a + (b - a) * t;
+  const AXIS = new V3(); // (scratch, each frame's)
+  const TURN = new BABYLON.Quaternion();
+  const UPRIGHT = BABYLON.Quaternion.Identity(); // (never changed)
 
   // The stump is stump.glb (the foot of Apple Toss's tree), scaled so its
   // bark's edge is the outermost ring's, its top at y = 0, its roots' flare
@@ -424,31 +427,51 @@
     }
 
     // The pieces still whole, as one mesh (a draw for each material, not
-    // for each piece): made again as each comes loose and gets its own.
+    // for each piece), made once a round: as each comes loose and gets its
+    // own, its triangles in this one are made nothing (_loosen).
     _wholeStump() {
       if (this.whole) this.whole.dispose();
-      const whole = this.pieceViews.filter((pv) => !pv.mesh);
-      this.whole = whole.length ? this._stumpMesh("stump", whole.map((pv) => ({ groups: pv.groups, at: pv.home.asArray() }))) : null; // (none once they've all come loose)
+      const shapes = this.pieceViews.map((pv) => ({ groups: pv.groups, at: pv.home.asArray(), spans: [] }));
+      this.whole = this._stumpMesh("stump", shapes, true);
+      this.wholeIdx = this.whole.getIndices(); // (the mesh's own, changed in place)
+      this.pieceViews.forEach((pv, k) => (pv.spans = shapes[k].spans));
+    }
+
+    // Piece view `pv` out of the whole stump (its indices all 0: nothing drawn).
+    _loosen(pv) {
+      const idx = this.wholeIdx;
+      for (let k = 0; k < pv.spans.length; k += 2) idx.fill(0, pv.spans[k], pv.spans[k] + pv.spans[k + 1]);
     }
 
     // A mesh of pieces of the stump (pieceShape's groups, each moved by
-    // `at`), in a part for each of stump.glb's materials.
-    _stumpMesh(name, shapes) {
-      const pos = [], nor = [], uv = [], parts = [];
+    // `at`), in a part for each of stump.glb's materials. Each shape's
+    // `spans`, if it has them, filled with where its vertices (and their
+    // indices) are, as [from, count, …]; `loosening`: its indices can be
+    // changed (then updateIndices).
+    _stumpMesh(name, shapes, loosening = false) {
+      let n = 0;
+      for (const { groups } of shapes) for (const g of groups) n += g.pos.length / 3;
+      const pos = new Float32Array(3 * n), nor = new Float32Array(3 * n), uv = new Float32Array(2 * n), parts = [];
+      let v = 0;
       for (let m = 0; m < 5; m++) {
-        const from = pos.length / 3;
-        for (const { groups, at } of shapes) {
+        const from = v;
+        for (const { groups, at, spans } of shapes) {
           const g = groups[m];
-          for (let i = 0; i < g.pos.length; i++) pos.push(g.pos[i] + at[i % 3]);
-          for (const n of g.nor) nor.push(n);
-          for (const u of g.uv) uv.push(u);
+          const count = g.pos.length / 3;
+          for (let i = 0; i < g.pos.length; i++) pos[3 * v + i] = g.pos[i] + at[i % 3];
+          nor.set(g.nor, 3 * v);
+          uv.set(g.uv, 2 * v);
+          if (spans && count) spans.push(v, count);
+          v += count;
         }
-        parts.push([m, from, pos.length / 3 - from]);
+        parts.push([m, from, v - from]);
       }
+      const indices = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+      for (let i = 0; i < n; i++) indices[i] = i;
       const mesh = new BABYLON.Mesh(name, this.scene);
       const data = new BABYLON.VertexData();
-      Object.assign(data, { positions: pos, normals: nor, uvs: uv, indices: Array.from({ length: pos.length / 3 }, (_, i) => i) });
-      data.applyToMesh(mesh);
+      Object.assign(data, { positions: pos, normals: nor, uvs: uv, indices });
+      data.applyToMesh(mesh, loosening);
       mesh.subMeshes = [];
       for (const [m, from, n] of parts) if (n) new BABYLON.SubMesh(m, from, n, from, n, mesh);
       mesh.material = this.stumpMat;
@@ -645,9 +668,9 @@
       // face back up.
       if (a.y === 0 && a.state !== "fall" && speed > 0.05 && (this.state !== "lobby" || v.drop.landed)) { // (in the lobby, once it's landed)
         const turn = (speed * dt) / R;
-        v.roll.rotationQuaternion = BABYLON.Quaternion.RotationAxis(new V3(a.vz / speed, 0, -a.vx / speed), turn).multiply(v.roll.rotationQuaternion);
+        BABYLON.Quaternion.RotationAxisToRef(AXIS.set(a.vz / speed, 0, -a.vx / speed), turn, TURN).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
       }
-      if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, BABYLON.Quaternion.Identity(), 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
+      if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, UPRIGHT, 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
       v.hop = 0;
       v.squash.position.y = 0;
       if (r.over && v.i === r.winner) {
@@ -698,6 +721,7 @@
         if (!pv.mesh) {
           pv.mesh = this._stumpMesh("piece", [{ groups: pv.groups, at: [0, 0, 0] }]);
           pv.mesh.position.copyFrom(pv.home);
+          this._loosen(pv);
           loose = true;
         }
         const m = pv.mesh;
@@ -715,7 +739,7 @@
           pv.tip += dt * 1.6;
           const ox = pv.home.x - r.heart.x, oz = pv.home.z - r.heart.z;
           const ol = Math.hypot(ox, oz) || 1;
-          m.rotationQuaternion = BABYLON.Quaternion.RotationAxis(new V3(oz / ol, 0, -ox / ol), -pv.tip);
+          m.rotationQuaternion = BABYLON.Quaternion.RotationAxisToRef(AXIS.set(oz / ol, 0, -ox / ol), -pv.tip, m.rotationQuaternion || new BABYLON.Quaternion());
           if (!pv.landed && m.position.y < GROUND_Y + 1) {
             pv.landed = true;
             this.puffs.puff(m.position.x, GROUND_Y + 0.05, m.position.z, 1, 4, 0.9);
@@ -727,7 +751,10 @@
           }
         }
       }
-      if (loose) this._wholeStump();
+      if (loose) {
+        this.whole.updateIndices(this.wholeIdx, 0, true);
+        this.whole.setEnabled(this.pieceViews.some((pv) => !pv.mesh)); // (none once they've all come loose)
+      }
       const s = r.coreR / CORE_R;
       this.core.scaling.set(s, 1, s);
     }
