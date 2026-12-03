@@ -1,0 +1,37 @@
+# Handoff: party games' drawing, per-frame cost (opt-views)
+
+Goal: smoother frames, less GC churn on phones, no visible or behavioural
+change. Files: `modes/*-view.js` only (no rules, no shared code).
+
+How it's measured (scratchpad, not committed): a practice game vs bots in
+headless Chrome, phone-sized, Math.random seeded; for ~12 s of play: the
+game's own JS per frame (frame() minus scene.render()), bytes allocated
+per frame (sampling heap profiler, collected objects included) and by our
+nearest function, mesh/material counts before and after two new rounds;
+the same run on a copy of HEAD before the work, one after the other.
+
+## Done
+
+- timber-view.js: the camera's fit (`_frame`, 48 points through arena3d
+  fitPoints, ~4000 little arrays) kept while the room and screen are the
+  same (it's one of three rooms); leaves' fall and the trees' tip axis and
+  name spots without new vectors each frame; matchMedia asked only when the
+  how-to card's words need it. Measured: update 1.59 → 0.99 ms/frame,
+  ~33 KB/frame less garbage. Screens match.
+- vine-view.js: writing a vine piece without little arrays (dir(),
+  destructuring) or a new tip object each frame; the leaves' matrices
+  without new vectors; name spots reused. Measured: update 1.55 → 1.0
+  ms/frame, ~47 KB/frame less garbage. Screens match.
+
+## Next
+
+- sumo-view.js: `_wholeStump` remade every time a piece comes loose (1.6
+  ms avg, 7.8 ms max here; a phone ~4x): build it once a round and make
+  the loose piece's triangles degenerate instead; `_stumpMesh` into typed
+  arrays; `_drawApple`'s RotationAxis/multiply/Identity each frame.
+- copterclash `_eyes`, `_drawApple`; balance `_drawApple`; juggle,
+  bigapple small ones.
+- Material count grows by 1–4 over two new rounds in several games: look.
+- Not ours (flag to the shared-code agent): arena3d `fitPoints`/`fitRadius`
+  allocate arrays in their inner loops (balance ~70 KB/frame, sumo ~8);
+  NameTags.update / showBanner write styles each frame.
