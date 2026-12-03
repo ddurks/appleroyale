@@ -53,6 +53,8 @@ const LOOK = {
   balance: { wait: 6, crop: [0.2, 0.24, 0.6] },
   // Into the round, the first trees and boughs coming.
   copterthon: { wait: 11, crop: [0, 0.05, 0.75] },
+  // The balls up in the air, the round going.
+  juggle: { wait: 12, crop: [0.25, 0.4, 0.5] },
   // Some way into a round, the vines grown (the lobby's eight seconds first).
   vine: { wait: 20, crop: [0.1, 0.12, 0.8] },
   // Seen closer, as a tree comes down.

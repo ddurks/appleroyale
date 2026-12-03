@@ -368,6 +368,63 @@ part here (`mirror`, `event`, `setMe`, `predict` with `_fly`, `gone`) and
 `_newRound(seed)` taking the server's seed (it does); its own lobby clock
 online; its `CHECKS` in `tools/online-check.js`; and the server's tests.
 
+## Keepy Uppy
+
+Ten apples each keeping their own ball up, one of the multiplayer screen's
+party games (`juggle`; practice against bots only, so far). Side on
+against the sky, as Apple Ninja: a box of the rules' (16 across, 22 up), its
+sides and top bouncy, its bottom open. Every player has a ball (a plain
+apple in their colour, without its face; yours ringed in gold, the cone
+over it) and a bumper (their own apple, face and all), there only while a
+finger (or the mouse's button) is down: under it, following it (a finger's
+is drawn `LIFT` over it, so the thumb doesn't hide it), gone when it
+lifts. **Space** holds one too, the arrows or WASD moving it. A ball
+bounces off its own bumper where the circles meet, the bumper's speed
+added (flick up to send it high), and touches no other bumper. Balls
+bounce off each other and the walls, and tumble: friction at every contact
+spins them, so a glancing hit sets one turning. A ball that falls off the
+bottom bursts there, and its player is out. Gravity creeps up through the
+round (11 to 26 over 50 s, and on), so a round of bots lasts a minute or
+so (about 45 s on easy, 60 normal, 90 hard). The last ball up wins.
+
+- `modes/juggle.js`: the rules and bots, headless as the other party
+  games' (`Round(seed, levels)`, `lobby`, `start`, `step` in fixed steps,
+  four collision steps each; `fingerprint` for `modes/digest.js`). Input
+  per step `{ x, y, button }`: the bumper's place in the world while
+  held. The bumper goes there no faster than `BUMP_V_MAX` (as Pogo
+  Peter's bumper, so a finger jumping can't send it through a ball), and
+  its speed is how far it went in the step. A hit: the closing speed along
+  the circles' normal, bounced (`HIT_E`) off a bumper that doesn't give,
+  and friction along the tangent (at most `MU` of that) spinning the
+  ball; speed and spin capped. In the lobby a ball that falls comes down
+  again from its spot; `start()` drops them all from their spots. A bot's
+  finger goes to under where its ball will come down to its own height,
+  on the line from the ball's way in to the way out it wants (up, and
+  back over the place round its own spot with the most room), presses
+  just before they meet and flicks along that line, seen through; easier
+  bots look less often, move slower, aim and judge heights worse, and miss
+  more (all of them more as gravity grows).
+- `modes/juggle-view.js`: the drawing, and its own pointer handling (one
+  pointer, its place on the screen turned into the world's; `Stick`
+  gives no places). The camera fits the box and room under it for a
+  finger; a wider screen shows sky either side, a taller one more over
+  the top, the sky outside the box shaded.
+- `modes/juggle-online.js`: signs it up with `PARTY3D`, with no `online`
+  part, so it isn't offered online.
+- `node tools/juggle-check.js`: practice in headless Chrome on a desktop
+  (the mouse, Space), a phone held up and one held sideways (a finger):
+  a drag up under your ball hits it up, a ball not touched puts you out,
+  the bots juggle and go out, a winner, no errors.
+
+Still to do to put it online (see "Putting a game online"): its place in
+`GAME_ORDER` (`royale.js`) and the server's `GAME_LIST`; `sims/juggle.ts`
+with its snapshot fields (each ball's x, y, angle and state; each bumper's
+x, y and whether it's there); an `online` part here (`mirror`, `event`,
+`setMe`, `predict`: your ball and bumper, `ME`, played ahead from your
+finger; other balls hitting yours are the server's, eased in); the page's
+`_newRound(seed)` takes the server's seed already; its own lobby clock
+online; its `CHECKS` in `tools/online-check.js`; and the server's tests.
+
 ## Apple Flight
 
 `flight.js` (**Flight** under single player): the helicopter apple seen
