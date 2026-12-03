@@ -41,13 +41,15 @@
   const MOVE = 6;
   const GRIP = 4;
   // Two apples: circles BUMP_R round; bouncy (BUMP_E); and in a bump
-  // (closing faster than BUMP_V) whichever's on top shoves the one under it
-  // down, SHOVE u/s at least (all of it from straight above, less from the
-  // side).
+  // where the one on top came down onto the other (faster than BUMP_V, the
+  // other not climbing), it shoves the one under it down, SHOVE u/s at least (all of it from
+  // straight above, less from the side). Flying up into one only bounces.
+  // A shove leaves the one shoved safe from the next for SHOVE_SAFE.
   const BUMP_R = 0.8 * SIZE;
   const BUMP_E = 0.6;
-  const SHOVE = 4.5;
+  const SHOVE = 3;
   const BUMP_V = 1.5;
+  const SHOVE_SAFE = 0.8;
 
   // The course, as Apple Copter's: a tree up and a bough down every so far
   // along, the gap between their crowns. hardness grows with the round's
@@ -134,6 +136,7 @@
           alive: true,
           held: false, // the button, last step (a beat is a press)
           place: 0,
+          safe: 0, // seconds left it can't be shoved
           near: Infinity, // how close to wood
           bot: level === null ? null : newBot(level, mulberry32(seed ^ Math.imul(i + 1, 0x9e3779b9))),
         };
@@ -198,6 +201,7 @@
     // along, gravity. input null or { x, b }.
     _fly(a, input) {
       const b = !!(input && input.b);
+      if (a.safe > 0) a.safe -= DT;
       if (b && !a.held) {
         a.vy = FLAP_V;
         this.events.push({ type: "flap", i: a.i });
@@ -233,15 +237,17 @@
           b.y += ny * push;
           const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
           if (closing <= 0) continue;
+          const [top, under] = b.y > a.y ? [b, a] : [a, b];
+          const drop = under.vy - top.vy; // (the one on top coming down onto it)
           const j = ((1 + BUMP_E) * closing) / 2;
           a.vx -= j * nx;
           a.vy -= j * ny;
           b.vx += j * nx;
           b.vy += j * ny;
-          const [top, under] = b.y > a.y ? [b, a] : [a, b];
           const k = Math.abs(ny);
-          if (closing <= BUMP_V) continue; // (touching, not a bump)
+          if (drop <= BUMP_V || under.vy > 0 || under.safe > 0) continue; // (touching, flying up into it, or just shoved: no shove)
           under.vy = Math.min(under.vy, top.vy - SHOVE * k, -SHOVE * k);
+          under.safe = SHOVE_SAFE;
           this.events.push({ type: "bump", i: top.i, j: under.i, v: Math.round(closing * 10) / 10 });
         }
       }

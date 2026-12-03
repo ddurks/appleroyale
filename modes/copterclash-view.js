@@ -271,6 +271,13 @@
       this.scene.fogEnd = this.camD + HAZE[1];
     }
 
+    // Where the posts' wood goes into the sky: just over the top of the
+    // screen (copter.js SkyFade, from its _buildPosts).
+    _skyFadeY() {
+      const top = this.camY + this.viewH / 2;
+      return [top + 0.2, top + 2.5];
+    }
+
     // The camera's x: the screen's left edge the rules' (this.sx, the
     // round's x as drawn).
     _camX() {

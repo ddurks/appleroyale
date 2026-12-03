@@ -36,6 +36,7 @@
   const FIRST = 1.3; // the first trunk, this many screens' widths ahead
   const POSTS = 9; // trees and boughs made once, and used again
   const POST_LONG = 60; // each one's wood runs on this far, out of sight
+  const SKY_FADE = [0.2, 2.5]; // over the top of the screen, the wood fading into the sky (SkyFade)
   const BARK_TILE = 2.5; // how much wood one copy of the bark picture covers, along it
   // A crown: assets/tosstree.glb without its trunk (as modelled, a ball
   // 9.6 round, its middle 17.4 up). Each fills CROWN_FILL of the room between
@@ -98,7 +99,49 @@
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const Y = new V3(0, 1, 0);
 
+  // The boughs' wood fading into the sky just over the top of the screen,
+  // so the camera tipping up (coming in, going out) sees no ends: each
+  // pixel mixed toward the fog's colour from world height `y()[0]` (none)
+  // to `y()[1]` (all sky).
+  class SkyFade extends BABYLON.MaterialPluginBase {
+    constructor(material, y) {
+      super(material, "SkyFade", 200, { SKYFADE: false });
+      this.y = y;
+      this._enable(true);
+    }
+
+    getClassName() {
+      return "SkyFade";
+    }
+
+    prepareDefines(defines) {
+      defines.SKYFADE = true;
+    }
+
+    getUniforms() {
+      return { ubo: [{ name: "skyFadeY", size: 2, type: "vec2" }], fragment: "uniform vec2 skyFadeY;" };
+    }
+
+    bindForSubMesh(uniformBuffer) {
+      const [from, to] = this.y();
+      uniformBuffer.updateFloat2("skyFadeY", from, to);
+    }
+
+    getCustomCode(shaderType) {
+      if (shaderType !== "fragment") return null;
+      return {
+        CUSTOM_FRAGMENT_BEFORE_FOG: `
+        #ifdef FOG
+        finalColor.rgb = mix(finalColor.rgb, vFogColor, smoothstep(skyFadeY.x, skyFadeY.y, vPositionW.y));
+        #endif
+        `,
+      };
+    }
+  }
+
   class Copter {
+    static SkyFade = SkyFade; // (copterclash-view.js's posts too)
+
     static async create(engine, canvas) {
       const copter = new Copter(engine, canvas);
       await copter._init();
@@ -186,6 +229,12 @@
       this.groundY = -this.viewH / 2 + Math.max(GROUND_MIN, GROUND * this.viewH);
       this.scene.fogStart = this.camD + HAZE[0];
       this.scene.fogEnd = this.camD + HAZE[1];
+    }
+
+    // Where the wood goes into the sky: from just over the top of the
+    // screen (SkyFade).
+    _skyFadeY() {
+      return [this.top + SKY_FADE[0], this.top + SKY_FADE[1]];
     }
 
     _camX() {
@@ -276,6 +325,7 @@
     _buildPosts(tree) {
       const scene = this.scene;
       const bark = tree.materials.find((m) => m.name === "tt_bark");
+      new SkyFade(bark, () => this._skyFadeY());
       const wood = (name, parent, y) => {
         const uv = new BABYLON.Vector4(0, 0, 1, POST_LONG / BARK_TILE);
         const m = BABYLON.MeshBuilder.CreateCylinder(name, { height: POST_LONG, diameter: 2 * WOOD_R, tessellation: 12, faceUV: [uv, uv, uv] }, scene);
