@@ -313,27 +313,31 @@
   }
 
   // ─── Bots ────────────────────────────────────────────────────────────
-  // A bot's finger goes (no faster than `speed`) to under where its ball
-  // will come down to a height of its own (`low`, a little off each time),
-  // on the line it wants to hit it along: from the ball's way in to the way
-  // out it wants, up to a height of its own and back over a place across
-  // with the most room round it, near its own spot. It presses just before
-  // they meet and flicks along that line as fast as that takes, then lets
-  // go. Its plan is looked at again every `every` steps (a slow reaction:
-  // another ball knocking its own throws it out till then).
+  // A bot meets its ball on the way down as high as it can: at the first
+  // place along its fall, under a height of its own (`high`, a little off
+  // each time), that its finger (no faster than `speed`) gets to in time;
+  // failing that, the last before the bottom (so a ball knocked away is
+  // chased, and met wherever it can be). It meets it on the line it wants
+  // to hit it along: from the ball's way in to the way out it wants, up to
+  // a height of its own and back over a place across with the most room
+  // round it, near its own spot. Its finger waits back along that line,
+  // presses just before they meet and flicks along it as fast as that
+  // takes, then lets go. Its plan is looked at again every `every` steps
+  // (a slow reaction: another ball knocking its own throws it out till
+  // then).
   //   every  steps between looks
   //   speed  its finger's fastest, u/s
+  //   high   the most it likes to meet its ball at (a share of the box)
   //   aim    how far off its line is (radians, either way)
-  //   off    how far off the height it hits at is
+  //   off    how far off the height it meets at is
   //   slip   the chance a hit is missed altogether (more as gravity grows)
 
   const LEVELS = [
-    { every: 8, speed: 17, aim: 0.25, off: 1.0, slip: 0.02 },
-    { every: 5, speed: 21, aim: 0.16, off: 0.7, slip: 0.012 },
-    { every: 2, speed: 28, aim: 0.07, off: 0.3, slip: 0.004 },
+    { every: 8, speed: 19, high: 0.35, aim: 0.25, off: 1.0, slip: 0.025 },
+    { every: 4, speed: 24, high: 0.42, aim: 0.12, off: 0.6, slip: 0.01 },
+    { every: 2, speed: 28, high: 0.55, aim: 0.07, off: 0.3, slip: 0.004 },
   ];
-  const LOW = 0.22 * TOP; // the height a bot likes to hit at…
-  const APEX = 0.72 * TOP; // …and to send its ball up to
+  const APEX = 0.75 * TOP; // the height a bot likes to send its ball up to
   const WIND = 0.14; // seconds of flick before they meet
   const AFTER = 0.12; // …and after
 
@@ -364,27 +368,41 @@
     return best;
   }
 
-  // A plan: when (on the bot's clock, steps) and where its bumper meets the
-  // ball, the line it flicks along (n) and how fast (un).
+  // A plan: the first place on the ball's way down, under the bot's
+  // height, its finger gets to in time (else the last before the bottom).
   function plan(round, a, b, p, auto) {
     const g = round.g;
     if (b.roll) {
       // Each hit its own mistakes.
       b.roll = false;
-      b.off = (2 * b.rng() - 1) * p.off;
+      b.high = p.high * TOP + (2 * b.rng() - 1) * p.off;
       b.aim = (2 * b.rng() - 1) * p.aim;
       b.apex = APEX + (2 * b.rng() - 1) * 2;
       b.miss = !auto && b.rng() < p.slip * (g / G[0]) ** 2;
       b.to = room(round, a);
     }
-    const apex = a.y + Math.max(0, a.vy) ** 2 / (2 * g);
-    let low = Math.min(LOW + b.off, apex - 0.3);
-    low = Math.max(low, FLOOR + 0.6);
-    const t = (a.vy + Math.sqrt(Math.max(0, a.vy * a.vy + 2 * g * (a.y - low)))) / g;
+    let best = null;
+    for (let t = DT; t < 5; t += 2 * DT) {
+      const y = a.y + a.vy * t - 0.5 * g * t * t;
+      if (y < FLOOR + 0.6) break;
+      if (a.vy - g * t > 0 || y > b.high) continue;
+      best = meet(round, a, b, p, t);
+      const back = best.un * WIND + 0.5;
+      const far = Math.hypot(best.x - best.nx * back - b.fx, best.y - best.ny * back - b.fy);
+      if (far / p.speed <= t - WIND) break;
+    }
+    return best || meet(round, a, b, p, DT);
+  }
+
+  // Meeting the ball t from now: when (on the bot's clock, steps) and where
+  // its bumper meets it, the line it flicks along (n) and how fast (un).
+  function meet(round, a, b, p, t) {
+    const g = round.g;
+    const y = a.y + a.vy * t - 0.5 * g * t * t;
     const [x, vx] = across(a.x, a.vx, t);
     const vy = a.vy - g * t;
     // The way out: up to its apex, back down over b.to.
-    const up = Math.sqrt(2 * g * Math.max(1, Math.min(b.apex, TOP - R - 0.5) - low));
+    const up = Math.sqrt(2 * g * Math.max(1, Math.min(b.apex, TOP - R - 0.5) - y));
     const wx = clamp((b.to - x) / ((2 * up) / g), -5, 5);
     let nx = wx - vx, ny = up - vy;
     const d = Math.hypot(nx, ny);
@@ -394,7 +412,7 @@
     [nx, ny] = [c * nx - s * ny, s * nx + c * ny];
     if (ny < 0.4) (ny = 0.4), (nx = Math.sign(nx) * Math.sqrt(1 - 0.16));
     const un = clamp(d / (1 + HIT_E) + vx * nx + vy * ny, 0, p.speed);
-    return { at: round.n + t / DT, x: x - nx * (R + BR), y: low - ny * (R + BR), nx, ny, un };
+    return { at: round.n + t / DT, x: x - nx * (R + BR), y: y - ny * (R + BR), nx, ny, un };
   }
 
   // The bot's input for a step. `auto`: the winner, played on.

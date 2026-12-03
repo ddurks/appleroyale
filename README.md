@@ -396,8 +396,9 @@ added (flick up to send it high), and touches no other bumper. Balls
 bounce off each other and the walls, and tumble: friction at every contact
 spins them, so a glancing hit sets one turning. A ball that falls off the
 bottom bursts there, and its player is out. Gravity creeps up through the
-round (11 to 26 over 50 s, and on), so a round of bots lasts a minute or
-so (about 45 s on easy, 60 normal, 90 hard). The last ball up wins.
+round (11 to 26 over 50 s, and on), so a bot lasts about 30 s on easy,
+55 on medium and 110 on hard (ten of a level together; `node
+tools/juggle-bots.js` measures them). The last ball up wins.
 
 - `modes/juggle.js`: the rules and bots, headless as the other party
   games' (`Round(seed, levels)`, `lobby`, `start`, `step` in fixed steps,
@@ -409,13 +410,15 @@ so (about 45 s on easy, 60 normal, 90 hard). The last ball up wins.
   the circles' normal, bounced (`HIT_E`) off a bumper that doesn't give,
   and friction along the tangent (at most `MU` of that) spinning the
   ball; speed and spin capped. In the lobby a ball that falls comes down
-  again from its spot; `start()` drops them all from their spots. A bot's
-  finger goes to under where its ball will come down to its own height,
-  on the line from the ball's way in to the way out it wants (up, and
-  back over the place round its own spot with the most room), presses
-  just before they meet and flicks along that line, seen through; easier
-  bots look less often, move slower, aim and judge heights worse, and miss
-  more (all of them more as gravity grows).
+  again from its spot; `start()` drops them all from their spots. A bot
+  meets its ball on the way down as high as it can: the first place along
+  its fall, under a height of its own, its finger gets to in time (else
+  the last before the bottom, so a knocked ball is chased), on the line
+  from the ball's way in to the way out it wants (up, and back over the
+  place round its own spot with the most room); it presses just before
+  they meet and flicks along that line, seen through. Easier bots meet it
+  lower, look less often, move slower, aim and judge heights worse, and
+  miss more (all of them more as gravity grows).
 - `modes/juggle-view.js`: the drawing, and its own pointer handling (one
   pointer, its place on the screen turned into the world's; `Stick`
   gives no places). The camera fits the box and room under it for a
