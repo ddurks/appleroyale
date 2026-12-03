@@ -278,23 +278,31 @@ function lobbyWanderer() {
 }
 
 // ─── Trophy ──────────────────────────────────────────────────────────
-// Shown mid-screen when you win, in place of words: a gold apple on a
-// turning wooden block with engraved gold plaques, in a gold glow, the
-// title's words over it. Drawn in front of everything.
+// Shown mid-screen when you win, in every game, in place of the words
+// (arena3d.js showBanner, PARTY3D.won): a gold apple on a turning wooden
+// block with engraved gold plaques, in a gold glow, the title's words over
+// it. Its own scene (common.js Overlay) drawn over whichever game is on.
 
 const TROPHY_H = 0.2; // the apple and block's height, in the view's heights
 const TROPHY_TALL = 3.64; // …and in the model's units
 const TROPHY_BLOCK = 1.1; // the block's height: the plaque's and a little
 const TROPHY_TURN = 1.3; // radians a second
 
-class Trophy {
-  constructor(game, wordsContainer) {
-    this.game = game;
-    const scene = game.scene;
+class Trophy extends Overlay {
+  constructor(engine) {
+    super(engine, "trophy");
+    addLights(this.scene);
+    this.t = 0;
+    this.ready = Promise.all(
+      ["apple.glb", "title.glb"].map((f) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", f, this.scene)),
+    ).then(([apple, words]) => this._build(apple, words));
+  }
+
+  _build(appleContainer, wordsContainer) {
+    const scene = this.scene;
     this.root = new BABYLON.TransformNode("trophy", scene);
     this.spin = new BABYLON.TransformNode("trophySpin", scene);
     this.spin.parent = this.root;
-    this.t = 0;
 
     const gold = new BABYLON.StandardMaterial("gold", scene);
     gold.diffuseColor = new BABYLON.Color3(0.85, 0.62, 0.1);
@@ -354,7 +362,7 @@ class Trophy {
     engrave();
     document.fonts.load('100px "DrawvidHand"').then(engrave); // again once the font is in
 
-    const inst = game.appleContainer.instantiateModelsToScene((n) => `trophy_${n}`, false);
+    const inst = appleContainer.instantiateModelsToScene((n) => `trophy_${n}`, false);
     inst.rootNodes[0].parent = this.spin;
     inst.rootNodes[0].position.y = TROPHY_BLOCK;
     // Held in the idle's first pose; gold all over but the face and pupils.
@@ -401,31 +409,27 @@ class Trophy {
     this.glow.position.set(0, TROPHY_TALL / 2, 3);
     this.glow.parent = this.root;
 
-    for (const m of this.root.getChildMeshes(false)) {
-      m.renderingGroupId = 3;
-      m.isPickable = false;
-    }
-    this.root.setEnabled(false);
+    for (const m of this.root.getChildMeshes(false)) m.isPickable = false;
   }
 
-  // Shown (popping in) while on; sized and placed by the camera's view.
-  update(dt, on) {
-    this.root.setEnabled(on);
-    if (!on) {
+  // Drawn (popping in) while on, over what's been drawn; sized to the screen.
+  render(dt, on) {
+    if (!on || !this.root) {
       this.t = 0;
       return;
     }
     this.t += dt;
-    const cam = this.game.camera;
-    const viewH = cam.orthoTop - cam.orthoBottom;
-    const viewW = cam.orthoRight - cam.orthoLeft;
+    this.fit();
+    const viewH = this.engine.getRenderHeight();
+    const viewW = this.engine.getRenderWidth();
     const pop = Math.min(1, this.t / 0.25);
     const scale = Math.min((TROPHY_H * viewH) / TROPHY_TALL, (0.55 * viewW) / 4.2);
     this.root.scaling.setAll(scale * pop * (2 - pop));
     // The apple and block's middle on the middle of the screen.
-    this.root.position.set(cam.position.x, cam.position.y + (cam.orthoTop + cam.orthoBottom) / 2 - (scale * TROPHY_TALL) / 2, 0);
+    this.root.position.set(0, -(scale * TROPHY_TALL) / 2, 0);
     this.spin.rotation.y = TROPHY_TURN * this.t;
     this.glow.scaling.setAll(1 + 0.06 * Math.sin(2.2 * this.t));
+    this.scene.render();
   }
 }
 

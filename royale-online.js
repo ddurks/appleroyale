@@ -581,10 +581,10 @@ Object.assign(Game.prototype, {
     this.state = phase;
     if (phase === "playing") this.goTimer = GO_BANNER_TIME;
     else if (phase === "over") {
+      this.goTimer = 0; // (its "GO!" running out mustn't clear these words)
       const w = this.online.mirror.winner;
-      this.youWon = w === this.humanIdx;
-      const msg = w >= 0 ? `${this._nameOf(w)} wins` : "Draw";
-      this.setBanner(this.youWon ? "" : `${msg}  —  next round soon`);
+      const msg = w < 0 ? "Draw" : w === this.humanIdx ? "you win" : `${this._nameOf(w)} wins`;
+      this.setBanner(`${msg}  —  next round soon`); // (yours: the trophy, arena3d.js showBanner)
     }
   },
 

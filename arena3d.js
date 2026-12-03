@@ -25,7 +25,8 @@
 //       #banner); `how` for a game's what-to-do: its name, then a line or
 //       two, on a green card (#howto) a tap hides
 //   wonWords(who)                           the end of a round, in every game alike:
-//       "<who> wins — tap to play again" (R on a keyboard)
+//       "<who> wins — tap to play again" (R on a keyboard); "you win"
+//       brings out the trophy instead (PARTY3D.won)
 //   chargeRing(a, camera, at)               a charge jump's charge round your apple,
 //       in every game with one (Branch Climber, its lobby, the clouds, Big Apple)
 //
@@ -690,15 +691,21 @@
 
   // A what-to-do (`how`) goes on the card, its first line the title; tapped,
   // it's hidden till a different one. Anything else (a 3-2-1, "go!") puts it
-  // away.
+  // away. "you win…" (yours, in every game) brings out the trophy instead
+  // (PARTY3D.won: royale-views.js Trophy, drawn by royale.js), what follows
+  // the dash ("tap to play again") under it.
   let howHidden = "";
+  let won = false;
   const bannerEl = document.getElementById("banner");
   const howtoEl = document.getElementById("howto");
   function showBanner(text, how = false) {
     const el = bannerEl;
     const card = howtoEl;
-    const words = how ? "" : text;
+    const wasWon = won;
+    won = !how && /^you win/i.test(text);
+    const words = how ? "" : won ? text.replace(/^you win\s*(—\s*)?/i, "") : text;
     if (el.textContent !== words) el.textContent = words;
+    if (won !== wasWon) el.classList.toggle("won", won);
     setStyle(el, "display", words ? "block" : "none");
     const show = how && !!text && text !== howHidden;
     if (show && card.dataset.text !== text) {
@@ -754,6 +761,9 @@
     list,
     add(mode) {
       list.push(mode);
+    },
+    get won() {
+      return won;
     },
     T,
     // An apple knocked out bursting into slices (sliceBurst.js), as burst({
