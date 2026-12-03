@@ -124,7 +124,7 @@
         [slots[k], slots[j]] = [slots[j], slots[k]];
       }
       this.apples = levels.map((level, i) => {
-        const home = LEFT + 2 + ((RIGHT - 1.5 - (LEFT + 2)) * slots[i]) / (N - 1);
+        const home = LEFT + 1.5 + ((RIGHT - 0.5 - (LEFT + 1.5)) * slots[i]) / (N - 1); // (as far apart as the screen allows)
         const hover = 4 + 2.2 * (slots[i] % 3) + 0.6 * this.rng();
         return {
           i, home, hover, lane: (slots[i] % 3) - 1, // (a bot keeps to its own height in a gap: low, middle, high)
@@ -361,7 +361,7 @@
     b.shoveT -= DT;
     if ((b.next -= DT) <= 0) {
       b.next = THINK * (0.7 + 0.6 * b.rng());
-      b.spot = (b.rng() - 0.5) * 2;
+      b.spot = (b.rng() - 0.5) * 0.6; // (a little either side: next to its neighbours, not on them)
       if (!auto && b.shoveT <= 0 && b.rng() < p.keen) (b.target = pickShove(round, a)), (b.shoveT = SHOVE_T);
     }
     // (A shove's one bump: done once they touch.)

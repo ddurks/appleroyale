@@ -25,14 +25,14 @@
   // can go and LOOK more (less on a screen held up: LOOK_UP, so the
   // apples aren't tiny); the ground BELOW the bottom, the top a little
   // under the top of the screen. A taller screen than that (a phone held
-  // up) has the more of it above, the sky over TOP shaded: out of bounds.
+  // up) has all the more of it above (the grass stays at the bottom, as
+  // copter.js's), the sky over TOP shaded: out of bounds.
   const FOV = 0.8;
   const LOOK = 7;
   const LOOK_UP = 3.5;
   const BELOW = 1.5;
   const ABOVE = 0.6;
   const VIEW_H = TOP - GROUND + BELOW + ABOVE;
-  const SPARE_BELOW = 0.2; // of the height more than VIEW_H, the share under the ground
   const OVER_SHADE = 0.22; // how dark the sky over TOP is
 
   // The orchard behind, as copter.js's (its numbers).
@@ -264,7 +264,7 @@
       this.viewH = Math.max(VIEW_H, (RIGHT - LEFT + (aspect < 1 ? LOOK_UP : LOOK)) / aspect);
       this.halfW = (this.viewH / 2) * aspect;
       this.camD = this.viewH / 2 / Math.tan(FOV / 2);
-      this.camY = GROUND - BELOW - SPARE_BELOW * (this.viewH - VIEW_H) + this.viewH / 2;
+      this.camY = GROUND - BELOW + this.viewH / 2;
       this.scene.fogStart = this.camD + HAZE[0];
       this.scene.fogEnd = this.camD + HAZE[1];
     }
