@@ -32,7 +32,7 @@ has() { echo "$CHANGED" | grep -qE "$1"; }
 # A mode's file → its game's id.
 id() { [ "$1" = sumo ] && echo stump || echo "$1"; }
 MODES=$(echo "$CHANGED" | sed -nE 's#^modes/([a-z]+)(-view|-online)?\.js$#\1#p' | grep -vE '^(digest|clouds)$' | sort -u)
-NET=$MODES
+NET=$(echo "$MODES" | grep -v "^copterthon$") # (practice only, so far: not online)
 has '^(core\.js|royale-online\.js)$' && NET="$NET royale"
 has '^(net\.js|online3d\.js|wire\.js|modes/clouds\.js)$' && NET="$NET royale bigapple"
 NET=$(echo $NET | tr ' ' '\n' | sort -u | head -2)
@@ -57,6 +57,7 @@ for m in $MODES; do
   case $m in timber | royale | bunch | bigapple) run "one-finger-$g" node tools/one-finger-check.js "$g" ;; esac
   case $m in sumo | snatch) run "gesture-$g" node tools/gesture-check.js "$g" ;; esac
   [ "$m" = balance ] && run balance-touch node tools/balance-touch-check.js
+  [ "$m" = copterthon ] && run copterthon node tools/copterthon-check.js
 done
 for m in $NET; do [ "$ONLINE" ] && run "online-$(id "$m")" env SMOKE=1 node tools/online-check.js "$(id "$m")"; done
 has '^(index\.(css|html)|royale-menu\.js|room-panels\.js)$' && run mobile node tools/mobile-check.js
