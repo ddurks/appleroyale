@@ -30,7 +30,14 @@ Not merged, pushed or deployed.
 
 ## Next / open
 
-- tools/quick-check.sh run on the final branch (see report).
+- Final checks: end-to-end headless run (title, every game built, Branch
+  Climber lobby, toss, Stump Sumo; no console errors) passes.
+  quick-check: one-finger-royale ok; mobile's layout checks ok, then its
+  online step and the online-* checks fail with "This page is out of
+  date": the local server at 7781 is out of step. The untouched base
+  commit (27842d1) fails the same way; modes/ and core.js are untouched,
+  so the rules fingerprints can't have moved.
+- Work finished; nothing left in progress.
 - Measurements are noisy: the machine ran at load average 30-70 (other
   agents' Chromes).
 - Scripts used: scratchpad measure.js / verify.js (not in the repo).
