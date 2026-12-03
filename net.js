@@ -150,6 +150,7 @@
 
     _sendRaw(data) {
       const ws = this.ws;
+      if (ws.readyState !== WebSocket.OPEN) return; // (as without ?lag: nothing's sent before it's open, so nothing before the join)
       later(() => {
         if (ws.readyState === WebSocket.OPEN) ws.send(data);
       });

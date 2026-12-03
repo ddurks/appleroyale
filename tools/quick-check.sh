@@ -32,7 +32,7 @@ has() { echo "$CHANGED" | grep -qE "$1"; }
 # A mode's file → its game's id.
 id() { [ "$1" = sumo ] && echo stump || echo "$1"; }
 MODES=$(echo "$CHANGED" | sed -nE 's#^modes/([a-z]+)(-view|-online)?\.js$#\1#p' | grep -vE '^(digest|clouds)$' | sort -u)
-NET=$(echo "$MODES" | grep -vE "^(copterclash|juggle)$") # (practice only, so far: not online)
+NET=$MODES
 has '^(core\.js|royale-online\.js)$' && NET="$NET royale"
 has '^(net\.js|online3d\.js|wire\.js|modes/clouds\.js)$' && NET="$NET royale bigapple"
 NET=$(echo $NET | tr ' ' '\n' | sort -u | head -2)

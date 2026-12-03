@@ -333,7 +333,7 @@ together about the stem. Behind: the field, a row of Apple Toss's trees
 ## Copter Clash
 
 Apple Copter for ten, one of the multiplayer screen's party games
-(practice against bots only, so far). Every apple is a helicopter apple in
+(online too). Every apple is a helicopter apple in
 its colour, its name under it, all flying the same orchard of trees up
 from the grass and boughs down from above, laid from the round's seed. A
 tap anywhere (or **Space**, **W**, **↑**) beats your rotor; tilt, or ◀ ▶
@@ -362,24 +362,22 @@ minute or so. The last apple flying wins.
   as Copter's (its leaves the rotor, lean, squash, faces, eyes on the next
   gap). The screen's left edge is the rules' (`LEFT`); a screen held up
   shows less ahead and, over the top, shaded sky.
-- `modes/copterclash-online.js`: signs it up with `PARTY3D`, with no
-  `online` part, so it isn't offered online.
+- `modes/copterclash-online.js`: its online part and signing it up with
+  `PARTY3D`. The server (`sims/copterclash.ts`) sends `ca` (each apple, [x,
+  y, vx, vy, state], 0 once it's burst), `cp` (the posts as laid) and `cx`
+  (how far the screen has come); its round has no lobby online, so the
+  server calls the rules' `start()` as its 3-2-1 ends. Yours is played
+  ahead from your taps and stick (`_fly`) against the screen at your own
+  step (the newest snapshot's `cx` and `rc`, and the inputs since), not as
+  drawn; bumps are the server's. A burst the page works out from `ca`.
 - `node tools/copterclash-check.js`: practice in headless Chrome, on a
   desktop and a phone: a click, Space and a tap beat the rotor, D and ▶
   move you on, the bots fly and are knocked out, a winner, no errors.
 
-Still to do to put it online (see "Putting a game online"): its place in
-`GAME_ORDER` (`royale.js`) and the server's `GAME_LIST`; `sims/copterclash.ts`
-on the server with its snapshot fields (each apple's x, y, vx, vy and state;
-the posts, which can be sent as laid: they're rounded for it); an `online`
-part here (`mirror`, `event`, `setMe`, `predict` with `_fly`, `gone`) and
-`_newRound(seed)` taking the server's seed (it does); its own lobby clock
-online; its `CHECKS` in `tools/online-check.js`; and the server's tests.
-
 ## Keepy Uppy
 
 Ten apples each keeping their own ball up, one of the multiplayer screen's
-party games (`juggle`; practice against bots only, so far). Side on
+party games (`juggle`; online too). Side on
 against the sky, as Apple Ninja: a box of the rules' (16 across, 22 up), its
 sides and top bouncy, its bottom open. Every player has a ball (an apple
 in their colour, tumbling with its face, which has moods of its own: elated
@@ -421,24 +419,19 @@ so (about 45 s on easy, 60 normal, 90 hard). The last ball up wins.
   gives no places). The camera fits the box and room under it for a
   finger; a wider screen shows sky either side, a taller one more over
   the top, the sky outside the box shaded.
-- `modes/juggle-online.js`: signs it up with `PARTY3D`, with no `online`
-  part, so it isn't offered online.
+- `modes/juggle-online.js`: its online part and signing it up with
+  `PARTY3D`. The server (`sims/juggle.ts`) sends `ka` (each apple, [x, y,
+  vx, vy, a, w, bx, by, on]: its ball, then its bumper while pressed, else
+  its finger, a bot's `fx`, `fy`; 0 once it's out). Your input, where your
+  bumper's held, goes as the stick does (each part -1..1: the rules'
+  `toStick`, turned back on the server by `fromStick`), so the wire's
+  unchanged. Yours (ball and bumper) is played ahead with the rules' own
+  `_move`, alone, at your own step's gravity; other balls knocking it are
+  the server's, eased in. Who's out the page works out from `ka`.
 - `node tools/juggle-check.js`: practice in headless Chrome on a desktop
   (the mouse, Space), a phone held up and one held sideways (a finger):
   a drag up under your ball hits it up, a ball not touched puts you out,
   the bots juggle and go out, a winner, no errors.
-
-Still to do to put it online (see "Putting a game online"): its place in
-`GAME_ORDER` (`royale.js`) and the server's `GAME_LIST`; `sims/juggle.ts`
-with its snapshot fields (each ball's x, y, angle and state; each bumper's
-x, y and whether it's there, and each player's finger even while it isn't
-pressed, as the view draws the others' bumpers all the time: a bot's
-finger is `a.bot.fx`, `fy`; the rules keep a player's bumper only while
-pressed); an `online` part here (`mirror`, `event`,
-`setMe`, `predict`: your ball and bumper, `ME`, played ahead from your
-finger; other balls hitting yours are the server's, eased in); the page's
-`_newRound(seed)` takes the server's seed already; its own lobby clock
-online; its `CHECKS` in `tools/online-check.js`; and the server's tests.
 
 ## Apple Flight
 
@@ -508,8 +501,8 @@ pixels.
 ## Online
 
 The multiplayer screen's online buttons play the games the server runs
-against people (all six: Branch Climber, stump sumo, timber!, Vine
-Line, Big Apple and Balance; see "Putting a game online"):
+against people (all eight: Branch Climber, stump sumo, timber!, Vine
+Line, Big Apple, Balance, Copter Clash and Keepy Uppy; see "Putting a game online"):
 
 - **Play online** joins a public cloud lobby. Tap one of the three game
   cards to vote. The winning game starts after the vote closes.
@@ -560,7 +553,7 @@ server) is the one to copy for a game with a lobby of its own
 in (`Round(seed, n, count)` and a `Bot` class: Vine Line).
 
 The games have one order, everywhere they're listed or their fingerprints
-compared: **`royale, stump, timber, vine, bigapple, balance`**. A new
+compared: **`royale, stump, timber, vine, bigapple, balance, copterclash, juggle`**. A new
 one goes in at its place in that.
 
 How it works, in short (`online3d.js`'s header has the rest): the server
@@ -606,7 +599,7 @@ before and after, and compare).
     (royale), `sa` (stump), `ta tr lg` (timber), `va vv` (vine), `pa pt`
     (balance), `jb jw`
     (bigapple, which sends its apples in Royale's `a`, as the clouds
-    do). A snapshot can have 53 fields in all (30 are taken), so keep a game to four or so: a
+    do), `ca cp cx` (copterclash), `ka` (juggle). A snapshot can have 53 fields in all (34 are taken), so keep a game to four or so: a
     list of rows, not a field for each thing. The server won't start with
     a name used twice.
   - Keep it small: it goes to up to ten players 30 times a second.
@@ -628,7 +621,8 @@ before and after, and compare).
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
   `134089d3`, vine `57d3f6a0`,
-  bigapple `acc92940`, balance `7a15cd98`, clouds `40533e47`. Run it again after
+  bigapple `acc92940`, balance `7a15cd98`, copterclash `23c46edc`, juggle `a03a9323`,
+  clouds `40533e47`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.balance.test.ts` (a match of humans and bots played
