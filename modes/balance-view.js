@@ -37,6 +37,9 @@
   const ROLL_UPRIGHT = 1.5; // u/s: slower than this, a rolling apple rights itself (its face to you)
   const SUN = [-0.4, -0.2]; // the slice's shadow on the grass: it's cast along (x, -1, z)
   const lerp = (a, b, t) => a + (b - a) * t;
+  const AXIS = new V3(); // (scratch, each frame's)
+  const TURN = new BABYLON.Quaternion();
+  const UPRIGHT = BABYLON.Quaternion.Identity(); // (never changed)
 
   // The slice: a disc of log SLAB thick, its top the rules' plane, cut wood
   // in rings (stump.glb's cut and dark-ring looks), a lip of bark at the
@@ -420,7 +423,9 @@
       const keep = () => {
         for (const v of this.apples) {
           const a = r.apples[v.i];
-          [v.px, v.pz, v.py] = [a.x, a.z, a.y];
+          v.px = a.x;
+          v.pz = a.z;
+          v.py = a.y;
         }
       };
       if (this.online) this.online.update(dt); // the server's round (online3d.js)
@@ -521,13 +526,13 @@
       if (crumbling) this.slice.overlayAlpha = 0.12 + 0.1 * Math.sin(this.clock * 9);
       // The shadow: the slice (halfway down its side) cast along SUN onto
       // the grass, so its low side nears it and its high side lifts away.
-      const [dx, dz] = SUN;
+      const dx = SUN[0], dz = SUN[1];
       const gy = GROUND + 0.02, c = -SLAB / 2 - gy, k = 1.15; // (k: its soft edge, round the rim's)
       BABYLON.Matrix.FromValuesToRef(k * s * (1 - dx * tx), 0, -k * s * dz * tx, 0, 0, 1, 0, 0, -k * s * dx * tz, 0, k * s * (1 - dz * tz), 0, dx * c, gy, dz * c, 1, this.shadowM);
       this.sliceShadow.freezeWorldMatrix(this.shadowM);
       // Turned as its top is, for what lies on it.
       const sl = Math.hypot(tx, tz);
-      if (sl > 1e-6) BABYLON.Quaternion.RotationAxisToRef(new V3(tz / sl, 0, -tx / sl), Math.atan(sl), this.tiltQ);
+      if (sl > 1e-6) BABYLON.Quaternion.RotationAxisToRef(AXIS.set(tz / sl, 0, -tx / sl), Math.atan(sl), this.tiltQ);
       else this.tiltQ.copyFromFloats(0, 0, 0, 1);
     }
 
@@ -597,14 +602,14 @@
       // Rolling the way it goes, as far round as it's come (distance over
       // its radius); righting itself as it slows, its face back up.
       if (a.state === "roll" && speed > 0.05 && v.drop.landed) {
-        BABYLON.Quaternion.RotationAxis(new V3(a.vz / speed, 0, -a.vx / speed), (speed * dt) / R).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
+        BABYLON.Quaternion.RotationAxisToRef(AXIS.set(a.vz / speed, 0, -a.vx / speed), (speed * dt) / R, TURN).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
       }
       // Falling: turning over outward, about its middle (so it meets the
       // grass with its side, not its feet sunk in).
       if (v.fall) {
         const d = Math.hypot(x, z) || 1;
-        BABYLON.Quaternion.RotationAxis(new V3(z / d, 0, -x / d), TUMBLE * dt).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
-      } else if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, BABYLON.Quaternion.Identity(), 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
+        BABYLON.Quaternion.RotationAxisToRef(AXIS.set(z / d, 0, -x / d), TUMBLE * dt, TURN).multiplyToRef(v.roll.rotationQuaternion, v.roll.rotationQuaternion);
+      } else if (speed < ROLL_UPRIGHT) BABYLON.Quaternion.SlerpToRef(v.roll.rotationQuaternion, UPRIGHT, 1 - Math.exp(-5 * dt), v.roll.rotationQuaternion);
       // Squash: a spring for its height.
       v.tallV += (90 * (1 - v.tall) - 9 * v.tallV) * dt;
       v.tall += v.tallV * dt;
@@ -622,7 +627,7 @@
       const onSlice = a.state === "roll" || (Math.hypot(x, z) < r.radius && y > top - 1);
       const ground = onSlice ? top + 0.04 : GROUND + 0.03;
       v.shadow.position.set(x, ground, z);
-      (onSlice ? this.tiltQ : BABYLON.Quaternion.Identity()).multiplyToRef(this.flat, v.shadow.rotationQuaternion);
+      (onSlice ? this.tiltQ : UPRIGHT).multiplyToRef(this.flat, v.shadow.rotationQuaternion);
       v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - ground) * 0.08));
       v.shadow.setEnabled(y < 25);
       if (v.cone) {

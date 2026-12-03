@@ -54,6 +54,7 @@
   const DIZZY = 14; // spinning this fast: its eyes rolling
   const ROLL = 9; // …this fast
   const LOOK = 5; // its own bumper this near: looked at
+  const GAZE = new BABYLON.Quaternion(); // (scratch, each frame's)
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -495,8 +496,8 @@
       const f = 1 - Math.exp(-10 * dt);
       v.eyeYaw = lerp(v.eyeYaw, -EYE_YAW * clamp(dx / d, -1, 1), f);
       v.eyePitch = lerp(v.eyePitch, -EYE_PITCH * clamp(dy / d, -1, 1), f);
-      const gaze = BABYLON.Quaternion.FromEulerAngles(v.eyePitch, v.eyeYaw, 0);
-      for (const e of v.eyes) e.node.rotationQuaternion = gaze.multiply(e.rot);
+      const gaze = BABYLON.Quaternion.FromEulerAnglesToRef(v.eyePitch, v.eyeYaw, 0, GAZE);
+      for (const e of v.eyes) gaze.multiplyToRef(e.rot, e.node.rotationQuaternion); // (each bone's own, from the model)
       v.cheer -= dt;
       let face = null;
       if (r.over && v.i === r.winner) face = "elated";

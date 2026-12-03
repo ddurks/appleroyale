@@ -113,6 +113,9 @@
       this.leaf = leaf;
       this.m = new BABYLON.Matrix();
       this.q = new BABYLON.Quaternion();
+      this.scale = new V3();
+      this.at = new V3();
+      this.tipSeg = { ax: 0, az: 0, bx: 0, bz: 0, arc: 0, born: 0, first: false, tip: true }; // (write()'s, reused)
       this.reset();
     }
 
@@ -173,34 +176,53 @@
         const g = end ? THIN : THIN + (1 - THIN) * smooth(clamp((r.t - born) / GROW_T, 0, 1));
         return DRAW_R * g * clamp((arc - cut) / TAPER, 0.05, 1);
       };
-      const dir = (s) => {
-        const l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
-        return [(s.bx - s.ax) / l, (s.bz - s.az) / l];
-      };
       const write = (k) => {
-        const s = k < total ? S(k) : { ax: a.lx, az: a.lz, bx: tx, bz: tz, arc: a.dist, born: r.t, first: a.fresh || !total, tip: true };
+        let s;
+        if (k < total) s = S(k);
+        else {
+          s = this.tipSeg; // (the tip: from where it was laid to the apple)
+          s.ax = a.lx;
+          s.az = a.lz;
+          s.bx = tx;
+          s.bz = tz;
+          s.arc = a.dist;
+          s.born = r.t;
+          s.first = a.fresh || !total;
+        }
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
         const prev = !s.first && k > 0 ? S(k - 1) : null;
         const next = k + 1 < total ? S(k + 1) : k + 1 === total && tip ? null : undefined;
         const last = s.tip || (k + 1 < total ? S(k + 1).first : !tip);
-        const [dx, dz] = dir(s);
-        let [ax, az] = [dx, dz];
+        const l = len || 1;
+        const dx = (s.bx - s.ax) / l;
+        const dz = (s.bz - s.az) / l;
+        let ax = dx;
+        let az = dz;
         if (prev) {
-          const [px, pz] = dir(prev);
-          const l = Math.hypot(px + dx, pz + dz) || 1;
-          [ax, az] = [(px + dx) / l, (pz + dz) / l];
+          const pl = Math.hypot(prev.bx - prev.ax, prev.bz - prev.az) || 1;
+          const px = (prev.bx - prev.ax) / pl;
+          const pz = (prev.bz - prev.az) / pl;
+          const m = Math.hypot(px + dx, pz + dz) || 1;
+          ax = (px + dx) / m;
+          az = (pz + dz) / m;
         }
-        let [bx, bz] = [dx, dz];
+        let bx = dx;
+        let bz = dz;
         if (next && !next.first) {
-          const [nx, nz] = dir(next);
-          const l = Math.hypot(nx + dx, nz + dz) || 1;
-          [bx, bz] = [(nx + dx) / l, (nz + dz) / l];
+          const nl = Math.hypot(next.bx - next.ax, next.bz - next.az) || 1;
+          const nx = (next.bx - next.ax) / nl;
+          const nz = (next.bz - next.az) / nl;
+          const m = Math.hypot(nx + dx, nz + dz) || 1;
+          bx = (nx + dx) / m;
+          bz = (nz + dz) / m;
         } else if (next === null && !a.fresh) {
-          const l = Math.hypot(tx - s.bx, tz - s.bz);
-          if (l > 0.02) {
-            const [nx, nz] = [(tx - s.bx) / l, (tz - s.bz) / l];
+          const tl = Math.hypot(tx - s.bx, tz - s.bz);
+          if (tl > 0.02) {
+            const nx = (tx - s.bx) / tl;
+            const nz = (tz - s.bz) / tl;
             const m = Math.hypot(nx + dx, nz + dz) || 1;
-            [bx, bz] = [(nx + dx) / m, (nz + dz) / m];
+            bx = (nx + dx) / m;
+            bz = (nz + dz) / m;
           }
         }
         const a0 = s.arc - len;
@@ -262,7 +284,7 @@
         BABYLON.Quaternion.RotationYawPitchRollToRef(l.yaw, Math.PI / 2 - 0.3, 0, this.q);
         // The leaf's stem (1.5 back from its middle, as modelled) at the vine.
         const out = 1.4 * size;
-        BABYLON.Matrix.ComposeToRef(new V3(size, size, size), this.q, new V3(l.x + Math.sin(l.yaw) * out, 0.12 + 0.4 * size, l.z + Math.cos(l.yaw) * out), this.m);
+        BABYLON.Matrix.ComposeToRef(this.scale.setAll(size), this.q, this.at.set(l.x + Math.sin(l.yaw) * out, 0.12 + 0.4 * size, l.z + Math.cos(l.yaw) * out), this.m);
         this.m.copyToArray(this.leafMats, 16 * k);
       };
       while (this.leafFrom < ls.length && ls[this.leafFrom].arc < cut) {
@@ -567,7 +589,10 @@
     // when the game's not being played.
     _names() {
       const r = this.round;
-      this.tags.update(this.apples.map((v, i) => (this.active && r.apples[i].alive ? v.node.position.add(new V3(0, APPLE_R, 0)) : null)));
+      const spots = (this.spots = this.spots || this.apples.map(() => new V3()));
+      const shown = (this.shown = this.shown || []);
+      this.apples.forEach((v, i) => (shown[i] = this.active && r.apples[i].alive ? spots[i].set(v.node.position.x, v.node.position.y + APPLE_R, v.node.position.z) : null));
+      this.tags.update(shown);
     }
 
     _step() {

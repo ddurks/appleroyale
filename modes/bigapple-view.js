@@ -202,10 +202,10 @@
     }
 
     // The round's branches (its stage's: each round's are its own), in the
-    // trunks' bark.
+    // trunks' bark: one mesh of them all (a draw, not one each).
     _buildBranches() {
       for (const b of this.ledges) b.dispose();
-      this.ledges = this.round.S.filter((s) => !s.ground).map((s) => {
+      const ledges = this.round.S.filter((s) => !s.ground).map((s) => {
         const b = BABYLON.MeshBuilder.CreateCylinder("ledge", { height: s.w, diameter: PLATFORM_D, tessellation: 12, faceUV: barkSide(s.w, PLATFORM_D) }, this.scene);
         b.rotation.z = Math.PI / 2;
         b.position.set(s.x, s.top - PLATFORM_D / 2, PLATFORM_Z); // its top where the rules have it
@@ -213,6 +213,12 @@
         b.isPickable = false;
         return b;
       });
+      const all = ledges.length ? BABYLON.Mesh.MergeMeshes(ledges, true, true) : null;
+      if (all) {
+        all.material = this.bark;
+        all.isPickable = false;
+      }
+      this.ledges = all ? [all] : [];
     }
 
     // Grass, as Branch Climber's lobby's (royale.js _buildLobby): in front
