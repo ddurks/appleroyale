@@ -79,7 +79,7 @@ const TILT_KEY = "appleRoyale.tilt"; // steering by tilt (arena3d.js Tilt) in ev
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
-  isTouch() ? "drag to move · tap or flick up to jump\nhold to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
+  isTouch() ? "drag to move · tap or flick up to jump\npull down to charge, let go to launch\nswipe down to pound" : "A/D to move · Space to jump\nhold to charge · in the air to pound";
 
 // A key pressed while typing in the name box.
 const typing = (e) => e.target && e.target.tagName === "INPUT";
@@ -128,6 +128,7 @@ class InputManager {
     this.stick = new Stick(canvas, {
       hold: true,
       across: true,
+      pull: true,
       airborne: () => {
         const a = this.you();
         return !!a && !a.grounded && !(a.coyote > 0);
@@ -161,7 +162,7 @@ class InputManager {
     const button = this._jumpHeld || this._jumpReq || s.button;
     this._jumpReq = false;
     const keys = (this.right ? 1 : 0) - (this.left ? 1 : 0);
-    return { move: keys || s.x, button };
+    return { move: keys || s.x, button, pull: s.pull };
   }
   consumeRestart() {
     const v = this._restartReq;

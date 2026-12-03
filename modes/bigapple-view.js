@@ -17,7 +17,7 @@
   const NAME = "big apple";
   const HOW_TO = "the big apple wants you squashed!\nget out from under its pounce, hop its shockwaves,\nhold to jump up a branch or over its roll";
   const KEYS = "A/D or arrows to move · Space: tap to hop, hold to jump higher, in the air to pound";
-  const GESTURES = "drag to move · tap or flick up to hop\nhold and let go to jump high · swipe down to pound"; // on a touch screen (arena3d.js Stick)
+  const GESTURES = "drag to move · tap or flick up to hop\npull down and let go to jump high · swipe down to pound"; // on a touch screen (arena3d.js Stick)
   const { GO_T, OVER_WAIT } = PARTY3D.T;
   // Seen nearly flat, as Branch Climber is (its camera's orthographic; this
   // one's narrow, so the shared shake and fall-in still work).
@@ -60,9 +60,9 @@
   const GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
   const GRASS_BACK = 1.2; // …from this far behind them
   const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
-  // The telegraphs: a shade, as Timber!'s falling trees cast, deepening as
-  // the moment nears.
-  const SHADE = new BABYLON.Color3(0.12, 0.05, 0.02);
+  // The telegraphs: a glow in its own gold (its halo's, the trophy's),
+  // deepening as the moment nears.
+  const SHADE = new BABYLON.Color3(1, 0.72, 0.15);
 
   class BigAppleMode {
     static async create(engine, canvas) {
@@ -83,6 +83,7 @@
       this.stick = new Stick(canvas, {
         hold: true,
         across: true,
+        pull: true,
         airborne: () => {
           const a = this.round && this.round.apples[0];
           return !!a && !a.grounded && !(a.coyote > 0);
@@ -357,14 +358,14 @@
       rig.node.scaling.setAll(BOSS_K);
       rig.squash.position.y = -BR / BOSS_K; // (its feet under its middle: the node's at its middle)
       // Its glow, so it stands out against the bark and the leaves: a soft
-      // red disc behind it (as the trophy's gold one), its middle hidden
+      // gold disc behind it (the trophy's gold), its middle hidden
       // by the Big Apple, the branches in front of it.
       const tex = new BABYLON.DynamicTexture("bigAppleGlow", 128, this.scene, true);
       const g = tex.getContext();
       const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grad.addColorStop(0.45, "rgba(255, 40, 30, 0.5)");
-      grad.addColorStop(0.62, "rgba(255, 40, 30, 0.25)");
-      grad.addColorStop(1, "rgba(255, 40, 30, 0)");
+      grad.addColorStop(0.45, "rgba(255, 205, 70, 0.6)");
+      grad.addColorStop(0.62, "rgba(255, 190, 40, 0.3)");
+      grad.addColorStop(1, "rgba(255, 190, 40, 0)");
       g.fillStyle = grad;
       g.fillRect(0, 0, 128, 128);
       tex.update();
@@ -484,7 +485,7 @@
           this.acc -= DT;
           const s = this.read();
           for (const v of this.apples) (v.prevX = r.apples[v.i].x), (v.prevY = r.apples[v.i].y);
-          r.step(this.state === "play" ? [{ x: s.x, z: s.y, button: s.button }] : []);
+          r.step(this.state === "play" ? [{ x: s.x, z: s.y, button: s.button, pull: s.pull }] : []);
           this._events();
         }
         const f = this.acc / DT;

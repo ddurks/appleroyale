@@ -3,10 +3,12 @@
 // lab (bots/sim.js) and the multiplayer server (drawvidverse vendors it).
 //
 // Everything advances in fixed steps of C.DT. Each apple is driven by an
-// input { move: -1..1, button: boolean } (move: a fraction of full speed,
-// rightward; button = held); a press is the button going false→true, a
-// release true→false. Randomness comes only from the round's seed (branch
-// layout) — bots bring their own rng.
+// input { move: -1..1, button: boolean, pull: 0..1 } (move: a fraction of
+// full speed, rightward; button = held; pull, optional: a slingshot's,
+// drawn back that far, held as the button is and charged to it at once);
+// a press is the button (or a pull) going false→true, a release
+// true→false. Randomness comes only from the round's seed (branch layout) —
+// bots bring their own rng.
 //
 // Phases: lobby (free roam on the ground) → transition (carried up to the
 // start branch) → countdown → playing → over. The caller decides when the
@@ -52,6 +54,7 @@
     CHARGE_TAP: 0.12, // held shorter than this = a plain jump (no crouch)
     CHARGE_BONUS: 0.45, // full charge: 1.45× launch speed (~2.1× height)
     CHARGE_SQUISH: 0.45, // how flat a full charge crouches
+    CHARGE_MOVE: 0.6, // of full speed, crouched charging
 
     // Rising kill line ("the screen scrolls up").
     SCROLL_BASE: 0.7, // units/sec at round start
@@ -201,12 +204,14 @@
       // ── Intent: one action button. On a branch, a press starts a charge
       // that launches on release (a quick tap is a plain jump). In the air
       // it ground-pounds, except just after leaving a branch (coyote), where
-      // it still jumps. ──
+      // it still jumps. A pull is the button held on a branch only (never a
+      // pound), its charge as far as it's drawn. ──
       const inp = live ? input || NO_INPUT : NO_INPUT;
       // Clamped (and anything that isn't a number reads as 0).
       const m = inp.move > 0 ? Math.min(+inp.move, 1) : inp.move < 0 ? Math.max(+inp.move, -1) : 0;
       let vx = m * C.MOVE_SPEED;
-      const btn = !!inp.button;
+      const pull = inp.pull > 0 ? Math.min(+inp.pull, 1) : 0; // (anything not a number: 0)
+      const btn = !!inp.button || (pull > 0 && this.grounded);
       const jumpPress = btn && !this.button;
       const jumpRelease = !btn && this.button;
       this.button = btn;
@@ -245,15 +250,16 @@
         }
       }
 
-      // ── Charge jump: hold to crouch (rooted, squishing down), release to
-      // launch higher. Taps under CHARGE_TAP never crouch or root. ──
+      // ── Charge jump: hold to crouch (slowed, squishing down), release to
+      // launch higher; a pull's charge is as far as it's drawn. Taps under
+      // CHARGE_TAP never crouch or slow. ──
       if (this.charging) {
         if (!this.grounded) {
           this.charging = false; // knocked off, or the branch went away
         } else {
-          this.charge = Math.min(this.charge + dt, C.CHARGE_TIME);
+          this.charge = pull > 0 && !inp.button ? C.CHARGE_TAP + pull * (C.CHARGE_TIME - C.CHARGE_TAP) : Math.min(this.charge + dt, C.CHARGE_TIME);
           const f = Math.max(0, (this.charge - C.CHARGE_TAP) / (C.CHARGE_TIME - C.CHARGE_TAP));
-          if (this.charge > C.CHARGE_TAP) vx = 0;
+          if (this.charge > C.CHARGE_TAP) vx *= C.CHARGE_MOVE;
           // Crouch deeper as it charges; a deeper landing squish is held, not
           // sprung back, so a landing flows straight into the crouch.
           this.squish = Math.max(this.squish, C.CHARGE_SQUISH * f);
@@ -747,7 +753,9 @@
         if (rng() < 0.03) move[a.index] = Math.floor(rng() * 3) - 1;
         if (held[a.index] > 0) held[a.index]--;
         else if (rng() < 0.04) held[a.index] = 1 + Math.floor(rng() * 40);
-        return { move: move[a.index], button: held[a.index] > 0 };
+        // (The odd ones pull, drawn back further as they hold.)
+        const h = held[a.index] > 0;
+        return a.index % 2 ? { move: move[a.index], button: false, pull: h ? Math.min(1, held[a.index] / 30) : 0 } : { move: move[a.index], button: h };
       });
       for (const a of round.apples) {
         mix(a.alive); mix(a.x); mix(a.y); mix(a.vy); mix(a.squish); mix(a.charge);
@@ -756,7 +764,7 @@
       mix(round.phase); mix(round.scrollY); mix(round.branches.length);
     }
     mix(round.winner);
-    return h.toString(16);
+    return h.toString(16).padStart(8, "0");
   }
 
   const CORE = { C, APPLE_HULL, mulberry32, polygonContact, Branch, Apple, Round, ROWS_LAYOUT, rulesDigest };

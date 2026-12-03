@@ -824,8 +824,8 @@ body.cloud-lobby .tapDot {
   top: 34px;
   width: 40px;
   height: 40px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
+  background: url("assets/thumbs/apple-knob.webp") center / contain no-repeat; /* the game's apple, no face (tools/apple-knob.js) */
+  opacity: 0.85;
 }
 .tapDot {
   display: block;

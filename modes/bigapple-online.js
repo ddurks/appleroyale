@@ -46,7 +46,7 @@
 
     predict(d, input) {
       const r = d.mode.round;
-      r.apples[0].step(DT, { move: input.x, button: input.button }, r.core);
+      r.apples[0].step(DT, { move: input.x, button: input.button, pull: input.pull }, r.core);
       cap(r.apples[0]);
     },
 

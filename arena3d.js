@@ -68,6 +68,13 @@
   //           land, AIR_TAP_T at the most (a jump as you land). Space and
   //           flicks are as ever.
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
+  //   pull    with `pull` on (a game steered across), a finger drawn down
+  //           PULL_DEAD below where it's been (and quicker than PULL_CREEP)
+  //           is a slingshot's pull, as far as it's gone (to 1 at PULL_FULL
+  //           more): drawn back, it holds as far as it got; brought back up
+  //           PULL_BACK, or lifted, it lets go (a launch the way it was
+  //           steering, kept STICKY_T as a tap's). Not in the air
+  //           (`airborne`): drawn there, it's from where it landed.
   //   swipe  with `swipe` on, a finger lifted while still moving fast (a
   //          flick: from where it landed, or off the end of a drag, so one
   //          thumb steers and lunges) sends the flick's direction and
@@ -84,9 +91,9 @@
   // swipe, minHold, onFlick, across }): minHold, seconds the button stays
   // down at the least once pressed (a tap's too); across, a game steered
   // only left and right (y always 0), so a flick up or down mid-drag
-  // leaves the run as it was. read() → { x, y, button
-  // }: x right, y up the screen (away from the camera), each -1..1, length
-  // at most 1.
+  // leaves the run as it was. read() → { x, y, button, pull }: x right, y
+  // up the screen (away from the camera), each -1..1, length at most 1;
+  // pull 0..1 (0 without `pull`).
 
   const STICK_R = 56; // CSS pixels from where the finger landed to full tilt
   const STICK_DEAD = 0.12;
@@ -98,6 +105,10 @@
   const SWIPE_V = 400; // CSS pixels a second, at least, to the finger lifting: a swipe, not steering
   const HOLD_T = 0.2; // …held still this long, a hold
   const AIR_TAP_T = 0.2; // seconds a tap in the air is kept for landing (airborne)
+  const PULL_DEAD = 24; // CSS pixels down before a pull
+  const PULL_FULL = 70; // …and this many more, a full one
+  const PULL_BACK = 10; // pixels back up from its lowest: let go
+  const PULL_CREEP = 40; // pixels a second a finger can drift down without pulling
   const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
   const STICKY_T = 0.7; // seconds a tap or hold that was steering keeps steering once it lifts (a jump's time in the air)
   const STICK_EXP = 1.3; // the response past the dead zone: finer at a crawl, full at STICK_R
@@ -152,7 +163,7 @@
         } catch {}
         const p = local(e);
         const t = now();
-        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t: stamp(e), x: p.x, y: p.y }], flick: 0 };
+        const f = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: t, kind: "new", trail: [{ t: stamp(e), x: p.x, y: p.y }], flick: 0, top: p.y, pull: 0, low: p.y };
         this.fingers.set(e.pointerId, f);
         if (!this.move) {
           this.move = f;
@@ -172,6 +183,7 @@
         const t = stamp(e);
         f.x = p.x;
         f.y = p.y;
+        const dt = t - f.trail[f.trail.length - 1].t;
         f.trail.push({ t, x: p.x, y: p.y });
         const keep = this.opts.swipe ? SWIPE_T : FLICK_T;
         while (f.trail.length > 2 && f.trail[1].t < t - keep) f.trail.shift();
@@ -179,9 +191,22 @@
           f.kind = "drag";
           clearTimeout(f.timer);
         }
+        // A pull: drawn down from the finger's top (which drifts down after
+        // it, slowly), held as far as it got; back up a little, let go.
+        if (this.opts.pull && f === this.move) {
+          if (this.opts.airborne && this.opts.airborne()) (f.top = p.y), (f.pull = 0);
+          else if (f.pull > 0) {
+            f.low = Math.max(f.low, p.y);
+            f.pull = Math.max(f.pull, Math.min(1, (p.y - f.top - PULL_DEAD) / PULL_FULL));
+            if (f.low - p.y >= PULL_BACK) (f.pull = 0), (f.top = p.y), (f.flick = 1); // (no flick up for it, too)
+          } else {
+            f.top = Math.min(p.y, f.top + PULL_CREEP * Math.max(0, dt));
+            if (p.y - f.top > PULL_DEAD) (f.pull = Math.min(1, (p.y - f.top - PULL_DEAD) / PULL_FULL) || 1e-3), (f.low = p.y), clearTimeout(f.timer), (f.timer = null);
+          }
+        }
         // A drag that ran, stopped (back in the middle of its stick) and
         // still: a hold to come. (Not one only flicking: it never ran.)
-        if (this.opts.hold && f.kind === "drag" && f === this.move) {
+        if (this.opts.hold && f.kind === "drag" && f === this.move && !(f.pull > 0)) {
           const run = moving(p.x - f.ox, this.opts.across ? 0 : p.y - f.oy);
           f.ran = f.ran || run;
           if (run || !f.ran || !f.timer || Math.hypot(p.x - f.hx, p.y - f.hy) > SLOP) {
@@ -246,7 +271,7 @@
           // A drag let go carries on if a finger's soon back; a tap or hold
           // that was steering steers on (through the jump it made).
           const x = f.x - f.ox, y = f.y - f.oy;
-          const keep = (tapped && f.carried) || f.kind === "hold";
+          const keep = (tapped && f.carried) || f.kind === "hold" || f.pull > 0;
           this.carry = !swiped && moving(x, y) && (keep || f.kind === "drag" || f.carried) ? { x, y, t, keep } : null;
           this.move = null;
         }
@@ -325,7 +350,8 @@
       }
       const button = touch || this.keys.has("Space");
       this.pulse = false;
-      return { x, y, button: !this.opts.swipe && button };
+      const pull = this.opts.pull && m && !(this.opts.airborne && this.opts.airborne()) ? m.pull : 0;
+      return { x, y, button: !this.opts.swipe && button, pull };
     }
 
     // Whether a finger steers: a drag, or one carrying a drag on, or a hold

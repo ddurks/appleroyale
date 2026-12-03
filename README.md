@@ -82,14 +82,17 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 - **A/D** move · **SPACE** is the one action button · **R** restart
   - Tap on a branch → jump.
   - Hold on a branch, then release → charged jump (up to ~2× as high). You
-    can't move while crouching, and a ground-pound onto you cancels it.
+    move slowly while crouching, and a ground-pound onto you cancels it.
   - Press in the air → ground-pound. Keep holding through the landing and
     the charge starts as you touch down; release to launch.
 - On touch screens (or with a mouse), no buttons: the whole view is the
   pad, as in every game in the tree (`Stick` in `arena3d.js`). Drag
   anywhere to move (the stick is where the thumb landed, and follows it
-  past full speed); tap to jump; hold still (or stop a drag and hold) to
-  charge, let go to launch; flick up to jump, down to pound. A finger in
+  past full speed); tap to jump; pull down mid-drag to charge, as far as
+  you pull (a slingshot: back up a little, or lift, to launch, the way you
+  were going), or hold still (or stop a drag and hold) to charge with
+  time; flick up to jump, down to pound. A charge slows you to
+  `CHARGE_MOVE` of full speed, it doesn't stop you. A finger in
   the air never pounds: a tap there jumps as you land. A charge fills a ring
   round your apple. A tap also restarts. Portrait phones zoom out so the
   whole field is visible.
@@ -544,9 +547,9 @@ before and after, and compare).
   joining the list already tells an old page to reload).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
-  must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
+  must not have moved: royale `09b5ecb3`, stump `fb5fce9b`, timber
   `134089d3`, snatch `de264bda`, vine `57d3f6a0`, bunch `af989757`,
-  bigapple `acc92940`, balance `7a15cd98`, clouds `40533e47`. Run it again after
+  bigapple `ddabb313`, balance `7a15cd98`, clouds `608d5b81`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,
   after `appleroyale.snatch.test.ts` (a match of humans and bots played
