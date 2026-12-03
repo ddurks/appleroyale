@@ -59,7 +59,14 @@
   //   hold    still for HOLD_T (with `hold` on): the button held till it
   //           lifts (a charge, a wind-up). It steers as a drag does (carried
   //           on, or slid to aim), and that way is kept STICKY_T after it
-  //           lifts, as a tap's.
+  //           lifts, as a tap's. A drag brought back to the middle of its
+  //           stick (stopped) and still for HOLD_T is a hold too.
+  //   air     with `airborne` (() → whether yours is in the air, not
+  //           jumping yet), a finger's button does nothing in the air (a
+  //           thumb put back down mid-jump, to steer, never pounds): a hold
+  //           begun there waits for it to lift, and a tap is kept till you
+  //           land, AIR_TAP_T at the most (a jump as you land). Space and
+  //           flicks are as ever.
   //   flick   a quick stroke up or down: onFlick(1 up, or -1 down), if given.
   //   swipe  with `swipe` on, a finger lifted while still moving fast (a
   //          flick: from where it landed, or off the end of a drag, so one
@@ -90,6 +97,7 @@
   const SWIPE_T = 0.24; // seconds of a stroke looked back on for a swipe
   const SWIPE_V = 400; // CSS pixels a second, at least, to the finger lifting: a swipe, not steering
   const HOLD_T = 0.2; // …held still this long, a hold
+  const AIR_TAP_T = 0.2; // seconds a tap in the air is kept for landing (airborne)
   const CARRY_T = 0.25; // seconds after a drag lifts that a finger coming down carries it on
   const STICKY_T = 0.7; // seconds a tap or hold that was steering keeps steering once it lifts (a jump's time in the air)
   const STICK_EXP = 1.3; // the response past the dead zone: finer at a crawl, full at STICK_R
@@ -120,6 +128,8 @@
       this.pulse = false; // a tap, till it's read
       this.swipe = null;
       this.downAt = -Infinity; // when the button last went down (minHold)
+      this.airTap = -Infinity; // when a tap in the air came (airborne)
+      this.muted = false; // a finger's button, held since the air (airborne)
       // The stick, drawn where the finger is: a ring, and a knob in it.
       this.ring = document.createElement("div");
       this.ring.className = "stick";
@@ -168,6 +178,17 @@
         if (f.kind === "new" && Math.hypot(p.x - f.x0, p.y - f.y0) > SLOP) {
           f.kind = "drag";
           clearTimeout(f.timer);
+        }
+        // A drag that ran, stopped (back in the middle of its stick) and
+        // still: a hold to come. (Not one only flicking: it never ran.)
+        if (this.opts.hold && f.kind === "drag" && f === this.move) {
+          const run = moving(p.x - f.ox, this.opts.across ? 0 : p.y - f.oy);
+          f.ran = f.ran || run;
+          if (run || !f.ran || !f.timer || Math.hypot(p.x - f.hx, p.y - f.hy) > SLOP) {
+            clearTimeout(f.timer);
+            f.timer = run || !f.ran ? null : setTimeout(() => this._hold(f), HOLD_T * 1000);
+            [f.hx, f.hy] = [p.x, p.y];
+          }
         }
         // Past full tilt, the stick follows the finger.
         if (this.opts.across) f.oy = p.y; // (only ever across)
@@ -242,7 +263,7 @@
 
     // A finger still for HOLD_T: the button's held.
     _hold(f) {
-      if (!this.on || f.kind !== "new" || ![...this.fingers.values()].includes(f)) return;
+      if (!this.on || (f.kind !== "new" && f.kind !== "drag") || ![...this.fingers.values()].includes(f)) return;
       f.kind = "hold";
       this.downAt = now();
       buzz(12);
@@ -262,6 +283,8 @@
         this.pulse = false;
         this.swipe = null;
         this.downAt = -Infinity;
+        this.airTap = -Infinity;
+        this.muted = false;
       }
       this._draw();
     }
@@ -291,7 +314,16 @@
         x /= len;
         y /= len;
       }
-      const button = !!hold || this.pulse || now() - this.downAt < (this.opts.minHold || 0) || this.keys.has("Space");
+      let touch = !!hold || this.pulse || now() - this.downAt < (this.opts.minHold || 0);
+      if (this.opts.airborne) {
+        // In the air a finger's button waits: a tap till you land, a hold till it lifts.
+        const air = this.opts.airborne();
+        if (touch && air && this.pulse) this.airTap = now();
+        if (touch && (air || this.muted)) (this.muted = true), (touch = false);
+        if (!hold) this.muted = false;
+        if (!air && !touch && !this.muted && now() - this.airTap < AIR_TAP_T) (touch = true), (this.airTap = -Infinity);
+      }
+      const button = touch || this.keys.has("Space");
       this.pulse = false;
       return { x, y, button: !this.opts.swipe && button };
     }

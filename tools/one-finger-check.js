@@ -14,6 +14,11 @@
 //   royale   run, lift, come back down and hold, let go: a charged jump
 //            that goes on the way you ran
 //   bunch    shuffle, lift, tap: a lunge the way you went
+//   royale   run, stop (back to the middle) and hold, let go: a charged jump
+//   royale   flick up, then a tap in the air just before landing: no
+//            pound, a jump as it lands
+//   bigapple as royale's (its rules are Branch Climber's), and a flick
+//            down in the air pounds
 //
 // No server needed. Each game's round is held before it starts (the
 // others out of the way), your apple put back in its place before each.
@@ -24,7 +29,7 @@
 const path = require("path");
 const { sleep, log, serve, chrome, tab, checker } = require("./browser");
 
-const GAMES = process.argv.slice(2).length ? process.argv.slice(2) : ["timber", "royale", "bunch"];
+const GAMES = process.argv.slice(2).length ? process.argv.slice(2) : ["timber", "royale", "bunch", "bigapple"];
 const SHOTS = process.env.SHOTS;
 
 // A single finger's strokes in legs ({ dx, dy, ms, steps }, or { up: ms }
@@ -115,7 +120,29 @@ const GAME = {
       const r = royale.round;
       window.__trace = [];
       const step = r.step;
-      r.step = function (...a) { const out = step.apply(this, a); const c = royale.views[royale.humanIdx].core; __trace.push({ x: c.x, y: c.y, vy: c.vy, v: Math.abs(c.vx), vx: c.vx, grounded: c.grounded, charge: c.charge, jump: !c.grounded }); return out; };
+      r.step = function (...a) { const out = step.apply(this, a); const c = royale.views[royale.humanIdx].core; __trace.push({ x: c.x, y: c.y, vy: c.vy, v: Math.abs(c.vx), vx: c.vx, grounded: c.grounded, charge: c.charge, pounding: c.pounding, jump: !c.grounded }); return out; };
+      return true;
+    })()`,
+  },
+  bigapple: {
+    open: async (t) => {
+      await t.run(`document.querySelector('#games [data-game="bigapple"]').click()`);
+      await t.until(`window.bigApple && bigApple.state === "play" && bigApple.stick.on`, "Big Apple practice, the round on", 60);
+    },
+    // The Big Apple resting where it is, the others idle off to the right
+    // on the ground.
+    hold: `(() => {
+      const r = bigApple.round;
+      r._nextAttack = function () { this.attack = { ...this.attack, kind: "rest", t0: this.t, x0: this.attack.x1, f0: this.attack.f1, n: 0, tele: 0, rest: 1e9, v: 0 }; };
+      r._nextAttack();
+      r.apples.slice(1).forEach((a, i) => Object.assign(a, { bot: false, x: 9 + 0.2 * i, y: 5, vx: 0, vy: 0, grounded: false }));
+      return true;
+    })()`,
+    trace: `(() => {
+      const r = bigApple.round;
+      window.__trace = [];
+      const step = r.step;
+      r.step = function (...a) { const out = step.apply(this, a); const c = r.apples[0]; __trace.push({ x: c.x, y: c.y, vy: c.vy, v: Math.abs(c.vx), vx: c.vx, grounded: c.grounded, pounding: c.pounding, jump: !c.grounded }); return out; };
       return true;
     })()`,
   },
@@ -125,6 +152,7 @@ const HOME = {
   timber: `(() => { const a = royale.solo.round.apples[0]; Object.assign(a, { x: -12, z: 0, vx: 0, vz: 0, y: 0, vy: 0, grounded: true, want: Infinity }); return true; })()`,
   bunch: `(() => { const a = royale.solo.round.apples.find((a) => a.who === 0); Object.assign(a, { x: -4, z: 0, vx: 0, vz: 0 }); return true; })()`,
   royale: `(() => { const c = royale.views[royale.humanIdx].core; c.x = -12; return c.grounded; })()`,
+  bigapple: `(() => { const a = bigApple.round.apples[0]; if (a.y > 1.2) Object.assign(a, { y: 1.2, vy: 0, grounded: false, standingBranch: null }); a.x = -10; return a.grounded && a.y < 1; })()`,
 };
 
 (async () => {
@@ -190,20 +218,31 @@ const HOME = {
         check(!!tl && run0 >= 0 && slowest > 0.9 * SPEED, `timber: tilting, a tap hops and the run never slows (slowest ${slowest.toFixed(1)} u/s once running)`);
       }
 
-      if (game === "royale") {
+      if (game === "royale" || game === "bigapple") {
         const flick = await play("run, flick up without lifting", () => finger(t, mid, [run, { hold: 300 }, { dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 1000 }]), 300);
         const lf = landing(flick);
-        check(!!lf, `royale: a flick up mid-drag jumps`);
-        if (lf) check(flick.slice(lf.at - 5, lf.at + 40).every((s) => s.vx > 6), `royale: …and runs on as it was, through the jump (slowest ${Math.min(...flick.slice(lf.at - 5, lf.at + 40).map((s) => s.vx)).toFixed(1)} u/s)`);
+        check(!!lf, `${game}: a flick up mid-drag jumps`);
+        if (lf) check(flick.slice(lf.at - 5, lf.at + 40).every((s) => s.vx > 6), `${game}: …and runs on as it was, through the jump (slowest ${Math.min(...flick.slice(lf.at - 5, lf.at + 40).map((s) => s.vx)).toFixed(1)} u/s)`);
         const tap = await play("run, lift, tap", () => finger(t, mid, [run, { hold: 300 }, { up: 70 }, { hold: 80 }]), 1700);
         const lt = landing(tap);
-        check(!!lt, `royale: run, lift and tap jumps`);
-        if (lt) check(tap.slice(lt.at + 2, lt.at + 25).every((s) => s.vx > 5), `royale: …and runs on in the air (slowest ${Math.min(...tap.slice(lt.at + 2, lt.at + 25).map((s) => s.vx)).toFixed(1)} u/s)`);
+        check(!!lt, `${game}: run, lift and tap jumps`);
+        if (lt) check(tap.slice(lt.at + 2, lt.at + 25).every((s) => s.vx > 5), `${game}: …and runs on in the air (slowest ${Math.min(...tap.slice(lt.at + 2, lt.at + 25).map((s) => s.vx)).toFixed(1)} u/s)`);
         const charge = await play("run, lift, hold, let go", () => finger(t, mid, [run, { hold: 300 }, { up: 70 }, { hold: 700 }]), 2000);
         const lc = landing(charge);
         const top = Math.max(...charge.map((s) => s.vy));
-        check(!!lc && top > 12 * 1.3, `royale: a hold charges and launches higher (${top.toFixed(1)} up, a plain jump's 12)`);
-        if (lc) check(charge.slice(lc.at + 2, lc.at + 25).every((s) => s.vx > 5), `royale: …and goes on the way you ran (slowest ${Math.min(...charge.slice(lc.at + 2, lc.at + 25).map((s) => s.vx)).toFixed(1)} u/s in the air)`);
+        check(!!lc && top > 12 * 1.3, `${game}: a hold charges and launches higher (${top.toFixed(1)} up, a plain jump's 12)`);
+        if (lc) check(charge.slice(lc.at + 2, lc.at + 25).every((s) => s.vx > 5), `${game}: …and goes on the way you ran (slowest ${Math.min(...charge.slice(lc.at + 2, lc.at + 25).map((s) => s.vx)).toFixed(1)} u/s in the air)`);
+        const stop = await play("run, stop, hold, let go", () => finger(t, mid, [run, { hold: 300 }, { dx: -56, dy: 0, ms: 150, steps: 5 }, { hold: 800 }]), 2000); // (back STICK_R: the stick followed the finger past it)
+        const ts = Math.max(...stop.map((s) => s.vy));
+        check(!!landing(stop) && ts > 12 * 1.3, `${game}: a drag stopped and held charges (${ts.toFixed(1)} up, a plain jump's 12)`);
+        const regrip = await play("flick up, tap in the air", () => finger(t, mid, [{ dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 1000 }, { up: 60 }, { hold: 60 }]), 1800);
+        const hops = regrip.filter((s, i) => i && s.jump && !regrip[i - 1].jump).length;
+        check(!regrip.some((s) => s.pounding), `${game}: a tap in the air doesn't pound`);
+        check(hops === 2, `${game}: …it jumps again as it lands (${hops} jumps)`);
+        if (game === "bigapple") {
+          const pound = await play("flick up, then down in the air", () => finger(t, mid, [{ dx: 0, dy: -60, ms: 50, steps: 3 }, { hold: 250 }, { dx: 0, dy: 120, ms: 60, steps: 3 }]), 1200);
+          check(pound.some((s) => s.pounding), `bigapple: a flick down in the air pounds`);
+        }
       }
 
       if (game === "bunch") {

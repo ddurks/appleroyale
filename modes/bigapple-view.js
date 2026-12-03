@@ -16,8 +16,8 @@
 
   const NAME = "big apple";
   const HOW_TO = "the big apple wants you squashed!\nget out from under its pounce, hop its shockwaves,\nhold to jump up a branch or over its roll";
-  const KEYS = "A/D or arrows to move · Space: tap to hop, hold to jump higher";
-  const GESTURES = "drag to move · tap to hop · hold and let go to jump high"; // on a touch screen (arena3d.js Stick)
+  const KEYS = "A/D or arrows to move · Space: tap to hop, hold to jump higher, in the air to pound";
+  const GESTURES = "drag to move · tap or flick up to hop\nhold and let go to jump high · swipe down to pound"; // on a touch screen (arena3d.js Stick)
   const { GO_T, OVER_WAIT } = PARTY3D.T;
   // Seen nearly flat, as Branch Climber is (its camera's orthographic; this
   // one's narrow, so the shared shake and fall-in still work).
@@ -58,6 +58,7 @@
   const GRASS_PER = 110; // blades to a unit of ground each way
   const GRASS_MOST = 40000;
   const GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
+  const GRASS_BACK = 1.2; // …from this far behind them
   const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
   // The telegraphs: a shade, as Timber!'s falling trees cast, deepening as
   // the moment nears.
@@ -76,7 +77,23 @@
       Object.assign(this, makeScene(engine));
       this.state = "lobby"; // lobby (the 3-2-1, everyone falling in) → play → over; left, once you've gone
       this.camFx = new CamFx();
-      this.stick = new Stick(canvas, { hold: true, across: true });
+      // As Branch Climber's (royale.js): a flick up on a branch jumps, one
+      // down in the air pounds, the drag going on as it was; a finger in the
+      // air never pounds.
+      this.stick = new Stick(canvas, {
+        hold: true,
+        across: true,
+        airborne: () => {
+          const a = this.round && this.round.apples[0];
+          return !!a && !a.grounded && !(a.coyote > 0);
+        },
+        onFlick: (dir) => {
+          const a = this.round && this.round.apples[0];
+          const onBranch = a && (a.grounded || a.coyote > 0);
+          if (a && (dir > 0 ? onBranch : !onBranch)) this.flicked = true;
+        },
+      });
+      this.flicked = false;
       this.clock = 0;
       this.acc = 0;
       this.fallT = 0;
@@ -98,6 +115,11 @@
       this._buildMarks();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
       this._buildBoss(apple);
+      // The eyes after the animations (they override the animated bones).
+      scene.onAfterAnimationsObservable.add(() => {
+        const dt = this.engine.getDeltaTime() / 1000;
+        for (const v of this.apples) if (!v.out) v.gait.eyes(dt, this.round.apples[v.i]);
+      });
       this.canvas.addEventListener("pointerdown", () => this._again());
       window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
@@ -199,8 +221,9 @@
     }
 
     // Grass, as Branch Climber's lobby's (royale.js _buildLobby): in front
-    // of the apples, tips as high as the ground they stand on (as this
-    // camera sees it, looking down a little: a blade nearer, higher), so
+    // of the apples, tips as high as the ground the row behind them stands
+    // on (as this camera sees it, looking down a little: a blade nearer,
+    // higher; none of the green between showing), so
     // the apples stand in it, lower blades nearer so they overlap as a
     // lawn does; behind them a row on the top of the green. It doesn't
     // part round the apples (they're in it). Sown again for a new shape of
@@ -214,13 +237,16 @@
       const cam = this.camera.position;
       const blades = new Float32Array(16 * (count + behind));
       for (let i = 0; i < behind; i++) {
-        Grass.blade(blades, count + i, (2 * Math.random() - 1) * reach, -0.05, 1.2 + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), APPLE_BODY * (0.4 + 0.27 * Math.random()));
+        Grass.blade(blades, count + i, (2 * Math.random() - 1) * reach, -0.05, GRASS_BACK + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), APPLE_BODY * (0.4 + 0.27 * Math.random()));
       }
       for (let i = 0; i < count; i++) {
-        const tall = 0.6 + 0.6 * Math.random();
         const down = Math.random(); // 0 just under the top of the green, 1 at the bottom of the view
         const z = -1.2 - 1.3 * down;
-        const root = -tall - down * Math.max(0, depth + 0.2 - tall) + (cam.y * z) / cam.z; // (the ground's front edge, as seen from here at z)
+        // The top ones up to where the row behind stands, as seen from
+        // here at z (no green between them): taller by as much.
+        const tip = cam.y + (cam.y * (z - cam.z)) / (cam.z - GRASS_BACK);
+        const tall = 0.6 + 0.6 * Math.random() + Math.max(0, tip);
+        const root = tip - tall - down * Math.max(0, depth + 0.2 - tall);
         Grass.blade(blades, i, (2 * Math.random() - 1) * reach, root, z, 0.14 + 0.1 * Math.random(), tall);
       }
       this.grass = new Grass(this.scene, blades);
@@ -312,12 +338,13 @@
     // An apple: the model (squashed from its feet, as the rules squash it),
     // its own face, its shadow; yours with the yellow cone over it.
     _addApple(container, i) {
-      const rig = rigApple(this.scene, container, "ba", i);
+      const rig = rigApple(this.scene, container, "ba", i, { yaw: false, idle: false }); // (facing you, as Branch Climber's)
       const v = {
         i, ...rig,
+        gait: new AppleGait(rig.inst),
         face: new Face(rig.root, this.faces, `baFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`baShadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
-        px: 0, pz: 0, py: 0, turn: 0, hurt: 0, out: false, flat: -1,
+        px: 0, pz: 0, py: 0, hurt: 0, out: false, flat: -1,
       };
       if (i === 0) v.cone = youCone(this.scene, v.node);
       return v;
@@ -410,7 +437,7 @@
       paintOffline(this.apples);
       this.apples.forEach((v) => {
         const a = this.round.apples[v.i];
-        Object.assign(v, { px: a.x, py: a.y, pz: 0, prevX: a.x, prevY: a.y, hurt: 0, out: false, flat: -1, turn: -0.5 * a.facing });
+        Object.assign(v, { px: a.x, py: a.y, pz: 0, prevX: a.x, prevY: a.y, hurt: 0, out: false, flat: -1 });
         v.node.setEnabled(true);
         v.shadow.setEnabled(true);
         v.face.set(null);
@@ -437,6 +464,13 @@
 
     // ─── A frame ─────────────────────────────────────────────────────
 
+    // Your stick for a step, a flick a press of the button (one step's).
+    read() {
+      const s = this.stick.read();
+      if (this.flicked) (s.button = true), (this.flicked = false);
+      return s;
+    }
+
     _update(dt) {
       this.clock += dt;
       this.fallT += dt;
@@ -448,7 +482,7 @@
         this.acc += dt;
         while (this.acc >= DT) {
           this.acc -= DT;
-          const s = this.stick.read();
+          const s = this.read();
           for (const v of this.apples) (v.prevX = r.apples[v.i].x), (v.prevY = r.apples[v.i].y);
           r.step(this.state === "play" ? [{ x: s.x, z: s.y, button: s.button }] : []);
           this._events();
@@ -542,9 +576,8 @@
         return;
       }
       v.node.position.set(x, y, 0);
-      // Turned three quarters the way it's going, its face to the camera.
-      v.turn += (-0.75 * a.facing - v.turn) * (1 - Math.exp(-10 * dt));
-      v.yaw.rotation.y = v.turn;
+      // Facing you, hopping as it goes (its eyes the way: _init).
+      v.gait.walk(a);
       v.squash.scaling.set(a.scaleX, a.scaleY, a.scaleX);
       // Its shadow on the branch under it.
       v.shadow.position.set(x, floor + 0.03, 0.3);

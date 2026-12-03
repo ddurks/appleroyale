@@ -401,7 +401,7 @@ function paintApple(node, i) {
 // An apple for a party game, as Royale's: the model under a node placed
 // (`${name}${i}`), turned (yaw, unless `yaw` is false), leaned and squashed
 // (from its feet), its animations stopped and, with `idle`, its idle
-// playing from somewhere in it. → { node, yaw, lean, squash, root, body, red }.
+// playing from somewhere in it. → { node, yaw, lean, squash, root, body, red, inst }.
 function rigApple(scene, container, name, i, { yaw = true, idle = true } = {}) {
   const node = new BABYLON.TransformNode(`${name}${i}`, scene);
   const turn = yaw ? new BABYLON.TransformNode(`${name}Yaw${i}`, scene) : null;
@@ -420,7 +420,85 @@ function rigApple(scene, container, name, i, { yaw = true, idle = true } = {}) {
     playing.goToFrame(playing.from + Math.random() * (playing.to - playing.from));
   }
   const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
-  return { node, yaw: turn, lean, squash, root, body, red: body.material };
+  return { node, yaw: turn, lean, squash, root, body, red: body.material, inst };
+}
+
+// How Branch Climber's apples go (royale-views.js, Big Apple's too), from
+// a core.js apple: facing the camera, the hop clips while it goes along a
+// branch (left or right as it faces), else idle; its eyes the way it faces,
+// up as it rises and down as it falls. `inst`, its instantiated model.
+// walk(a) after each step's pose; eyes(dt, a) after the animations (they
+// override the animated eye bones).
+const GAIT_BLEND = 0.15; // per-frame blend weight step between clips (~0.1s)
+const EYE_MAX_YAW = 0.32;
+const EYE_MAX_PITCH = 0.22;
+const EYE_LERP = 7;
+
+class AppleGait {
+  constructor(inst) {
+    this.anims = {};
+    this.current = "";
+    for (const ag of inst.animationGroups) {
+      ag.stop();
+      // Ease between clips instead of cutting: the jump clip ends with the
+      // body raised, so a hard switch to idle on landing snapped it down.
+      for (const ta of ag.targetedAnimations) {
+        ta.animation.enableBlending = true;
+        ta.animation.blendingSpeed = GAIT_BLEND;
+      }
+      const n = ag.name.toLowerCase();
+      if (n.includes("jump")) this.anims.jump = ag;
+      else if (n.includes("idle")) this.anims.idle = ag;
+      else if (n.includes("001") || n.includes("right")) this.anims.moveR = ag;
+      else if (n.includes("move") || n.includes("left") || n.includes("walk") || n.includes("run")) this.anims.moveL = ag;
+    }
+    // Each apple's idle its own, so they don't all breathe in unison.
+    this.idlePhase = Math.random();
+    this.idleSpeed = 1.8 + Math.random() * 0.5;
+    this.play("idle");
+    const bones = inst.skeletons.length ? inst.skeletons[0].bones : [];
+    const eye = (name) => bones.find((b) => b.name === name)?.getTransformNode() || null;
+    this.eyeL = eye("eyeball.l");
+    this.eyeR = eye("eyeball.r");
+    this.eyeLRest = this.eyeL?.rotationQuaternion?.clone() ?? null;
+    this.eyeRRest = this.eyeR?.rotationQuaternion?.clone() ?? null;
+    this.yaw = this.pitch = 0;
+  }
+
+  play(key) {
+    if (this.current === key) return;
+    const ag = this.anims[key];
+    if (!ag) return;
+    for (const k in this.anims) this.anims[k] && this.anims[k].stop();
+    ag.start(true);
+    if (key === "moveL" || key === "moveR") ag.speedRatio = 4;
+    else if (key === "idle") {
+      ag.speedRatio = this.idleSpeed;
+      ag.goToFrame(ag.from + this.idlePhase * (ag.to - ag.from));
+    } else ag.speedRatio = 2;
+    this.current = key;
+  }
+
+  // The clip for now: hopping as it goes (its own way, knockback aside); in
+  // the air the squash spring does the jump pose.
+  walk(a) {
+    const vx = a.vx - (a.bounceVx || 0);
+    if (!a.grounded) this.play("idle");
+    else if (!(a.jumpWindup > 0)) this.play(Math.abs(vx) > 0.1 ? (a.facing > 0 ? "moveR" : "moveL") : "idle");
+  }
+
+  eyes(dt, a) {
+    if (!this.eyeL && !this.eyeR) return;
+    let pitch = 0;
+    if (a.vy < -1) pitch = EYE_MAX_PITCH * Math.min(1, Math.abs(a.vy) / 8);
+    else if (a.vy > 1) pitch = -EYE_MAX_PITCH * 0.6;
+    const f = 1 - Math.exp(-EYE_LERP * dt);
+    this.yaw += (a.facing * EYE_MAX_YAW - this.yaw) * f;
+    this.pitch += (pitch - this.pitch) * f;
+    const gaze = BABYLON.Quaternion.FromEulerAngles(this.pitch, this.yaw, 0);
+    if (this.eyeL && this.eyeLRest) this.eyeL.rotationQuaternion = gaze.multiply(this.eyeLRest);
+    if (this.eyeR && this.eyeRRest) this.eyeR.rotationQuaternion = gaze.multiply(this.eyeRRest);
+  }
 }
 
 // The yellow cone over yours, point down, drawn over everything so it's

@@ -1,8 +1,9 @@
 // Apple Maze: tilt the phone (or arrows / WASD, or drag) to roll the apple
 // through a boxed maze into the basket, past holes in the floor. Hand-made
-// levels, then generated ones, bigger and with more holes.
+// levels, then generated ones, bigger and with more holes. The box stays
+// still on the screen, in the sky; only the apple feels the tilt.
 
-// Needs common.js, logo.js, grass.js, arena3d.js (Tilt), and isTouch from royale.js.
+// Needs common.js, logo.js, arena3d.js (Tilt), and isTouch from royale.js.
 
 (function () {
   "use strict";
@@ -152,7 +153,6 @@
   const WALL_H = 0.8; // the maze's walls, above the floor
   const RIM_H = 1.3; // the box's own
   const BOX_DEPTH = 1; // the box's sides, below the floor
-  const STAND = 0.7; // how far above the grass the box's bottom is
   const HOLE_R = 0.9; // the apple drops once its middle is this near a hole's
   const GOAL_R = 0.9; // …or into the basket
   const FLOOR_PX = 32; // the floor's picture, pixels a unit
@@ -171,7 +171,6 @@
   // level's start), the keys or a drag, eased over TILT_EASE seconds.
   const TILT_EASE = 0.1;
   const DRAG_PX = 70; // a drag this far tilts it all the way
-  const BOARD_TILT = 0.1; // how far the box is seen to tilt, radians
 
   const FALL_T = 0.7; // dropping down a hole
   const WON_WAIT = 0.6; // before a tap goes on to the next
@@ -180,6 +179,9 @@
   const FOV = 0.8;
   const PITCH = 1.35; // the camera, tipped down from level (radians)
   const HUD_PX = 78; // Menu and the time at the top of a portrait screen, kept clear
+  const CLOUD_Z = 3; // the clouds, behind the box, in its distances from the camera
+  const CLOUD_W = [2.5, 9]; // as royale.js's, for a view 26 tall
+  const CLOUD_SPEED = [0.35, 1.5];
 
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -401,14 +403,11 @@
       this.camera.minZ = 0.1;
       this.board = new BABYLON.TransformNode("box", scene);
 
-      this.ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 400, height: 400 }, scene);
-      this.ground.position.y = -BOX_DEPTH - STAND;
-      this.ground.material = Grass.soil(scene);
-      this.under = BABYLON.MeshBuilder.CreateGround("boxShadow", { width: 1, height: 1 }, scene);
-      this.under.position.y = this.ground.position.y + 0.02;
-      this.under.material = flatMaterial(scene, "boxShadowMat", "#000000");
-      this.under.material.alpha = 0.35;
-      this.under.material.disableLighting = true;
+      // The sky below the box: clouds drifting across the view, far behind it
+      // (in a frame turned as the camera is, its distance from the box a unit).
+      this.skyFrame = new BABYLON.TransformNode("sky", scene);
+      this.clouds = new Clouds(scene, { band: () => this.sky, z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.1 });
+      for (const c of this.clouds.clouds) c.mesh.parent = this.skyFrame;
 
       const bark = new BABYLON.Texture("./assets/bark.png", scene);
       this.rimMat = new BABYLON.StandardMaterial("rim", scene);
@@ -433,7 +432,9 @@
       this._bindInput();
       this.n = +store.get("maze.level", 0) || 0;
       this._load();
-      this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
+      this._fit();
+      this.clouds.scatter();
+      this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
       window.maze = this; // handy for debugging in the console
     }
@@ -536,14 +537,6 @@
       basket.parent = this.board;
       this.made.push(floor, tex, basket);
 
-      this.under.scaling.set(lv.w + 1, 1, lv.h + 1);
-      // Grass sown again when the box's size changes.
-      if (!this.grass || this.grassFor !== `${lv.w}x${lv.h}`) {
-        if (this.grass) this.grass.dispose();
-        this.grassFor = `${lv.w}x${lv.h}`;
-        const [hw, hh] = [lv.w / 2 + 0.3, lv.h / 2 + 0.3];
-        this.grass = Grass.field(scene, { y: this.ground.position.y, r0: Math.min(hw, hh), r1: Math.hypot(hw, hh) + 14, skip: (x, z) => Math.abs(x) < hw && Math.abs(z) < hh });
-      }
       this._fresh();
     }
 
@@ -652,13 +645,11 @@
 
     _update(dt) {
       this._fit();
-      this.grass.update(dt, 0.5);
+      this.clouds.update(dt);
       const want = this._wanted();
       const ease = 1 - Math.exp(-dt / TILT_EASE);
       this.tilt.x += (want.x - this.tilt.x) * ease;
       this.tilt.z += (want.z - this.tilt.z) * ease;
-      this.board.rotation.x = BOARD_TILT * this.tilt.z;
-      this.board.rotation.z = -BOARD_TILT * this.tilt.x;
 
       if (this.state === "intro") {
         this.intro.update(dt, new V3(this.lv.start.x, 0, this.lv.start.z), this.appleH);
@@ -668,7 +659,7 @@
           this.shadow.setEnabled(true);
           this.drop.start(0); // just the landing's squash
           this.state = "drop";
-          this._msg(isTouch() ? "Tilt to roll the apple\ninto the basket" : "Arrows or drag to tilt\nRoll into the basket");
+          this._msg(isTouch() ? "Tilt to roll the apple\ninto the basket" : "Arrows or drag to roll\nthe apple into the basket");
         }
       } else if (this.state === "drop") {
         if (this.drop.update(dt) === "ready") this._play();
@@ -835,6 +826,11 @@
       const cam = this.camera;
       cam.position.copyFrom(target.subtract(look.scale(dist)));
       cam.rotation.set(PITCH, yaw, 0);
+      this.skyFrame.position.copyFrom(cam.position);
+      this.skyFrame.rotation.copyFrom(cam.rotation);
+      this.skyFrame.scaling.setAll(dist);
+      const h = CLOUD_Z * Math.tan(FOV / 2); // the view's half-height, at the clouds
+      this.sky = { left: -h * aspect, right: h * aspect, bottom: -h, top: h, unit: h / 13 };
     }
   }
 

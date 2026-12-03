@@ -117,9 +117,10 @@ class InputManager {
     });
     window.addEventListener("keyup", (e) => this._key(e.code, false));
 
-    // The pad (arena3d.js Stick): drag to move, tap to jump (to pound in the
-    // air), hold to charge; a flick up jumps, one down pounds in the air,
-    // the drag going on as it was (steered only across). A tap or hold
+    // The pad (arena3d.js Stick): drag to move, tap to jump, hold (or stop
+    // a drag and hold) to charge; a flick up jumps, one down pounds in the
+    // air, the drag going on as it was (steered only across). A finger in
+    // the air never pounds (a tap there jumps as you land). A tap or hold
     // lifted from a run runs on through the jump. A touch also restarts a
     // finished round.
     const canvas = document.getElementById("renderCanvas");
@@ -127,6 +128,10 @@ class InputManager {
     this.stick = new Stick(canvas, {
       hold: true,
       across: true,
+      airborne: () => {
+        const a = this.you();
+        return !!a && !a.grounded && !(a.coyote > 0);
+      },
       onFlick: (dir) => {
         const a = this.you();
         const onBranch = a && (a.grounded || a.coyote > 0);

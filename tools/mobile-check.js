@@ -122,7 +122,10 @@ const LOOK = (selectors) => `(() => {
     const p1 = await t.run(me);
     check(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 0.5, `match: a drag steers your apple (moved ${Math.hypot(p1[0] - p0[0], p1[1] - p0[1]).toFixed(2)})`);
     await tap("#menuBtn");
-    await t.until("royale.state === 'title' && !royale.online", "back to the title from the match", 15);
+    await t.until("royale.state === 'select' && !royale.online", "back to the multiplayer screen from the match", 15);
+    await screen("multiplayer again", ['#games [data-game="back"]']);
+    await tap('#games [data-game="back"]');
+    await t.until("royale.state === 'title'", "back to the title", 15);
     await sleep(1000);
     await screen("title again", ['#title [data-act="multi"]', '#title [data-act="single"]']);
     check(!t.errors.length, `no errors in the console${t.errors.length ? `: ${t.errors.join(" ; ")}` : ""}`);

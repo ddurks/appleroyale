@@ -7,18 +7,11 @@
 // Loaded before royale.js; shares its top-level scope (the constants these
 // read run only once the page is up). Needs common.js and core.js.
 
-const ANIM_BLEND_SPEED = 0.15; // per-frame blend weight step between clips (~0.1s)
-
 // Faces (common.js FACES) swapped on the face decal to match the moment.
 const FACE_HURT_TIME = 0.7; // grimace this long after being stomped
 const FACE_DANGER = 4; // frown within this of the bottom of the screen
 const FACE_TOP = 7; // elated within this of the top of the screen
 const FACE_MIN_HOLD = 0.15; // keep a face at least this long (no flicker)
-
-// Eyes glance toward the direction of travel.
-const EYE_MAX_YAW = 0.32;
-const EYE_MAX_PITCH = 0.22;
-const EYE_LERP = 7;
 
 const INDICATOR_Y = 2.2; // "you" arrow rest height (well above the stem)
 const YOU_TILT = -0.75; // radians the cone tips its base toward the camera (as the 3D games look down on theirs)
@@ -86,9 +79,6 @@ class AppleView {
     this.faceHeld = 0;
     this.hurt = 0;
 
-    this.anims = {};
-    this.currentAnim = "";
-
     // Previous core step (for interpolation)
     const a = this.core;
     this.prevX = a.x;
@@ -144,44 +134,7 @@ class AppleView {
     this.faceSwap = new Face(this.root, this.game.faceTextures, `face${this.index}`);
     this.paint();
 
-    for (const ag of inst.animationGroups) {
-      ag.stop();
-      // Ease between clips instead of cutting: the jump clip ends with the
-      // body raised, so a hard switch to idle on landing snapped it down.
-      for (const ta of ag.targetedAnimations) {
-        ta.animation.enableBlending = true;
-        ta.animation.blendingSpeed = ANIM_BLEND_SPEED;
-      }
-      const n = ag.name.toLowerCase();
-      if (n.includes("jump")) this.anims.jump = ag;
-      else if (n.includes("idle")) this.anims.idle = ag;
-      else if (n.includes("001") || n.includes("right")) this.anims.moveR = ag;
-      else if (
-        n.includes("move") ||
-        n.includes("left") ||
-        n.includes("walk") ||
-        n.includes("run")
-      )
-        this.anims.moveL = ag;
-    }
-    // Desync each apple's idle so they don't all breathe in unison.
-    this.idlePhase = Math.random();
-    this.idleSpeed = 1.8 + Math.random() * 0.5;
-    this._play("idle");
-
-    // Eye bones (updateEyes).
-    this.eyeL = this.eyeR = null;
-    if (inst.skeletons.length) {
-      const sk = inst.skeletons[0];
-      const bL = sk.bones.find((b) => b.name === "eyeball.l");
-      const bR = sk.bones.find((b) => b.name === "eyeball.r");
-      if (bL) this.eyeL = bL.getTransformNode();
-      if (bR) this.eyeR = bR.getTransformNode();
-    }
-    this.eyeLRest = this.eyeL?.rotationQuaternion?.clone() ?? null;
-    this.eyeRRest = this.eyeR?.rotationQuaternion?.clone() ?? null;
-    this.eyeYaw = 0;
-    this.eyePitch = 0;
+    this.gait = new AppleGait(inst); // (its clips and its eyes, common.js)
 
     // "You" marker: the 3D games' cone (common.js youCone), bobbing, tipped
     // toward this side-on camera as theirs is seen from above.
@@ -193,21 +146,6 @@ class AppleView {
       this.indicator = cone;
     }
 
-  }
-
-  _play(key, loop = true) {
-    if (this.currentAnim === key) return;
-    const ag = this.anims[key];
-    if (!ag) return;
-    for (const k in this.anims) this.anims[k] && this.anims[k].stop();
-    ag.start(loop);
-    if (key === "moveL" || key === "moveR") ag.speedRatio = 4;
-    else if (key === "idle") {
-      ag.speedRatio = this.idleSpeed || 2;
-      ag.goToFrame(ag.from + (this.idlePhase || 0) * (ag.to - ag.from));
-    } else if (key === "jump") ag.speedRatio = 2;
-    else ag.speedRatio = 1;
-    this.currentAnim = key;
   }
 
   // Draw at `alpha` of the way from the previous core step to the current one.
@@ -224,15 +162,7 @@ class AppleView {
       this.indicator.position.y = INDICATOR_Y + Math.sin(this.game.t * 4) * 0.18;
     }
 
-    // Animation: walk clips follow the intended direction (knockback aside);
-    // in the air the squash spring does the jump pose.
-    const vx = a.vx - a.bounceVx;
-    if (a.grounded && a.jumpWindup <= 0) {
-      if (Math.abs(vx) > 0.1) this._play(a.facing > 0 ? "moveR" : "moveL");
-      else this._play("idle");
-    } else if (!a.grounded) {
-      this._play("idle");
-    }
+    if (this.gait) this.gait.walk(a);
 
     if (this.squashNode) {
       const s = lerp(this.prevSquish, a.squish);
@@ -265,23 +195,11 @@ class AppleView {
     this.faceHeld = 0;
     this.faceSwap.set(name === "default" ? null : name);
   }
-  // Rotate the eyeballs toward the direction of travel. Runs after the
-  // animation pass so it overrides the animated bone pose.
+  // The eyes the way it goes. Runs after the animation pass so it
+  // overrides the animated bone pose.
   updateEyes(dt) {
     const a = this.core;
-    if (!a.alive || (!this.eyeL && !this.eyeR)) return;
-    const targetYaw = a.facing * EYE_MAX_YAW;
-    let targetPitch = 0;
-    if (a.vy < -1) targetPitch = EYE_MAX_PITCH * Math.min(1, Math.abs(a.vy) / 8);
-    else if (a.vy > 1) targetPitch = -EYE_MAX_PITCH * 0.6;
-
-    const f = 1 - Math.exp(-EYE_LERP * dt);
-    this.eyeYaw += (targetYaw - this.eyeYaw) * f;
-    this.eyePitch += (targetPitch - this.eyePitch) * f;
-
-    const gaze = BABYLON.Quaternion.FromEulerAngles(this.eyePitch, this.eyeYaw, 0);
-    if (this.eyeL && this.eyeLRest) this.eyeL.rotationQuaternion = gaze.multiply(this.eyeLRest);
-    if (this.eyeR && this.eyeRRest) this.eyeR.rotationQuaternion = gaze.multiply(this.eyeRRest);
+    if (a.alive && this.gait) this.gait.eyes(dt, a);
   }
 
   // Stomped on: grimace, and shake the screen if it's you.

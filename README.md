@@ -88,8 +88,9 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
 - On touch screens (or with a mouse), no buttons: the whole view is the
   pad, as in every game in the tree (`Stick` in `arena3d.js`). Drag
   anywhere to move (the stick is where the thumb landed, and follows it
-  past full speed); tap to jump (pound in the air); hold still to charge,
-  let go to launch; flick up to jump, down to pound. A charge fills a ring
+  past full speed); tap to jump; hold still (or stop a drag and hold) to
+  charge, let go to launch; flick up to jump, down to pound. A finger in
+  the air never pounds: a tap there jumps as you land. A charge fills a ring
   round your apple. A tap also restarts. Portrait phones zoom out so the
   whole field is visible.
 - **Tilt** (at the top in a lobby or a round, touch screens only; one
@@ -307,7 +308,8 @@ another model exported over it just works.
 
 `maze.js` (**Maze** under single player): your apple in a wooden box, a
 maze of low walls with holes in the floor, seen from above. Tilt the phone
-to roll it into the basket; the box tips as you do. The tilt (`Tilt` in
+to roll it into the basket; the box stays still on the screen, over a sky
+of drifting clouds, and only the apple feels the tilt. The tilt (`Tilt` in
 `arena3d.js`, whatever the drag/tilt setting) tips from how the phone is
 held as each level starts; iOS is asked for it by the tap that starts the
 game. Without a tilt sensor: the arrow keys or WASD, or drag on the

@@ -50,6 +50,8 @@
       cap(r.apples[0]);
     },
 
+    input: (d) => d.mode.read(),
+
     event: (d, e) => d.mode.round.events.push(e),
 
     mirror(d, s0, s1, f) {
