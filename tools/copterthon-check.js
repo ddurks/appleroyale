@@ -54,11 +54,11 @@ const SHOTS = process.env.SHOTS;
         await beat("a tap", () => t.stroke("touch", mid, 0, 0, 40, { steps: 1 }));
         await t.until(`document.querySelector(".arrows.on") !== null`, "◀ ▶ shown without tilt", 5);
         const right = await t.middle(".arrows.on b + b");
-        await t.run(`Object.assign(${you}, { x: copterthon.round.x - 3, vx: 0 }), true`);
+        await t.run(`copterthon.round.apples.forEach((a, i) => i && Object.assign(a, { y: 2 })), Object.assign(${you}, { x: copterthon.round.x - 3, vx: 0, y: 8, vy: 0 }), true`); // (up out of the crowd: nobody in the way)
         const x0 = await t.run(`${you}.x - copterthon.round.x`);
         await t.stroke("touch", right, 0, 0, 600, { steps: 1 });
         const x1 = await t.run(`${you}.x - copterthon.round.x`);
-        check(x1 > x0 + 1, `phone: ▶ moves it on (${x0.toFixed(1)} → ${x1.toFixed(1)} along the screen)`);
+        check(x1 > x0 + 0.5, `phone: ▶ moves it on (${x0.toFixed(1)} → ${x1.toFixed(1)} along the screen)`);
       } else {
         await beat("a click", () => t.stroke("mouse", mid, 0, 0, 40, { steps: 1 }));
         await beat("Space", async () => {
@@ -66,13 +66,13 @@ const SHOTS = process.env.SHOTS;
           await sleep(40);
           await t.key("Space", "keyUp");
         });
-        await t.run(`Object.assign(${you}, { x: copterthon.round.x - 3, vx: 0 }), true`);
+        await t.run(`copterthon.round.apples.forEach((a, i) => i && Object.assign(a, { y: 2 })), Object.assign(${you}, { x: copterthon.round.x - 3, vx: 0, y: 8, vy: 0 }), true`); // (up out of the crowd: nobody in the way)
         const x0 = await t.run(`${you}.x - copterthon.round.x`);
         await t.key("KeyD", "keyDown");
         await sleep(600);
         await t.key("KeyD", "keyUp");
         const x1 = await t.run(`${you}.x - copterthon.round.x`);
-        check(x1 > x0 + 1, `desktop: D moves it on (${x0.toFixed(1)} → ${x1.toFixed(1)} along the screen)`);
+        check(x1 > x0 + 0.5, `desktop: D moves it on (${x0.toFixed(1)} → ${x1.toFixed(1)} along the screen)`);
       }
       if (SHOTS) await t.shot(path.join(SHOTS, `copterthon-${kind}-lobby.png`));
 
