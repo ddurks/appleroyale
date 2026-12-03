@@ -91,7 +91,11 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   never steers). Tilt needs https (iOS asks as a game is picked); without
   it, ◀ ▶ in the bottom left steer, one thumb sliding across them. A
   charge fills a ring round your apple. A tap also restarts. Portrait
-  phones zoom out so the whole field is visible.
+  phones zoom out so the whole field is visible, the play in the middle
+  of the screen: under it the lobby's grass on down the screen, bigger
+  the lower (nearer) it is, under ◀ ▶ and kept under the floor as the
+  round climbs; over it the sky's fog, thick a few units over the ceiling
+  (`_buildTall` in `royale.js`).
 - Bounce into another apple → you bounce off each other.
 - Land on another apple's **head** → you bounce up and they get squished flat
   and knocked down. Ground-pound onto a head for a harder knockdown.
@@ -112,9 +116,9 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   words: a golden apple on a low block of wood with gold plaques engraved
   "apple royale", turning in a gold glow under the title's "apple royale"
   (`Trophy` in `royale.js`).
-- In a local game the solid top is the top of your screen, however tall
-  (the core's `ceiling` option); online it's the server's, the same height
-  for everyone, which on a portrait phone is about half-way up.
+- The solid top is the top of the play, `VIEW_HEIGHT` over the floor
+  (the core's `ceiling`): the top of the screen on a wide one, where the
+  fog starts on a portrait phone; online the server's, the same.
 - Faces react: grimace when stomped, yell while pounding, frown near the
   bottom of the screen, "o" while rising, grin near the top.
 - The screen shakes when you're stomped on, thumps when you stomp, and
