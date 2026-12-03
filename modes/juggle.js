@@ -454,7 +454,15 @@
   const STATES = ["play", "out"];
   const ME = ["x", "y", "vx", "vy", "a", "w"];
 
-  const Rules = { Round, DT, N, LEAD, LEFT, RIGHT, FLOOR, TOP, R, BR, LIFT, BUMP_V_MAX, G, HARD_T, LEVELS, gravityAt, mulberry32, fingerprint, STATES, ME };
+  // Online, where your bumper's held goes as the other games' stick does
+  // (each part -1..1): x across the box, y over the bumper's reach (as
+  // _hold keeps it). The server turns it back with fromStick.
+  const X_MID = (LEFT + RIGHT) / 2, X_HALF = (RIGHT - LEFT) / 2;
+  const Y_MID = (FLOOR + TOP) / 2 - BR, Y_HALF = (TOP - FLOOR) / 2;
+  const toStick = (x, y) => [clamp((x - X_MID) / X_HALF, -1, 1), clamp((y - Y_MID) / Y_HALF, -1, 1)];
+  const fromStick = (sx, sy) => [X_MID + sx * X_HALF, Y_MID + sy * Y_HALF];
+
+  const Rules = { Round, DT, N, LEAD, LEFT, RIGHT, FLOOR, TOP, R, BR, LIFT, BUMP_V_MAX, G, HARD_T, LEVELS, gravityAt, mulberry32, fingerprint, STATES, ME, toStick, fromStick };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else window.Juggle = { Rules };
 })();

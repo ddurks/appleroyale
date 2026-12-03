@@ -126,6 +126,28 @@ const CHECKS = {
       check(small >= 0.7 * errs.length, `yours, flown ahead, mostly where the server has it (${small} of ${errs.length} looks under 0.5 off; the most ${Math.max(0, ...errs.map((o) => o.err)).toFixed(2)})`);
     },
   },
+  juggle: {
+    // The keyboard's bumper (Space holds it, WASD move it) kept under your
+    // ball, low; held, and pushed up, as it comes down onto it.
+    steer: `(r, me, t) => {
+      const s = royale.solo;
+      if (!me || !me.alive) return null;
+      const dx = me.x - s.kx;
+      const near = me.vy < 0 && me.y - s.ky < 3 && me.y > s.ky && Math.abs(dx) < 1;
+      return { x: Math.abs(dx) > 0.15 ? Math.sign(dx) : 0, z: near ? 1 : s.ky > 3.3 ? -1 : s.ky < 2.7 ? 1 : 0, tap: near };
+    }`,
+    look: `(s, r, d) => ({ hits: r.apples[0].hits, on: r.apples.filter((a) => a.on).length, err: Math.hypot(d.err.x, d.err.y) })`,
+    checks(seen, check) {
+      const own = seen.looks.filter((l) => l.own && l.ph === "playing").map((l) => l.own);
+      check(Math.max(...own.map((o) => o.hits)) > 0, `your bumper hits your ball (${Math.max(...own.map((o) => o.hits))} times)`);
+      check(own.some((o) => o.on > 1), `the others' bumpers pressed (up to ${Math.max(...own.map((o) => o.on))} at once)`);
+      check(seen.alive[0] === 10 && seen.alive[seen.alive.length - 1] === 1 && seen.alive.every((n, k) => !k || n < seen.alive[k - 1]), `balls out till one's left: ${seen.alive.join(" → ")}`);
+      // (Yours, played ahead, is put right when another ball knocks it.)
+      const errs = own.filter((o) => o.err > 0);
+      const small = errs.filter((o) => o.err < 0.5).length;
+      check(small >= 0.7 * errs.length, `yours, played ahead, mostly where the server has it (${small} of ${errs.length} looks under 0.5 off; the most ${Math.max(0, ...errs.map((o) => o.err)).toFixed(2)})`);
+    },
+  },
 };
 
 // ─── The page, served; Chrome ─────────────────────────────────────────
