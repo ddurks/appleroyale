@@ -10,7 +10,7 @@
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
 //   otherColour,                 the bots' (each other apple's) against you;
 //   appleSkin, paintApple        a skin in one of them; a model given one
-//   rigApple, youCone, youGlow   a party game's apple, rigged; the cone over yours, the glow behind it
+//   rigApple, youCone, youGlow   a party game's apple, rigged; the gem over yours, the glow behind it
 //   paintOffline                 a party game's apples, yours and the bots'
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
 //   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
@@ -514,22 +514,92 @@ class AppleGait {
   }
 }
 
-// The yellow cone over yours, point down, drawn over everything so it's
-// never lost; under `parent` if given.
+// The yellow gem over yours, point down, spinning about its own upright,
+// tipped to the camera, drawn over everything so it's never lost; under
+// `parent` if given (the caller bobs it). A short faceted crown on a long point, each facet its
+// own shade: pale at the top, deep gold at the tip, lit mostly by itself.
+const YOU_FACETS = 8;
+const YOU_SPIN = 1.8; // radians a second
+const YOU_VIEW = 0.4; // radians above it it's seen from, whatever the camera
 function youCone(scene, parent, height = 0.9, width = 0.8) {
-  const cone = BABYLON.MeshBuilder.CreateCylinder("you", { height, diameterTop: 0, diameterBottom: width, tessellation: 6 }, scene);
-  const cm = new BABYLON.StandardMaterial("youMat", scene);
-  cm.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
-  cm.disableLighting = true;
-  cone.material = cm;
-  cone.rotation.x = Math.PI;
-  cone.isPickable = false;
-  if (parent) cone.parent = parent;
-  cone.renderingGroupId = 1;
-  return cone;
+  const r = width / 2, top = height / 2, girdle = top - 0.3 * height, tip = -top;
+  const ring = (rad, y, turn) => Array.from({ length: YOU_FACETS }, (_, i) => {
+    const a = ((i + turn) / YOU_FACETS) * Math.PI * 2;
+    return [rad * Math.cos(a), y, rad * Math.sin(a)];
+  });
+  const g = ring(r, girdle, 0), t = ring(0.55 * r, top, 0.5);
+  const pale = [1, 0.93, 0.3], gold = [1, 0.72, 0.05], deep = [0.9, 0.36, 0];
+  const at = (y) => { // the colour by height: pale over the girdle, deep gold at the tip
+    if (y >= girdle) return [1, 0.97, 0.5 - 0.2 * (top - y) / (top - girdle)];
+    const f = (girdle - y) / (girdle - tip);
+    return f < 0.5 ? pale.map((c, k) => c + (gold[k] - c) * f * 2) : gold.map((c, k) => c + (deep[k] - c) * (f - 0.5) * 2);
+  };
+  const positions = [], colors = [], indices = [];
+  const tri = (shade, ...ps) => { // a facet, flat: its own corners (wound for Babylon's normals out)
+    for (const p of ps.reverse()) {
+      indices.push(positions.length / 3);
+      positions.push(...p);
+      colors.push(...at(p[1]).map((c) => Math.min(1, c * shade)), 1);
+    }
+  };
+  const c = [0, top, 0], culet = [0, tip, 0];
+  for (let i = 0; i < YOU_FACETS; i++) {
+    const j = (i + 1) % YOU_FACETS, h = (i + YOU_FACETS - 1) % YOU_FACETS;
+    const s = i % 2 ? 0.76 : 1; // every other facet a shade deeper, so it glints as it turns
+    const mid = g[i].map((v, k) => (v + g[j][k]) / 2);
+    tri(1, c, t[j], t[i]); // the table
+    tri(s * 1.05, t[i], g[j], g[i]); // the crown's star and kite facets
+    tri(1.12 - s * 0.2, t[h], t[i], g[i]);
+    tri(s, g[i], mid, culet); // the point, two facets to a side
+    tri(s * 0.9 + 0.05, mid, g[j], culet);
+  }
+  const gem = new BABYLON.Mesh("you", scene);
+  const vd = new BABYLON.VertexData();
+  vd.positions = positions;
+  vd.indices = indices;
+  vd.colors = colors;
+  vd.normals = [];
+  BABYLON.VertexData.ComputeNormals(positions, indices, vd.normals);
+  vd.applyToMesh(gem);
+  const m = new BABYLON.StandardMaterial("youMat", scene);
+  m.emissiveColor = new BABYLON.Color3(0.62, 0.62, 0.62); // its own light, times its colours…
+  m.diffuseColor = new BABYLON.Color3(0.4, 0.4, 0.4); // …and a little of the sun's on each facet
+  m.specularColor = new BABYLON.Color3(0.6, 0.55, 0.3);
+  m.specularPower = 32; // a facet flashing as it turns to the sun
+  m.backFaceCulling = false;
+  gem.material = m;
+  gem.isPickable = false;
+  if (parent) gem.parent = parent;
+  gem.renderingGroupId = 1;
+  gem.rotationQuaternion = new BABYLON.Quaternion();
+  const toCam = new V3(), axis = new V3(), inv = new BABYLON.Matrix(), turn = new BABYLON.Quaternion();
+  const spin = scene.onBeforeRenderObservable.add(() => {
+    // Tipped so the camera sees it from YOU_VIEW above (its point and its
+    // crown both), then turned about its own upright.
+    const cam = scene.activeCamera;
+    let lean = 0;
+    if (cam) {
+      toCam.copyFrom(cam.globalPosition);
+      if (gem.parent) {
+        gem.parent.getWorldMatrix().invertToRef(inv);
+        V3.TransformCoordinatesToRef(toCam, inv, toCam);
+      }
+      toCam.subtractInPlace(gem.position);
+      const flat = Math.hypot(toCam.x, toCam.z);
+      if (flat > 1e-4) {
+        lean = YOU_VIEW - Math.atan2(toCam.y, flat);
+        axis.set(toCam.z / flat, 0, -toCam.x / flat); // (its top toward the camera)
+      }
+    }
+    BABYLON.Quaternion.RotationAxisToRef(axis, lean, gem.rotationQuaternion);
+    BABYLON.Quaternion.RotationAxisToRef(V3.Up(), (performance.now() / 1000) * YOU_SPIN, turn);
+    gem.rotationQuaternion.multiplyInPlace(turn);
+  });
+  gem.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(spin));
+  return gem;
 }
 
-// A soft yellow glow behind yours (the cone's yellow), so it's found in a
+// A soft yellow glow behind yours (the gem's yellow), so it's found in a
 // crowd: a disc `size` across (in `node`'s units) following `node`'s point
 // (0, y, 0): the apple's middle, the disc facing the camera, set back from
 // it a little so the apple's always in front; or, `flat` (a camera looking
