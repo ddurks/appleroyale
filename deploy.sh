@@ -29,7 +29,7 @@ done
 echo "==> Uploading the engine (brotli)"
 command -v brotli >/dev/null || { echo "!! brotli not found: brew install brotli" >&2; exit 1; }
 npm install --silent # node_modules matches package-lock.json
-for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylonjs.loaders.min.js; do
+for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylon.glTF2FileLoader.min.js; do
   brotli -q 11 -c "$f" | aws s3 cp - "s3://${BUCKET}/$f" --only-show-errors \
     --content-encoding br --content-type application/javascript --cache-control "no-cache"
 done
