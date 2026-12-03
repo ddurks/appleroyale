@@ -14,7 +14,6 @@ const FACE_TOP = 7; // elated within this of the top of the screen
 const FACE_MIN_HOLD = 0.15; // keep a face at least this long (no flicker)
 
 const INDICATOR_Y = 2.2; // "you" arrow rest height (well above the stem)
-const YOU_TILT = -0.75; // radians the cone tips its base toward the camera (as the 3D games look down on theirs)
 
 // ─── RoyaleBranch ────────────────────────────────────────────────────
 // The bark mesh for one core branch (core.js decides who lands on it).
@@ -136,12 +135,11 @@ class AppleView {
 
     this.gait = new AppleGait(inst); // (its clips and its eyes, common.js)
 
-    // "You" marker: the 3D games' cone (common.js youCone), bobbing, tipped
-    // toward this side-on camera as theirs is seen from above.
+    // "You" marker: the 3D games' gem (common.js youCone), bobbing; it tips
+    // itself to this side-on camera as theirs to theirs.
     if (this.isHuman) {
       const cone = youCone(this.scene, this.mesh, 1.0, 0.9);
       cone.position.set(0, INDICATOR_Y, 0); // above the stem so it isn't hidden
-      cone.rotation.x = Math.PI + YOU_TILT;
       cone.renderingGroupId = 2;
       this.indicator = cone;
       // …and the yellow glow behind it (drawn before the apples, so they're over it).
