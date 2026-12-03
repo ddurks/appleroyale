@@ -26,8 +26,9 @@
   // can go and LOOK more (less on a screen held up: LOOK_UP, so the
   // apples aren't tiny); the ground BELOW the bottom, the top a little
   // under the top of the screen. A taller screen than that (a phone held
-  // up) has all the more of it above (the grass stays at the bottom, as
-  // copter.js's), the sky over TOP shaded: out of bounds.
+  // up) has the play in its middle: the field coming on toward you below
+  // it (NEAR), the sky over TOP above, shaded (out of bounds), the trees
+  // fading into it.
   const FOV = 0.8;
   const LOOK = 7;
   const LOOK_UP = 3.5;
@@ -38,6 +39,7 @@
 
   // The orchard behind, as copter.js's (its numbers).
   const FIELD_D = 34;
+  const NEAR = -28; // the grass right up toward the camera: on a tall screen there's ground under the play
   const TREE_Z = 30;
   const TREE_GAP = [7, 13];
   const CLOUD_Z = 170;
@@ -112,7 +114,7 @@
         ...["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
         this.burst.preload(),
       ]);
-      C._buildField.call(this);
+      C._buildField.call(this, NEAR);
       lightLeaves(tree);
       C._buildTrees.call(this, tree);
       C._buildPosts.call(this, tree); // (this.posts: each a tree up and a bough down, drawn for a post of the rules')
@@ -273,16 +275,15 @@
       this.viewH = Math.max(VIEW_H, (RIGHT - LEFT + (aspect < 1 ? LOOK_UP : LOOK)) / aspect);
       this.halfW = (this.viewH / 2) * aspect;
       this.camD = this.viewH / 2 / Math.tan(FOV / 2);
-      this.camY = GROUND - BELOW + this.viewH / 2;
+      this.camY = (GROUND - BELOW + TOP + ABOVE) / 2; // the play in the middle; a tall screen's more of the field below, sky above
       this.scene.fogStart = this.camD + HAZE[0];
       this.scene.fogEnd = this.camD + HAZE[1];
     }
 
-    // Where the posts' wood goes into the sky: just over the top of the
-    // screen (copter.js SkyFade, from its _buildPosts).
+    // Where the trees go into the sky: just over the top of the play
+    // (copter.js SkyFade, from its _buildPosts).
     _skyFadeY() {
-      const top = this.camY + this.viewH / 2;
-      return [top + 0.2, top + 2.5];
+      return [TOP + ABOVE + 0.2, TOP + ABOVE + 2.5];
     }
 
     // The camera's x: the screen's left edge the rules' (this.sx, the
@@ -405,7 +406,7 @@
       cam.position.set(camX, this.camY, -this.camD);
       cam.rotation.set(0, 0, 0);
       this.camFx.apply(cam, dt, this.clock);
-      this.field.position.set(camX, GROUND - 20, FIELD_D / 2 - 3);
+      this.field.position.set(camX, GROUND - 20, (FIELD_D + NEAR) / 2);
       this.ceiling.position.set(camX, TOP + ABOVE + 50, -1);
       const first = Math.round(camX / GRASS_TILE) - GRASS_TILES / 2;
       this.grass.meshes.forEach((m, i) => {

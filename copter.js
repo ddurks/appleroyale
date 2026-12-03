@@ -276,17 +276,20 @@
       this.rotorV = ROTOR_IDLE;
     }
 
-    _buildField() {
-      const field = BABYLON.MeshBuilder.CreateBox("field", { width: 600, height: 40, depth: FIELD_D + 6 }, this.scene);
+    // `near`: how close the grass comes (a view that sees nearer ground, as
+    // Copter Clash's on a tall screen), with blades to match.
+    _buildField(near = GRASS_NEAR) {
+      const blades = Math.round((GRASS_BLADES * (FIELD_D - near)) / (FIELD_D - GRASS_NEAR));
+      const field = BABYLON.MeshBuilder.CreateBox("field", { width: 600, height: 40, depth: FIELD_D - near }, this.scene);
       field.material = Grass.soil(this.scene);
       field.isPickable = false;
       this.field = field;
-      const bands = [new Float32Array(16 * GRASS_BLADES), new Float32Array(16 * GRASS_BLADES)];
+      const bands = [new Float32Array(16 * blades), new Float32Array(16 * blades)];
       const counts = [0, 0];
-      for (let i = 0; i < GRASS_BLADES; i++) {
-        const z = GRASS_NEAR + (FIELD_D - GRASS_NEAR) * Math.random() ** 2;
+      for (let i = 0; i < blades; i++) {
+        const z = near + (FIELD_D - near) * Math.random() ** 2;
         const b = z < GRASS_FINE ? 0 : 1;
-        const wide = 0.16 + 0.1 * Math.random() + 0.006 * (z - GRASS_NEAR); // far blades a little wider, to fill in
+        const wide = 0.16 + 0.1 * Math.random() + 0.006 * Math.max(0, z - GRASS_NEAR); // far blades a little wider, to fill in
         Grass.blade(bands[b], counts[b]++, GRASS_TILE * Math.random(), 0, z, wide, 0.6 + 0.6 * Math.random());
       }
       const [fine, far] = bands.map((m, b) => m.slice(0, 16 * counts[b]));
@@ -325,7 +328,7 @@
     _buildPosts(tree) {
       const scene = this.scene;
       const bark = tree.materials.find((m) => m.name === "tt_bark");
-      new SkyFade(bark, () => this._skyFadeY());
+      for (const m of tree.materials) new SkyFade(m, () => this._skyFadeY()); // (the wood, and the crowns' leaves)
       const wood = (name, parent, y) => {
         const uv = new BABYLON.Vector4(0, 0, 1, POST_LONG / BARK_TILE);
         const m = BABYLON.MeshBuilder.CreateCylinder(name, { height: POST_LONG, diameter: 2 * WOOD_R, tessellation: 12, faceUV: [uv, uv, uv] }, scene);
@@ -575,7 +578,7 @@
       const camX = this._camX();
       cam.position.set(camX, 0, -this.camD);
       cam.rotation.set(0, 0, 0);
-      this.field.position.set(camX, this.groundY - 20, FIELD_D / 2 - 3);
+      this.field.position.set(camX, this.groundY - 20, (FIELD_D + GRASS_NEAR) / 2);
       // The grass stretches (a near and a far mesh each) end to end about
       // the camera.
       const first = Math.round(camX / GRASS_TILE) - GRASS_TILES / 2;
