@@ -7,7 +7,7 @@
   "use strict";
 
   const { Rules } = VineLine;
-  const { STEP, N, BODY_R, AX, AZ, SEG, HOP_WAIT, COUNTDOWN, Round, Bot, outside } = Rules;
+  const { STEP, N, AX, AZ, SEG, HOP_WAIT, COUNTDOWN, Round, Bot, outside } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const smooth = (f) => f * f * (3 - 2 * f);
@@ -406,6 +406,8 @@
         this.apples.push({ node, yaw, root, body, red: body.material, anims, playing: "", rate: 0, face: new Face(root, textures, `vineFace${i}`), blob, turn: 0, squash: 0, squashV: 0, px: 0, py: 0, pz: 0, gone: false, dying: 0 });
       }
       this.cone = youCone(scene, null, 1.0, 0.9); // (over yours)
+      this.glow = youGlow(scene, this.apples[0].node, 3.6 * APPLE_R); // (behind yours)
+      this.glow.position.y = APPLE_R;
       this._addHopRing();
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }
@@ -560,13 +562,11 @@
       this._names();
     }
 
-    // Each apple's name at its near side, under it on the screen; none once
-    // it's out, or when the game's not being played.
+    // Each apple's name under it on the screen; none once it's out, or
+    // when the game's not being played.
     _names() {
       const r = this.round;
-      const sx = Math.sin(this.yaw);
-      const sz = Math.cos(this.yaw);
-      this.tags.update(this.apples.map((v, i) => (this.active && r.apples[i].alive ? new V3(v.node.position.x - sx * BODY_R, 0, v.node.position.z - sz * BODY_R) : null)));
+      this.tags.update(this.apples.map((v, i) => (this.active && r.apples[i].alive ? v.node.position.add(new V3(0, APPLE_R, 0)) : null)));
     }
 
     _step() {

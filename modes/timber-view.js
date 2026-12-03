@@ -346,6 +346,8 @@
         });
       }
       this.cone = youCone(scene, null, 1.0, 0.9); // (over yours)
+      this.glow = youGlow(scene, this.apples[0].node, 3.6 * APPLE_R); // (behind yours)
+      this.glow.position.y = APPLE_R;
       this.tags = new NameTags(scene, this.camera, N); // each one's name under it, as in Royale
     }
 
@@ -476,11 +478,11 @@
       this._names();
     }
 
-    // Each apple's name at its near side, under it on the screen; none once
+    // Each apple's name under it on the screen; none once
     // it's out, or when the game's not being played.
     _names() {
       const r = this.round;
-      this.tags.update(this.apples.map((v, i) => (this.active && r.apples[i].alive ? new V3(v.node.position.x, 0, v.node.position.z - BODY_R) : null)));
+      this.tags.update(this.apples.map((v, i) => (this.active && r.apples[i].alive ? v.node.position.add(new V3(0, APPLE_R, 0)) : null)));
     }
 
     _step() {

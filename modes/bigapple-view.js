@@ -60,9 +60,9 @@
   const GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
   const GRASS_BACK = 1.2; // …from this far behind them
   const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
-  // The telegraphs: a glow in its own gold (its halo's, the trophy's),
-  // deepening as the moment nears.
-  const SHADE = new BABYLON.Color3(1, 0.72, 0.15);
+  // The telegraphs: a glow in its own red (its halo's; yellow is your
+  // apple's glow), deepening as the moment nears.
+  const SHADE = new BABYLON.Color3(1, 0.22, 0.16);
 
   class BigAppleMode {
     static async create(engine, canvas) {
@@ -332,7 +332,11 @@
         shadow: Object.assign(this.shadow.createInstance(`baShadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
         px: 0, pz: 0, py: 0, hurt: 0, out: false, flat: -1,
       };
-      if (i === 0) v.cone = youCone(this.scene, v.node);
+      if (i === 0) {
+        v.cone = youCone(this.scene, v.node);
+        v.glow = youGlow(this.scene, v.node, 3.6 * APPLE_R);
+        v.glow.position.y = APPLE_R;
+      }
       return v;
     }
 
@@ -343,14 +347,14 @@
       rig.node.scaling.setAll(BOSS_K);
       rig.squash.position.y = -BR / BOSS_K; // (its feet under its middle: the node's at its middle)
       // Its glow, so it stands out against the bark and the leaves: a soft
-      // gold disc behind it (the trophy's gold), its middle hidden
+      // warm red disc behind it (not your apple's yellow), its middle hidden
       // by the Big Apple, the branches in front of it.
       const tex = new BABYLON.DynamicTexture("bigAppleGlow", 128, this.scene, true);
       const g = tex.getContext();
       const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      grad.addColorStop(0.45, "rgba(255, 205, 70, 0.6)");
-      grad.addColorStop(0.62, "rgba(255, 190, 40, 0.3)");
-      grad.addColorStop(1, "rgba(255, 190, 40, 0)");
+      grad.addColorStop(0.45, "rgba(255, 70, 50, 0.6)");
+      grad.addColorStop(0.62, "rgba(255, 45, 30, 0.3)");
+      grad.addColorStop(1, "rgba(255, 45, 30, 0)");
       g.fillStyle = grad;
       g.fillRect(0, 0, 128, 128);
       tex.update();
@@ -496,7 +500,7 @@
       const me = this.apples[0];
       chargeRing(this.active && !me.out ? r.apples[0] : null, this.camera, new V3(me.node.position.x, me.node.position.y + APPLE_BODY / 2, 0));
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y - 0.1, 0) : null)));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y + APPLE_R, 0) : null)), APPLE_R, [{ at: this.boss.node.position, r: BR }]);
     }
 
     // How high over its place apple i is drawn as the round counts in:

@@ -10,7 +10,7 @@
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
 //   otherColour,                 the bots' (each other apple's) against you;
 //   appleSkin, paintApple        a skin in one of them; a model given one
-//   rigApple, youCone            a party game's apple, rigged; the cone over yours
+//   rigApple, youCone, youGlow   a party game's apple, rigged; the cone over yours, the glow behind it
 //   paintOffline                 a party game's apples, yours and the bots'
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
 //   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
@@ -514,6 +514,35 @@ function youCone(scene, parent, height = 0.9, width = 0.8) {
   if (parent) cone.parent = parent;
   cone.renderingGroupId = 1;
   return cone;
+}
+
+// A soft yellow glow behind yours (the cone's yellow), so it's found in a
+// crowd: a disc `size` across, always facing the camera, its middle hidden
+// by the apple (put it at the apple's middle); under `parent` if given (so
+// it goes and hides with it), never fogged.
+function youGlow(scene, parent, size) {
+  const tex = new BABYLON.DynamicTexture("youGlowTex", 128, scene, true);
+  const g = tex.getContext();
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0.3, "rgba(255, 230, 25, 0.8)");
+  grad.addColorStop(0.55, "rgba(255, 230, 25, 0.45)");
+  grad.addColorStop(1, "rgba(255, 230, 25, 0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  tex.update();
+  tex.hasAlpha = true;
+  const mat = new BABYLON.StandardMaterial("youGlowMat", scene);
+  mat.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
+  mat.opacityTexture = tex;
+  mat.disableLighting = true;
+  mat.disableDepthWrite = true;
+  mat.fogEnabled = false;
+  const disc = BABYLON.MeshBuilder.CreatePlane("youGlow", { size }, scene);
+  disc.material = mat;
+  disc.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  disc.isPickable = false;
+  if (parent) disc.parent = parent;
+  return disc;
 }
 
 // A party game's apples offline ({ body, red }, yours first): yours as

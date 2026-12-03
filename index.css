@@ -62,6 +62,13 @@
   color: #d0d0d0;
   opacity: 0.55;
 }
+/* A name with nowhere clear of the apples (arena3d.js NameTags.lay): faded out. */
+#names div {
+  transition: opacity 0.2s;
+}
+#names div.hid {
+  opacity: 0;
+}
 /* Your name, on the multiplayer screen (shown under your apple to the
    others; hidden for single player: royale.js _openSelect). */
 #name {

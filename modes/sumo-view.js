@@ -326,7 +326,11 @@
         tall: 1, tallV: 0, tilt: 0, heading: 0, hurt: 0, hop: 0,
         drop: new DropIn(40),
       };
-      if (i === 0) v.cone = youCone(this.scene, v.node); // (yours)
+      if (i === 0) {
+        v.cone = youCone(this.scene, v.node); // (yours)
+        v.glow = youGlow(this.scene, v.node, 3.6 * APPLE_R);
+        v.glow.position.y = APPLE_R;
+      }
       return v;
     }
 
@@ -518,7 +522,7 @@
       this._aim(dt);
       this._hud();
       // The names under the apples, as Royale's.
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 25 ? this.spots[v.i].copyFrom(v.node.position) : null)));
+      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 25 ? this.spots[v.i].copyFrom(v.node.position).addInPlaceFromFloats(0, APPLE_R, 0) : null)));
       // The grass giving way under an apple come down onto it.
       this.grass.press(this.apples.map((v) => (!v.out && r.apples[v.i].state === "fall" && v.node.position.y < GROUND_Y + 1.5 ? { x: v.node.position.x, y: GROUND_Y, z: v.node.position.z, r: 1.2 } : null)));
     }
