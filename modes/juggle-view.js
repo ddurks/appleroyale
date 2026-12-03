@@ -27,8 +27,8 @@
   const FOV = 0.8;
   const MARGIN = 0.5;
   const BELOW = LIFT + BR + 0.4;
-  const OUT_SHADE = 0.2; // how dark the sky outside the box
-  const LINE = 0.07; // the box's edges
+  const LINE = 0.05; // the box's faint edges
+  const EDGE_ALPHA = 0.25;
   const CLOUD_Z = 170;
   const CLOUD_W = [0.05, 0.17];
   const CLOUD_SPEED = [0.03, 0.05];
@@ -41,7 +41,7 @@
   const EYE_PITCH = 0.22;
   // The others' bumpers: always there, see-through (GHOST[0], or GHOST[1]
   // while pressed), easing after the finger and to how solid.
-  const GHOST = [0.3, 0.6];
+  const GHOST = [0.15, 0.3];
   const GHOST_EASE = 14; // 1/s
   const GHOST_FADE = 8; // 1/s
   // A ball's moods (u/s, u, rad/s, s).
@@ -100,39 +100,33 @@
       window.juggle = this; // handy for debugging in the console
     }
 
-    // The sky outside the box shaded (over the top, either side, under the
-    // bottom), and its edges: white at the sides and top, the bottom (out)
-    // warm.
+    // The box: a pane of the sky's own blue (the clouds go behind it),
+    // edged faintly.
     _buildBox() {
       const scene = this.scene;
-      const shade = flatMaterial(scene, "juggleShade", "#000000");
-      shade.disableLighting = true;
-      shade.alpha = OUT_SHADE;
-      const plane = (name, w, h, x, y, mat, z = 0.6) => {
+      const mat = (name, color, alpha) => {
+        const m = flatMaterial(scene, name, "#000000");
+        m.disableLighting = true;
+        m.emissiveColor = color;
+        m.alpha = alpha;
+        m.fogEnabled = false;
+        return m;
+      };
+      const plane = (name, w, h, x, y, m, z) => {
         const p = BABYLON.MeshBuilder.CreatePlane(name, { width: w, height: h }, scene);
         p.position.set(x, y, z);
-        p.material = mat;
+        p.material = m;
         p.isPickable = false;
         return p;
       };
-      const big = 400;
-      plane("shadeL", big, 2 * big, LEFT - big / 2, TOP / 2, shade);
-      plane("shadeR", big, 2 * big, RIGHT + big / 2, TOP / 2, shade);
-      plane("shadeT", RIGHT - LEFT, big, (LEFT + RIGHT) / 2, TOP + big / 2, shade);
-      plane("shadeB", RIGHT - LEFT, big, (LEFT + RIGHT) / 2, FLOOR - big / 2, shade);
-      const edge = (hex, alpha) => {
-        const m = flatMaterial(scene, `juggleEdge${hex}`, "#000000");
-        m.disableLighting = true;
-        m.emissiveColor = BABYLON.Color3.FromHexString(hex);
-        m.alpha = alpha;
-        return m;
-      };
-      const white = edge("#ffffff", 0.55);
-      const W = RIGHT - LEFT;
-      plane("edgeL", LINE, TOP - FLOOR + BELOW, LEFT - LINE / 2, (TOP + FLOOR - BELOW) / 2, white, 0.5);
-      plane("edgeR", LINE, TOP - FLOOR + BELOW, RIGHT + LINE / 2, (TOP + FLOOR - BELOW) / 2, white, 0.5);
-      plane("edgeT", W + 2 * LINE, LINE, (LEFT + RIGHT) / 2, TOP + LINE / 2, white, 0.5);
-      plane("edgeB", W, 1.5 * LINE, (LEFT + RIGHT) / 2, FLOOR, edge("#ffb347", 0.8), 0.5);
+      const W = RIGHT - LEFT, H = TOP - FLOOR + BELOW, X = (LEFT + RIGHT) / 2, Y = (TOP + FLOOR - BELOW) / 2;
+      const sky = scene.clearColor;
+      plane("box", W, H, X, Y, mat("juggleBox", new BABYLON.Color3(sky.r, sky.g, sky.b), 1), 0.6);
+      const edge = mat("juggleEdge", BABYLON.Color3.White(), EDGE_ALPHA);
+      plane("edgeL", LINE, H + 2 * LINE, LEFT - LINE / 2, Y, edge, 0.5);
+      plane("edgeR", LINE, H + 2 * LINE, RIGHT + LINE / 2, Y, edge, 0.5);
+      plane("edgeT", W, LINE, X, TOP + LINE / 2, edge, 0.5);
+      plane("edgeB", W, LINE, X, FLOOR - BELOW - LINE / 2, edge, 0.5);
     }
 
     // A player's two apples: the ball (the model in their colour, tumbling
@@ -477,7 +471,10 @@
           by = lerp(v.dby, a.bot ? a.bot.fy : a.by, f);
         }
         v.seen = lerp(v.seen, GHOST[+a.on], 1 - Math.exp(-GHOST_FADE * dt));
-        for (const m of v.bumpMeshes) m.visibility = v.seen;
+        for (const m of v.bumpMeshes) {
+          m.visibility = v.seen;
+          if (m.material.transparencyMode === 0) m.material.transparencyMode = null; // (the model's "opaque" would keep it solid; left to itself, it blends only while see-through)
+        }
       }
       v.dbx = bx;
       v.dby = by;
