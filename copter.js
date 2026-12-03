@@ -586,7 +586,9 @@
       const first = Math.round(camX / GRASS_TILE) - GRASS_TILES / 2;
       this.grass.meshes.forEach((m, i) => {
         const t = first + ((((i >> 1) - first) % GRASS_TILES) + GRASS_TILES) % GRASS_TILES;
-        m.position.set(t * GRASS_TILE, this.groundY, 0);
+        // (Only when it moves on: a grass mesh moved, even to where it was, has
+        // its thousands of blades' bounds worked out again.)
+        if (m.position.x !== t * GRASS_TILE || m.position.y !== this.groundY || m.position.z !== 0) m.position.set(t * GRASS_TILE, this.groundY, 0);
       });
       this.grass.update(dt, -1.1 - 0.5 * Math.sin(0.3 * this.clock));
       const low = this.body.isEnabled() && this.y - HIT_R - this.groundY < DOWNWASH;
