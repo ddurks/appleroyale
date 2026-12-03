@@ -83,7 +83,7 @@ Object.assign(Game.prototype, {
     this._clearRound();
     this.round = null;
     this.state = "title";
-    this.column.setEnabled(true); // (gone while in the clouds)
+    this.column?.setEnabled(true); // (gone while in the clouds; not yet there as the page opens)
     this.descent = null;
     document.body.classList.remove("falling");
     const camY = this.camera.position.y;
@@ -356,6 +356,10 @@ Object.assign(Game.prototype, {
     // Tilting: the tap that got here is iOS's leave to ask for it.
     if (Tilt.on) Tilt.ask(); // (refused: ◀ ▶ steer, arena3d.js Stick)
     if (id === "practice") return this._openSelect("practice");
+    // The tree, if it's still coming (_columnReady): waited for, the button
+    // busy, by everything from here on. Branch Climber and online play
+    // are in it, and a 3D game's next (_again) may be Branch Climber.
+    if (id !== "code" && !this.column && (!(await this._buildBusy("column", btn)) || this.state !== "select")) return;
     if (["online", "private", "code", "join"].includes(id)) return this._pickOnline(id, btn);
     this.pick = id;
     store.set(MODE_KEY, id);
@@ -404,14 +408,15 @@ Object.assign(Game.prototype, {
   },
 
   // A solo or 3D party game, built the first time it's wanted (into this.solos).
-  // Build `kind` from the menu, its button `btn` busy meanwhile. False if
+  // Build `kind` ("column": the tree, _columnReady) from the menu, its
+  // button `btn` busy meanwhile. False if
   // it couldn't load: back to the title, saying so (a retry builds again).
   async _buildBusy(kind, btn) {
     this.soloLoading = true;
     btn.classList.add("busy");
     let ok = true;
     try {
-      await this._buildSolo(kind);
+      await (kind === "column" ? this._columnReady() : this._buildSolo(kind));
     } catch (error) {
       console.error("Could not load", kind, error);
       ok = false;

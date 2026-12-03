@@ -309,7 +309,7 @@ class Game {
         const dt = Math.min(raw, 0.05);
         this.frameTime = raw; // (online inputs keep to the real clock: a slow frame's lost time would lose them)
         const solo = this.solo;
-        (solo || this).quality.update(raw);
+        if (!this.columnBuilding) (solo || this).quality.update(raw); // (the tree's arrival isn't the device struggling)
         this.fader.update(dt);
         const over = () => {
           this.trophy.render(dt, PARTY3D.won);
@@ -434,8 +434,9 @@ class Game {
 
   async _init() {
     const scene = this.scene;
-    // The models, fetched side by side (each still put to use in turn below).
-    const [appleLoad, titleLoad, columnLoad] = ["apple", "title", "treecolumn"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene));
+    // The title's models, fetched side by side (each still put to use in
+    // turn below). The tree comes after the title's up (_columnReady).
+    const [appleLoad, titleLoad] = ["apple", "title"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene));
     const slices = typeof window.AppleSliceBurstEffect === "function" && new window.AppleSliceBurstEffect(scene);
     const slicesLoad = slices && slices.preload();
 
@@ -446,14 +447,8 @@ class Game {
     this._updateOrtho();
     this._buildTall();
 
-    // The platforms' bark (replaced by the tree's own in _buildColumn).
-    const bark = new BABYLON.StandardMaterial("barkWood", scene);
-    bark.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
-    bark.specularColor = BABYLON.Color3.Black();
-    this.branchMats = { platform: bark };
     this.appleContainer = await appleLoad;
     const titleWords = await titleLoad;
-    await this._buildColumn(columnLoad);
     this.faceTextures = loadFaces(scene);
     if (slices) {
       this.sliceBurst = slices;
@@ -489,6 +484,15 @@ class Game {
     const kind = { "/singleplayer": "single", "/multiplayer": "multi" }[location.pathname];
     this._showTitle();
     if (kind) this._openSelect(kind, true); // opened at that choice of game's address
+
+    // Then the tree, not needed till a game's picked (_pickGame waits for
+    // it): its own model, Draco decoder and bark and leaf pictures. And the
+    // platforms' bark (replaced by the tree's own in _buildColumn).
+    const bark = new BABYLON.StandardMaterial("barkWood", scene);
+    bark.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
+    bark.specularColor = BABYLON.Color3.Black();
+    this.branchMats = { platform: bark };
+    this._columnReady().catch(() => {}); // (failed, the game picked asks again, and says so)
   }
 
 
