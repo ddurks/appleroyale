@@ -628,8 +628,8 @@ before and after, and compare).
   and checked. Again with 100 ms of lag each way (`… <id> 100`), in a
   public vote (`… public`), and the games already online once more
   (`… stump`, `… timber`, `… snatch`). The server lets one address make
-  six private rooms in ten minutes: start it again when the check says
-  it was turned away. By hand: the page with
+  six private rooms in ten minutes: start it with
+  `APPLEROYALE_ROOMS_PER_ADDRESS=1000` for the checks to make more. By hand: the page with
   `?server=ws://localhost:<port>` (and `&lag=100`).
 - Browser coverage (headless Chrome, sharing `tools/browser.js`; `SHOTS=dir`
   keeps pictures): `node tools/gesture-check.js` (real mouse and touch

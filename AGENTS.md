@@ -83,6 +83,11 @@ when changing a shared contract.
 | Lobby lifecycle and physics | `royale-online.js` (rooms, the clouds, Branch Climber's snapshots), `modes/clouds.js`, server `engine.ts` in `worldserver/src/games/appleroyale` | Server `appleroyale.clouds.test.ts` and `node tools/online-check.js public` or the private mode ID. |
 | Prediction, reconnects, or wire | `net.js`, `online3d.js` (party games), `royale-online.js` (Branch Climber), server `protocol.ts` and the affected `sims/` adapter | Matching server tests and `node tools/online-check.js <id> 100`. |
 
+Checks: `tools/quick-check.sh` runs just what the changed files need, side
+by side (about 30–60 s); add `--release` before a deploy. Run a single
+check from the table above only to dig into one failure. The local server
+at 7781 should be started with `APPLEROYALE_ROOMS_PER_ADDRESS=1000`.
+
 `README.md` sections “Online” and “Putting a game online” cover the matching
 server, sync script, and browser runner. Rules and wire changes need both repos.
 
