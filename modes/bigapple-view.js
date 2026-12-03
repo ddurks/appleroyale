@@ -59,10 +59,60 @@
   const GRASS_MOST = 40000;
   const GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
   const GRASS_BACK = 1.2; // …from this far behind them
+  // A tall screen (a phone held upright): the play in the middle of it, the
+  // ground and its grass coming on toward you under it (LAWN_PER blades to
+  // a unit of it as seen at the stage), and over it the canopy fading into
+  // the sky (as seen at the stage, from SKY_FADE[0] to [1]).
+  const LAWN_PER = 80;
+  const SKY_FADE = [CEIL + 1, CEIL + 4.5];
   const BAND_MOST = 12; // a roll's way shaded: no more pieces than this
   // The telegraphs: a glow in its own gold (its halo's, the trophy's),
   // deepening as the moment nears.
   const SHADE = new BABYLON.Color3(1, 0.72, 0.15);
+
+  // What's over the play on a tall screen fading into the sky (as Apple
+  // Copter's boughs do): each pixel mixed toward the fog's colour (the
+  // sky's; the fog itself set too far off to be seen) by how high it's
+  // seen at the stage (z 0) from the camera, so near and far fade along
+  // the same line; `at()` is [camera y, camera z, from, to]. (The colour's
+  // `finalColor` in a PBR material's shader, `color` in a standard one's.)
+  class SkyFade extends BABYLON.MaterialPluginBase {
+    constructor(material, at) {
+      super(material, "BigAppleSkyFade", 200, { BIGAPPLE_SKYFADE: false });
+      this.at = at;
+      this.colour = material instanceof BABYLON.PBRMaterial ? "finalColor" : "color";
+      this._enable(true);
+    }
+
+    getClassName() {
+      return "BigAppleSkyFade";
+    }
+
+    prepareDefines(defines) {
+      defines.BIGAPPLE_SKYFADE = true;
+    }
+
+    getUniforms() {
+      return { ubo: [{ name: "skyFadeAt", size: 4, type: "vec4" }], fragment: "uniform vec4 skyFadeAt;" };
+    }
+
+    bindForSubMesh(uniformBuffer) {
+      const [y, z, from, to] = this.at();
+      uniformBuffer.updateFloat4("skyFadeAt", y, z, from, to);
+    }
+
+    getCustomCode(shaderType) {
+      if (shaderType !== "fragment") return null;
+      return {
+        CUSTOM_FRAGMENT_BEFORE_FOG: `
+        #ifdef FOG
+        float skySeen = skyFadeAt.x + (vPositionW.y - skyFadeAt.x) * -skyFadeAt.y / (vPositionW.z - skyFadeAt.y);
+        ${this.colour}.rgb = mix(${this.colour}.rgb, vFogColor, smoothstep(skyFadeAt.z, skyFadeAt.w, skySeen));
+        #endif
+        `,
+      };
+    }
+  }
 
   class BigAppleMode {
     static async create(engine, canvas) {
@@ -129,10 +179,23 @@
       fm.emissiveColor = fm.diffuseColor.scale(0.3);
       front.material = fm;
       front.isPickable = false;
+      // (On a tall screen, the ground on toward you: _aim.)
+      this.lawn = BABYLON.MeshBuilder.CreateGround("lawn", { width: 200, height: 150 }, scene);
+      this.lawn.position.z = FRONT - 75;
+      this.lawn.material = top.material;
+      this.lawn.isPickable = false;
       this._buildTree(tree);
       this.bark = tree.materials.find((m) => /bark/.test(m.name));
       this.ledges = [];
       this.clouds = new Clouds(scene, { band: () => this.sky, z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.5 });
+      // The trees and clouds over the play fading into the sky (SkyFade),
+      // its colour the fog's: fog too far off to be seen otherwise.
+      scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
+      scene.fogColor = new BABYLON.Color3(SKY.r, SKY.g, SKY.b);
+      scene.fogStart = 1e4;
+      scene.fogEnd = 2e4;
+      const fade = () => [this.camera.position.y, this.camera.position.z, ...this.skyFade];
+      for (const m of [...tree.materials, this.clouds.clouds[0].mesh.material]) new SkyFade(m, fade);
       this._aim(0);
       this._cull();
       this.clouds.scatter();
@@ -214,14 +277,28 @@
     // lawn does; behind them a row on the top of the green. It doesn't
     // part round the apples (they're in it). Sown again for a new shape of
     // screen.
+    // On a tall screen, the ground comes on toward you under the stage (the
+    // lawn), so the blades in front just stand on it, and more on it,
+    // nearer, down past the bottom of the screen: evenly as seen, none
+    // higher than the row behind the apples is seen (as those in front).
     _sow() {
       if (this.grass) this.grass.dispose();
-      const depth = -this.viewBottom; // of ground in view
+      const depth = this.tall ? 0 : -this.viewBottom; // of ground in view
       const reach = this.viewHalfW + 3;
       const count = Math.round(Math.min(GRASS_MOST, GRASS_PER * 2 * reach * Math.max(depth, 1)));
       const behind = Math.round(GRASS_BEHIND * 2 * reach);
+      const lawnTop = -0.3; // (as seen at the stage: from just under the blades in front…)
+      const lawnBottom = this.viewBottom - 2; // (…to past the bottom of the screen)
+      const lawn = this.tall ? Math.round(Math.min(GRASS_MOST, LAWN_PER * 2 * reach * (lawnTop - lawnBottom))) : 0;
       const cam = this.camera.position;
-      const blades = new Float32Array(16 * (count + behind));
+      const blades = new Float32Array(16 * (count + behind + lawn));
+      for (let i = 0; i < lawn; i++) {
+        const seen = lawnBottom + (lawnTop - lawnBottom) * Math.random();
+        const z = cam.z - (cam.y * cam.z) / (cam.y - seen); // (the ground there)
+        const tip = cam.y + (cam.y * (z - cam.z)) / (cam.z - GRASS_BACK);
+        const x = (2 * Math.random() - 1) * reach * ((z - cam.z) / -cam.z);
+        Grass.blade(blades, count + behind + i, x, 0, z, 0.14 + 0.1 * Math.random(), Math.min(tip, 0.6 + 0.6 * Math.random()));
+      }
       for (let i = 0; i < behind; i++) {
         Grass.blade(blades, count + i, (2 * Math.random() - 1) * reach, -0.05, GRASS_BACK + 1.3 * Math.random(), 0.14 + 0.1 * Math.random(), APPLE_BODY * (0.4 + 0.27 * Math.random()));
       }
@@ -704,7 +781,9 @@
 
     // The camera: fixed, side on, back far enough to see the whole stage
     // (its width, up to the canopy) on this screen; shaken by landings. On
-    // a tall screen, more of the canopy over it, and a little more grass.
+    // a tall screen (a phone held upright), the play in the middle, the
+    // ground coming on toward you under it (its grass: _sow), the canopy
+    // fading into the sky over it (SkyFade).
     // The tree, the side trees and the clouds kept to it, as Branch
     // Climber's lobby has them (seen square on, there): the tree's foot on
     // the ground's back edge, its canopy's bottom at the top of the stage.
@@ -714,14 +793,18 @@
       const tanV = Math.tan(FOV / 2);
       const halfH = (VIEW.top - VIEW.bottom) / 2;
       const D = Math.max(halfH / tanV, VIEW.x / (tanV * aspect));
-      const cy = (VIEW.top + VIEW.bottom) / 2;
-      const spare = D * tanV - halfH;
-      cam.position.set(0, cy + spare * 0.6 + D * Math.sin(PITCH), -D * Math.cos(PITCH));
+      // (Its middle: the stage's; a tall screen's, the play's, from the
+      // names under the ground's apples up to the canopy's bottom.)
+      const tall = (this.tall = aspect < 1);
+      const mid = tall ? (VIEW.bottom + CEIL) / 2 : (VIEW.top + VIEW.bottom) / 2;
+      this.lawn.setEnabled(tall);
+      this.skyFade = tall ? SKY_FADE : [1e4, 2e4];
+      cam.position.set(0, mid + D * Math.sin(PITCH), -D * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, 0);
       // What's seen at the stage (z 0).
       this.viewHalfW = D * tanV * aspect;
-      this.viewBottom = VIEW.bottom - 0.4 * spare;
-      const viewTop = (this.viewTop = VIEW.top + 1.6 * spare);
+      this.viewBottom = mid - D * tanV;
+      const viewTop = (this.viewTop = mid + D * tanV);
       // z back, as much bigger than at the ground's back edge as it is farther.
       const { y, z } = cam.position;
       const far = (zb) => (zb - z) / (BACK - z);
