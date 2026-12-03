@@ -293,7 +293,7 @@ Object.assign(Game.prototype, {
     // The trophy turning (assets/thumbs/trophy-spin.webp, tools/trophy-sprite.js).
     document.getElementById("online").innerHTML = button("online", "Apple Royale online", "", '<span class="trophy" aria-hidden="true"><i></i></span>');
     document.getElementById("random").innerHTML = button("random", "Random", "", thumb("random"));
-    document.getElementById("toPractice").innerHTML = button("practice", "Practice — vs. bots", "");
+    document.getElementById("toPractice").innerHTML = button("practice", "Practice", "");
     // Private: a lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
     if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "", JOIN_ICON) + button("private", "Invite", "", INVITE_ICON);
