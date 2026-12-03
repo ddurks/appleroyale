@@ -485,6 +485,7 @@ body.selecting #games {
      and the gap after it; over the rule below). */
   #games > div > .bar {
     grid-row: 1;
+    grid-column: 1;
     margin-bottom: -50px;
   }
   #games .bar .menu-button[data-game="back"] {
@@ -492,6 +493,7 @@ body.selecting #games {
   }
   #games .who {
     grid-row: 1;
+    grid-column: 1;
   }
 }
 /* Back, at the top of the column, on its left, and the link's state on
