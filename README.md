@@ -513,7 +513,8 @@ the server's watching (`w`), with no seat in the room, so a watcher is
 never counted, never votes and gets no `rm`. Top right, opposite Back, the
 link's pill: connecting… (a spinner), online (green), unstable (yellow) or
 offline (red: tap it to try again; why, in red under Apple Royale online).
-The same pill is top left, under Menu, in every online lobby and game.
+Online and unstable say the ping. It's in the same place in every online
+lobby and game.
 Leaving Multiplayer for the title, or for a game vs bots, stops it. Its
 buttons:
 

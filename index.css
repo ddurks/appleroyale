@@ -8,7 +8,7 @@
   align-items: center;
   gap: 12px;
 }
-/* On a phone the link's pill and the status line sit under Menu, clear of the name box. */
+/* On a phone the status line sits under Menu, clear of the name box. */
 @media (max-width: 600px) {
   #topleft {
     flex-direction: column;
@@ -142,13 +142,13 @@
 @media (max-width: 600px) {
   #room,
   #vote {
-    top: 140px;
+    top: 136px;
   }
 }
 /* On a touch screen in Royale, under Menu and the status. */
 @media (hover: none) and (pointer: coarse) {
   body.royale #vote {
-    top: calc(12px + var(--menu-h) + 76px);
+    top: calc(12px + var(--menu-h) + 34px);
   }
 }
 #vote[hidden] {
@@ -169,11 +169,11 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
-  padding: 5px 5px 6px;
+  gap: 6px;
+  padding: 5px 5px 4px;
   font: inherit;
-  font-size: clamp(14px, 3.9vw, 19px);
-  line-height: 1.1;
+  font-size: clamp(18px, 5.2vw, 28px);
+  line-height: 1;
   color: #fff;
   background: #4e8a37;
   border: 3px solid #16300f;
@@ -188,24 +188,51 @@
   transform: translateY(3px);
   box-shadow: 0 1px 0 #16300f;
 }
-#vote button img {
+#vote .pic {
+  position: relative;
+}
+#vote .pic > img {
+  display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: 7px;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
 }
-#vote button b {
+/* Whoever's voted for it, as their apples, standing along the picture's
+   bottom edge, over one another more the more there are. */
+#vote .voters {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  bottom: -5px;
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 3px;
-  min-height: 12px;
+  padding-right: 9%; /* (the last one's overhang) */
 }
-#vote button b i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.8);
+#vote .voters i {
+  flex: 0 1 27%;
+  min-width: 0;
+}
+#vote .voters img {
+  display: block;
+  width: clamp(36px, 10.5vw, 56px);
+  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45));
+}
+#vote .voters .new img {
+  animation: voteIn 0.35s cubic-bezier(0.3, 1.7, 0.6, 1) both;
+}
+@keyframes voteIn {
+  from {
+    opacity: 0;
+    transform: translateY(-60%) scale(0.4);
+  }
+}
+#vote button span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.1em;
 }
 #vote button.mine {
   outline: 3px solid #ffd23f;
@@ -604,13 +631,19 @@ body.arriving #title {
 #titlemsg:empty {
   display: none;
 }
-/* The link to the server (royale-online.js _updateNet), on Multiplayer's
-   menu, and in its lobbies and games: grey connecting (a spinner), green
-   online, yellow unstable, red offline (then a tap tries again). */
-.net-pill {
+/* The link to the server (royale-online.js _updateNet), top right on
+   Multiplayer's menu, and in its lobbies and games: grey connecting (a
+   spinner), green online, yellow unstable, red offline (then a tap tries
+   again). */
+#netState {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 7;
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: var(--menu-h);
   margin: 0;
   padding: 3px 12px 3px 5px;
   font: inherit;
@@ -624,41 +657,40 @@ body.arriving #title {
   border-radius: 999px;
   user-select: none;
   -webkit-user-select: none;
-}
-#games .bar > .net-pill,
-.net-pill {
   pointer-events: none;
 }
-.net-pill[data-state="online"] {
+#netState:not([data-state]),
+#netState[data-state=""] {
+  display: none;
+}
+#netState[data-state="online"] {
   background: #2f8f3a;
 }
-.net-pill[data-state="unstable"] {
+#netState[data-state="unstable"] {
   padding-left: 12px;
   color: #2b2100;
   text-shadow: none;
   background: #ffd21f;
 }
-/* (The yellow sign, edged to show on the yellow.) */
-.net-pill b {
-  filter: drop-shadow(1px 0 0 #2b2100) drop-shadow(-1px 0 0 #2b2100) drop-shadow(0 1px 0 #2b2100) drop-shadow(0 -1px 0 #2b2100);
-}
-#games .bar > .net-pill[data-state="offline"],
-.net-pill[data-state="offline"] {
+#netState[data-state="offline"] {
   background: #d8262b;
   pointer-events: auto;
   cursor: pointer;
 }
-.net-pill:empty,
-#games:not([data-kind="multi"]) #netState {
-  display: none;
-}
-.net-pill img,
-.net-pill i {
+#netState i {
   flex: none;
+  font-style: normal;
+}
+/* (The yellow sign, edged to show on the yellow.) */
+#netState[data-state="unstable"] i {
+  filter: drop-shadow(1px 0 0 #2b2100) drop-shadow(-1px 0 0 #2b2100) drop-shadow(0 1px 0 #2b2100) drop-shadow(0 -1px 0 #2b2100);
+}
+#netState img {
+  display: block;
   width: 1.7em;
   height: 1.7em;
 }
-.net-pill i {
+#netState[data-state="connecting"] i {
   box-sizing: border-box;
   width: 1.2em;
   height: 1.2em;
@@ -668,7 +700,7 @@ body.arriving #title {
   border-radius: 50%;
   animation: busySpin 0.8s linear infinite;
 }
-.net-pill[data-state="online"] img {
+#netState[data-state="online"] img {
   animation: strikeIn 0.35s cubic-bezier(0.3, 1.7, 0.6, 1) both;
 }
 /* Joined from Multiplayer (royale-online.js _enterSky): the menu fades away

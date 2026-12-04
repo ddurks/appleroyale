@@ -272,7 +272,7 @@ class Game {
     // Menu, top left: its own element (the canvas is the pad).
     this.menuBtn = document.getElementById("menuBtn");
     this.menuBtn.addEventListener("click", () => this._menu());
-    for (const id of ["netState", "netPill"]) document.getElementById(id).addEventListener("click", (e) => {
+    document.getElementById("netState").addEventListener("click", (e) => {
       e.currentTarget.blur(); // (Space should jump, not press it again)
       this._retryNet();
     });

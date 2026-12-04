@@ -40,6 +40,7 @@
   // arrive in one late burst (the server keeps just the newest few).
   const STALL_MS = 500;
   const OFFLINE_MS = 5000; // nothing heard for this long: as good as offline
+  const PING_MS = 1000; // pinged this often
   const SHAKY_MS = 2000; // unstable is said at least this long
   const RETRIES = 6; // reconnecting: after 1, 2, 4, 4, 4, 4 s (the server keeps your place 30 s)
 
@@ -56,11 +57,14 @@
       this.rejoin = null; // { r, k }: our room and token, once we're in one
       this.tries = 0;
       this.shakyAt = -Infinity;
+      this.pingI = 0;
+      this.pingNext = 0;
       this._connect();
     }
 
     _connect() {
       this.joined = false;
+      this.pingAt = 0; // when the ping out was sent (0: none)
       const ws = (this.ws = new WebSocket(serverUrl()));
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
@@ -87,6 +91,29 @@
       if (quiet > OFFLINE_MS || this.tries > 2) return "offline";
       if (this.ws.readyState !== WebSocket.OPEN || quiet > STALL_MS) this.shakyAt = now;
       return now - this.shakyAt < SHAKY_MS ? "unstable" : "online";
+    }
+
+    // Called each frame: the server pinged once a second (it answers at
+    // once), how long it takes kept as pingMs: smoothed, and as long as one
+    // not answered yet has been (a stall). None before the first answer.
+    ping() {
+      const now = performance.now();
+      if (this.pingAt) {
+        if (this.pingMs !== undefined && now - this.pingAt > PING_MS) this.pingMs = Math.max(this.pingMs, now - this.pingAt);
+        return;
+      }
+      if (!this.codec || this.ws.readyState !== WebSocket.OPEN || now < this.pingNext) return;
+      this.pingAt = now;
+      this.pingNext = now + PING_MS;
+      this._send({ t: "p", i: ++this.pingI });
+    }
+
+    _pong(i) {
+      if (i !== this.pingI || !this.pingAt) return;
+      const ms = performance.now() - this.pingAt;
+      this.pingAt = 0;
+      // (A stall's over: straight to how it is now.)
+      this.pingMs = this.pingMs === undefined || Math.abs(ms - this.pingMs) > 150 ? ms : this.pingMs + 0.3 * (ms - this.pingMs);
     }
 
     // Try again now (the pill tapped), from the first of the tries.
@@ -124,7 +151,8 @@
         }
         this._send({ t: "c", c: this.colour });
         this._send(this.rejoin ? { t: "jn", r: this.rejoin.r, k: this.rejoin.k } : this.entry);
-      } else if (m.t === "hi") this.h.onHello(m.rules);
+      } else if (m.t === "p") this._pong(m.i);
+      else if (m.t === "hi") this.h.onHello(m.rules);
       else if (m.t === "rm") {
         this.joined = true;
         this.rejoin = { r: m.r, k: m.k };

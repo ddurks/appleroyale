@@ -480,7 +480,7 @@ Object.assign(Game.prototype, {
     this._placeCrown();
   },
 
-  // Each frame: the link's pill, on Multiplayer's menu and top left in its
+  // Each frame: the link's pill, top right on Multiplayer's menu and in its
   // lobbies and games; and, in a match you're out of, how many are left,
   // mid-screen.
   _updateNet() {
@@ -488,8 +488,8 @@ Object.assign(Game.prototype, {
     const net = (o || this.watching)?.net;
     const inside = !!o?.view;
     const state = net ? net.state : "offline";
-    this._netPill("netState", this.state === "select" && this.selectKind === "multi" ? state : "");
-    this._netPill("netPill", inside ? state : "");
+    net?.ping();
+    this._netPill(inside || (this.state === "select" && this.selectKind === "multi") ? state : "", net?.pingMs);
     const r = o?.d3 ? this.solo.round : o?.mirror;
     const me = o?.d3 ? o.d3.me() : r?.apples[this.humanIdx];
     const out = inside && o.view !== "clouds" && o.phase === "playing" && me && !me.alive;
@@ -498,16 +498,20 @@ Object.assign(Game.prototype, {
     if (el.textContent !== text) el.textContent = text;
   },
 
-  _netPill(id, state) {
-    const el = document.getElementById(id);
-    if (el.dataset.state === state) return;
-    el.dataset.state = state;
-    el.innerHTML = {
-      connecting: "<i></i>connecting…",
-      online: '<img src="assets/thumbs/apple-0.webp" alt="">online',
-      unstable: "<b>⚠️</b>unstable",
-      offline: '<img src="assets/thumbs/apple-off.webp" alt="">offline · tap to retry',
-    }[state] || "";
+  _netPill(state, ms) {
+    const el = document.getElementById("netState");
+    const [art, words] = el.children;
+    if (el.dataset.state !== state) {
+      el.dataset.state = state;
+      art.innerHTML = {
+        online: '<img src="assets/thumbs/apple-0.webp" alt="">',
+        unstable: "⚠️",
+        offline: '<img src="assets/thumbs/apple-off.webp" alt="">',
+      }[state] || "";
+    }
+    const ping = ms === undefined ? "" : ` · ${Math.round(ms)} ms`;
+    const text = { connecting: "connecting…", online: `online${ping}`, unstable: `unstable${ping}`, offline: "offline · tap to retry" }[state] || "";
+    if (words.textContent !== text) words.textContent = text;
   },
 
   // The pill tapped, offline: try again, for our place in the room, or (on

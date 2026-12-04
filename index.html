@@ -14,15 +14,12 @@
     <canvas id="renderCanvas"></canvas>
     <div id="topleft">
       <button id="menuBtn" class="menu-button" hidden>Menu</button>
-      <button id="netPill" class="net-pill"></button>
       <div id="hud"></div>
     </div>
     <div id="games">
       <div>
         <div class="bar">
           <button class="menu-button" data-game="back">Back</button>
-          <!-- Multiplayer's link to the server (royale-online.js _updateNet). -->
-          <button id="netState" class="net-pill"></button>
         </div>
         <div class="who">
           <!-- The screen's name, made as the logo's words (tools/title-images.js). -->
@@ -48,6 +45,8 @@
         </div>
       </div>
     </div>
+    <!-- The link to the server (royale-online.js _updateNet). -->
+    <button id="netState"><i></i><span></span></button>
     <div id="banner"></div>
     <div id="youout"></div>
     <div id="howto" hidden><b></b><p></p><i aria-hidden="true">✕</i></div>

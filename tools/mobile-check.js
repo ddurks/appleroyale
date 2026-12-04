@@ -105,7 +105,7 @@ const LOOK = (selectors) => `(() => {
       30,
     );
     await sleep(1500); // (the apples dropping in)
-    await screen("clouds", ["#menuBtn", "#hud", '#room [data-room="go"]', '#room [data-room="copy"]', '#room [data-pick="stump"]', '#room [data-pick="timber"]']);
+    await screen("clouds", ["#menuBtn", "#netState", "#hud", '#room [data-room="go"]', '#room [data-room="copy"]', '#room [data-pick="stump"]', '#room [data-pick="timber"]']);
     const picks = await t.run(`[...document.querySelectorAll("#room [data-pick]")].map((el) => el.dataset.pick)`);
     await screen("clouds picks", picks.map((id) => `#room [data-pick="${id}"]`));
 
@@ -114,7 +114,7 @@ const LOOK = (selectors) => `(() => {
     await tap('#room [data-room="go"]');
     await t.until(`royale.online.view === "stump" && royale.online.phase === "playing"`, "the match playing", 60);
     await t.until("royale.solo.stick.on", "your stick on", 10);
-    await screen("match", ["#menuBtn", "#hud"]);
+    await screen("match", ["#menuBtn", "#netState", "#hud"]);
     // A drag on the phone steers yours.
     const me = `(() => { const a = royale.solo.online.me(); return [a.x, a.z]; })()`;
     const p0 = await t.run(me);

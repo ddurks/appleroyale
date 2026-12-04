@@ -68,11 +68,17 @@ class RoomPanels {
         const won = room.won ?? -1;
         const mine = won < 0 && myVote >= 0 ? myVote : room.p[room.i]?.v ?? -1;
         const name = (id) => this.games.find((m) => m.id === id).name;
+        // When each vote was cast (its apple pops in).
+        const now = performance.now();
+        const was = this.voted || [];
+        this.voted = room.p.map((x, k) => (was[k]?.v === x.v ? was[k] : { v: x.v, at: now }));
         const cards = room.vo
           .map((id, i) => {
-            const dots = room.p.filter((x) => x.v === i && !x.a).map((x) => `<i style="background:${this.colour(x.c)}"></i>`).join("");
+            const voters = room.p
+              .map((x, k) => (x.v === i && !x.a ? `<i${now - this.voted[k].at < 400 ? ' class="new"' : ""}><img src="assets/thumbs/apple-${APPLE_COLOURS[x.c] ? x.c : 0}.webp" alt=""></i>` : ""))
+              .join("");
             const cls = won < 0 ? (i === mine ? "mine" : "") : i === won ? "won" : "out";
-            return `<button data-vote="${i}" class="${cls}"${won >= 0 ? " disabled" : ""}><img src="assets/thumbs/${id}.webp" alt=""><span>${name(id)}</span><b>${dots}</b></button>`;
+            return `<button data-vote="${i}" class="${cls}"${won >= 0 ? " disabled" : ""}><div class="pic"><img src="assets/thumbs/${id}.webp" alt=""><div class="voters">${voters}</div></div><span>${name(id)}</span></button>`;
           })
           .join("");
         const head = won >= 0 ? `${name(room.vo[won])}!` : `vote for the next game${secondsLeft !== undefined ? ` · ${secondsLeft}` : ""}`;
