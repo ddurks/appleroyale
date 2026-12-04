@@ -500,7 +500,7 @@ Object.assign(Game.prototype, {
 
   _netPill(state, ms) {
     const el = document.getElementById("netState");
-    const [art, words] = el.children;
+    const [art, words, ping] = el.children;
     if (el.dataset.state !== state) {
       el.dataset.state = state;
       art.innerHTML = {
@@ -509,9 +509,13 @@ Object.assign(Game.prototype, {
         offline: '<img src="assets/thumbs/apple-off.webp" alt="">',
       }[state] || "";
     }
-    const ping = ms === undefined ? "" : ` · ${Math.round(ms)} ms`;
-    const text = { connecting: "connecting…", online: `online${ping}`, unstable: `unstable${ping}`, offline: "offline · tap to retry" }[state] || "";
-    if (words.textContent !== text) words.textContent = text;
+    const pinged = ms !== undefined && (state === "online" || state === "unstable");
+    const text = { connecting: "connecting…", online: "online", unstable: "unstable", offline: "offline · tap to retry" }[state] || "";
+    const shown = pinged ? `${text} ·` : text;
+    if (words.textContent !== shown) words.textContent = shown;
+    if (ping.hidden === pinged) ping.hidden = !pinged;
+    const n = !pinged ? "" : ms >= 999.5 ? "999+" : String(Math.round(ms));
+    if (ping.firstChild.textContent !== n) ping.firstChild.textContent = n;
   },
 
   // The pill tapped, offline: try again, for our place in the room, or (on

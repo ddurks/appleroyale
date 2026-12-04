@@ -685,6 +685,15 @@ body.arriving #title {
 #netState[data-state="unstable"] i {
   filter: drop-shadow(1px 0 0 #2b2100) drop-shadow(-1px 0 0 #2b2100) drop-shadow(0 1px 0 #2b2100) drop-shadow(0 -1px 0 #2b2100);
 }
+/* The ping: as wide whatever its number, up to three digits. */
+#netState b {
+  font-weight: normal;
+}
+#netState b span {
+  display: inline-block;
+  min-width: 2.1em;
+  text-align: right;
+}
 #netState img {
   display: block;
   width: 1.7em;
