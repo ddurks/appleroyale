@@ -740,6 +740,12 @@
 
     // ─── Words ─────────────────────────────────────────────────────────
 
+    // What to do, for this screen (online3d.js's too).
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+    }
+
     // The banner and status line, as Royale's.
     _text() {
       const r = this.round;
@@ -752,8 +758,7 @@
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        const touch = () => matchMedia("(hover: none) and (pointer: coarse)").matches; // (asked only when it's needed)
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${touch() ? GESTURES : KEYS}`, true];
+        if (wait > COUNTDOWN) [banner, how] = [this._how(), true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";

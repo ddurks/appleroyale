@@ -420,7 +420,7 @@ const play = (steer, swipe) => `(() => {
       const [sa, sb] = await Promise.all([a, b].map((t) => t.run("({ seed: royale.online.latest.seed, you: royale.online.latest.you })")));
       check(sa.seed === sb.seed && sa.you !== sb.you, `both placed in the same ${match} match by the server`);
     } else {
-      for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && ["countdown", "transition"].includes(royale.online.phase)`, "the selected match counting down");
+      for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && ["lobby", "countdown"].includes(royale.online.phase)`, "the selected match beginning");
       await a.shot("countdown");
       if (pub || SMOKE) {
         for (const t of [a, b]) await t.until(`royale.online.view === "${match}" && royale.online.phase === "playing"`, "playing the selected game");

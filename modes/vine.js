@@ -232,22 +232,37 @@
         if (k > 0.2) a.h = Math.atan2(inp.z, inp.x);
         a.x += a.vx * STEP;
         a.z += a.vz * STEP;
-        if (outside(a.x, a.z, 0.2)) {
-          // Back in along the oval's normal.
-          const nx = a.x / (AX - EDGE) ** 2;
-          const nz = a.z / (AZ - EDGE) ** 2;
-          const nl = Math.hypot(nx, nz);
-          for (let it = 0; it < 8 && outside(a.x, a.z, 0.2); it++) {
-            a.x -= (nx / nl) * 0.05;
-            a.z -= (nz / nl) * 0.05;
-          }
-          const out = (a.vx * nx + a.vz * nz) / nl;
-          if (out > 0) {
-            a.vx -= (out * nx) / nl;
-            a.vz -= (out * nz) / nl;
-          }
+        this._keep(a);
+      }
+    }
+
+    // Back inside the edge, if it's past it.
+    _keep(a) {
+      if (outside(a.x, a.z, 0.2)) {
+        // Back in along the oval's normal.
+        const nx = a.x / (AX - EDGE) ** 2;
+        const nz = a.z / (AZ - EDGE) ** 2;
+        const nl = Math.hypot(nx, nz);
+        for (let it = 0; it < 8 && outside(a.x, a.z, 0.2); it++) {
+          a.x -= (nx / nl) * 0.05;
+          a.z -= (nz / nl) * 0.05;
+        }
+        const out = (a.vx * nx + a.vz * nz) / nl;
+        if (out > 0) {
+          a.vx -= (out * nx) / nl;
+          a.vz -= (out * nz) / nl;
         }
       }
+    }
+
+    // The lobby online: a step of apple i moving as in the round (from when
+    // it's first steered or hopped), laying nothing, the edge holding it in.
+    warmup(i, inp) {
+      const a = this.apples[i];
+      if (!a.dist && Math.hypot(inp.x, inp.z) <= 0.3 && !inp.hop) return;
+      this._move(i, inp);
+      a.laying = false;
+      this._keep(a);
     }
 
     // Off they go, from their starts, their vines growing.

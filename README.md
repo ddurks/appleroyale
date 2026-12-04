@@ -511,8 +511,9 @@ the public lobby Play online would join, its players moving on its clouds
 (no public room yet: empty clouds, none made till someone joins one):
 the server's watching (`w`), with no seat in the room, so a watcher is
 never counted, never votes and gets no `rm`. Top right, opposite Back, the
-link: connecting… (a spinner), online (your red apple) or offline (Apple
-Ninja's grey crossed-out apple; why, in red under Apple Royale online).
+link's pill: connecting… (a spinner), online (green), unstable (yellow) or
+offline (red: tap it to try again; why, in red under Apple Royale online).
+The same pill is top left, under Menu, in every online lobby and game.
 Leaving Multiplayer for the title, or for a game vs bots, stops it. Its
 buttons:
 

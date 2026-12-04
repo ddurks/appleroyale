@@ -746,6 +746,12 @@
 
     // ─── Words ─────────────────────────────────────────────────────────
 
+    // What to do, for this screen (online3d.js's too).
+    _how() {
+      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+    }
+
     // In Royale's words and places: in the lobby the game and what to do,
     // then 3, 2, 1, with the round's start counted down top left; then GO!,
     // how many are left; at the end who won.
@@ -753,8 +759,7 @@
       const r = this.round;
       if (!this.active) return;
       if (this.online) {
-        // (Its words are online3d.js's; the last seconds, as they gather, ours.)
-        if (this.online.left > 0) showBanner(String(Math.ceil(this.online.left)));
+        // (Its words are online3d.js's.)
         return this._status(this.online.status());
       }
       let banner = "";
@@ -764,7 +769,7 @@
       if (this.state === "descend" || r.phase === "count") {
         const wait = Math.max(1, Math.ceil(LOBBY_TIME - (this.state === "descend" ? 0 : r.t)));
         status = `Round starts in ${wait}`;
-        if (wait > COUNTDOWN) [banner, how] = [`${NAME}\n${HOW_TO}\n${matchMedia("(hover: none) and (pointer: coarse)").matches ? GESTURES : KEYS}`, true];
+        if (wait > COUNTDOWN) [banner, how] = [this._how(), true];
         else banner = String(wait);
       } else if (r.phase === "play") {
         if (r.clock < GO_TIME) banner = "GO!";

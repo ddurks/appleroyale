@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode: Vine, NAME, HOW_TO } = VineLine;
+  const { Rules, Mode: Vine, NAME } = VineLine;
   const { STEP, SEG, Round, Rows, ME } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -49,7 +49,6 @@
       d.ahead = []; // yours since, as predicted
       d.spare = []; // (their places in the round's list, used over again)
       d.clock = 0; // the round's, as far as yours is predicted
-      d.left = 0; // seconds till they're off, as they gather
       // Yours is predicted in a round of one, as the rules move any apple;
       // the vine it would lay is kept aside (ahead).
       const sc = (d.scratch = new Round(s.seed, 1, Infinity));
@@ -75,6 +74,7 @@
       // net.js sent none of it. Not to be played again on top of this.)
       if (d.pending.length > 60) d.pending.length = 0;
       Online3D.fill(d.mode.round.apples[0], ME, st, ["held", "laying", "fresh"]);
+      if (d.lobby) d.mode.round.apples[0].laying = false;
       d.clock = Math.max(0, d.snaps[d.snaps.length - 1].rc); // (this snapshot's: it's in already)
       d.own = st[ME.length];
       d.ahead = [];
@@ -83,8 +83,12 @@
     predict(d, input, again) {
       const sc = d.scratch;
       sc.events.length = 0;
-      sc.clock = d.clock += STEP;
-      sc._move(0, { x: input.x, z: input.z, hop: input.button });
+      const inp = { x: input.x, z: input.z, hop: input.button };
+      if (d.lobby) sc.warmup(0, inp);
+      else {
+        sc.clock = d.clock += STEP;
+        sc._move(0, inp);
+      }
       if (!again) for (const e of sc.events) d.mode._event(e); // (its hops and landings: i is 0, yours)
     },
 
@@ -98,7 +102,6 @@
       r.clock = r.t = Math.max(0, rc); // (a piece's `born` is counted from play's start here)
       r.phase = s1.ph === "over" ? "over" : s1.ph === "playing" ? "play" : "count";
       r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
-      d.left = s1.ph === "countdown" ? -rc : 0;
       if (d.tinted !== d.names) m._tint();
       d.tinted = d.names;
       // The rows of the snapshots not yet looked at, taken in.
@@ -151,7 +154,7 @@
         [a.vx, a.vz] = dt > 0 ? [(to[0] - p[0]) / dt, (to[1] - p[1]) / dt] : [0, 0];
         [a.x, a.z, a.y, a.h, a.dist] = [lerp(p[0], to[0], f), lerp(p[1], to[1], f), lerp(p[2], up[2], f), p[3] + wrap(up[3] - p[3]) * f, far];
         // (Yours, out of your hands as they gather: eased from where you had it.)
-        if (L === 0 && led) [d.err.x, d.err.z] = [d.err.x + x - a.x, d.err.z + z - a.z];
+        if (L === 0 && led && s1.ph === "playing") [d.err.x, d.err.z] = [d.err.x + x - a.x, d.err.z + z - a.z];
         // Its vine's growing end: on from the last piece shown, to the apple.
         const last = r.segs[a.segs[a.segs.length - 1]];
         if (last) [a.lx, a.lz] = [last.bx, last.bz];
@@ -162,5 +165,5 @@
     },
   };
 
-  PARTY3D.add({ id: "vine", name: NAME, how: HOW_TO, Mode: Vine, Rules, online });
+  PARTY3D.add({ id: "vine", name: NAME, Mode: Vine, Rules, online });
 })();

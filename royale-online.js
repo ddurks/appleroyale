@@ -24,11 +24,11 @@ const CORRECTION_DECAY = 12; // 1/s: how fast a prediction correction is eased o
 // Online, between matches, your apple drops into the clouds from the
 // multiplayer screen or from above when returning from a match.
 const SKY_DROP_TIME = 1.1;
-// A Branch Climber match begins with the core's carry up to the start slots
-// (its transition), drawn online as everyone falling from the sky into their
-// places, one after another, then landing with a squash.
+// A Branch Climber match begins (its lobby) with everyone falling from the
+// sky into their places, one after another, then landing with a squash.
 const FALL_G = 60; // units/s²
 const FALL_GAP = 0.07; // seconds between one slot's apple setting off and the next's
+const FALL_DONE = 1.8; // seconds till they're all down (then yours is yours to move)
 
 // Online: copy a snapshot apple ([x, y, vx, vy, squish, flags, facing]) onto
 // a core apple, blended from p (if given) by f.
@@ -223,7 +223,7 @@ Object.assign(Game.prototype, {
     if (s.you === undefined) return void (this.sky?.watch && this._onSkySnapshot(s)); // (still the clouds watched: into a room's next)
     o.latest = s;
     o.phase = s.ph;
-    o.lobbyLeft = s.lt; // (seconds left to vote)
+    o.lobbyLeft = s.lt; // (seconds left to vote, or of a match's what-to-do)
     if (s.n) {
       // Sent with a match's (or the clouds') first snapshot and when they change.
       o.names = s.n;
@@ -354,7 +354,7 @@ Object.assign(Game.prototype, {
   // member of it). Pressing Apple Royale online (or Invite, or Join) goes
   // into a room on the same connection (_goOnline); our apple drops in from
   // the top as the menu fades (_enterSky). Leaving Multiplayer (but for its
-  // Practice) stops it (_stopWatching). Its state, top right: _netState.
+  // Practice) stops it (_stopWatching). Its state, top right: _updateNet.
 
   // Watching, if we aren't (or aren't online). `keep`: the why under Apple
   // Royale online stays (a try at a room that failed), else it goes once
@@ -364,11 +364,7 @@ Object.assign(Game.prototype, {
     if (this.sky?.watch) this.humanIdx = -1;
     const w = (this.watching = { net: null, hello: false, snaps: [], renderK: 0, events: [], lastEvent: 0, pending: [], acc: 0 });
     const live = (fn) => (...args) => this.watching === w && fn(...args);
-    const lost = (message) => {
-      this._stopWatching(message);
-      this._netState("offline");
-    };
-    this._netState("connecting");
+    const lost = (message) => this._stopWatching(message);
     w.net = new AppleNet(
       this.playerName || "Apple",
       this.colour,
@@ -376,7 +372,6 @@ Object.assign(Game.prototype, {
         onHello: live((rules) => {
           if (rules !== this._rules()) return lost(OUT_OF_DATE);
           w.hello = true;
-          this._netState("online");
           if (!keep) this._onlineError(""); // (reached: as it was before is past)
         }),
         onRoom: () => {},
@@ -472,7 +467,6 @@ Object.assign(Game.prototype, {
     this.watching = null;
     if (w) w.net.close();
     if (message) this._onlineError(message);
-    this._netState("");
     if (!this.sky?.watch || this.online) return;
     this.fader.from(this.scene, this.camera);
     this._clearRound();
@@ -486,13 +480,44 @@ Object.assign(Game.prototype, {
     this._placeCrown();
   },
 
-  // Multiplayer's link, top right: "connecting", "online", "offline" (or
-  // "": none, off Multiplayer).
-  _netState(state) {
-    const el = document.getElementById("netState");
-    const art = { connecting: "<i></i>", online: '<img src="assets/thumbs/apple-0.webp" alt="">', offline: '<img src="assets/thumbs/apple-off.webp" alt="">' }[state];
+  // Each frame: the link's pill, on Multiplayer's menu and top left in its
+  // lobbies and games; and, in a match you're out of, how many are left,
+  // mid-screen.
+  _updateNet() {
+    const o = this.online;
+    const net = (o || this.watching)?.net;
+    const inside = !!o?.view;
+    const state = net ? net.state : "offline";
+    this._netPill("netState", this.state === "select" && this.selectKind === "multi" ? state : "");
+    this._netPill("netPill", inside ? state : "");
+    const r = o?.d3 ? this.solo.round : o?.mirror;
+    const me = o?.d3 ? o.d3.me() : r?.apples[this.humanIdx];
+    const out = inside && o.view !== "clouds" && o.phase === "playing" && me && !me.alive;
+    const text = out ? `You're out · ${r.apples.filter((a) => a.alive).length} left` : "";
+    const el = document.getElementById("youout");
+    if (el.textContent !== text) el.textContent = text;
+  },
+
+  _netPill(id, state) {
+    const el = document.getElementById(id);
+    if (el.dataset.state === state) return;
     el.dataset.state = state;
-    el.innerHTML = state ? `${art}${state === "connecting" ? "connecting…" : state}` : "";
+    el.innerHTML = {
+      connecting: "<i></i>connecting…",
+      online: '<img src="assets/thumbs/apple-0.webp" alt="">online',
+      unstable: "<b>⚠️</b>unstable",
+      offline: '<img src="assets/thumbs/apple-off.webp" alt="">offline · tap to retry',
+    }[state] || "";
+  },
+
+  // The pill tapped, offline: try again, for our place in the room, or (on
+  // Multiplayer's menu, in no room) for the server.
+  _retryNet() {
+    const net = (this.online || this.watching)?.net;
+    if (net && net.state !== "offline") return;
+    if (this.online) return this.online.net?.retry();
+    this._stopWatching();
+    this._watch();
   },
 
   // ── The clouds (modes/clouds.js) ──
@@ -712,20 +737,30 @@ Object.assign(Game.prototype, {
     this._updateHUD();
   },
 
-  // A fresh match: a mirror round (started from a core lobby, as the
-  // server's was), the view up in the tree.
+  // A fresh match: a mirror round (everyone on the start branch, as the
+  // server's), the view up in the tree.
   _newMirror(s) {
     const o = this.online;
     this._clearRound();
     o.mirror = new Round({ seed: s.seed, fillAhead: this._fillAhead() });
-    o.mirror.startLobby();
+    o.mirror.startPlaying();
+    o.mirror.phase = "lobby";
+    o.gather = new Gather();
+    o.phaseT = 0;
     SnapClock.reset(o, s.k);
     o.events = [];
     o.lastEvent = 0; // event ids start again with each match
     o.pending = [];
     o.fallT = 0;
+    PARTY3D.freshHow();
     this.round = o.mirror;
     this.humanIdx = s.you;
+    for (const a of o.mirror.apples) {
+      if (s.a[a.index]) setFromSnapshot(a, s.a[a.index]);
+      const v = new AppleView(this, a.index, a.index === s.you);
+      v.attachModel(this.appleContainer);
+      this.views.push(v);
+    }
     this.camera.position.set(0, C.GAME_CAM_Y, -18);
     this.prevCamY = C.GAME_CAM_Y;
     this.setBanner("");
@@ -734,21 +769,13 @@ Object.assign(Game.prototype, {
   _onRoyaleSnapshot(s) {
     const o = this.online;
     // What a snapshot leaves out: values that only matter in another phase.
-    s.tt ??= s.ph === "lobby" ? 0 : 1;
     s.cd ??= 0;
     s.w ??= -1;
     if (!o.mirror || s.seed !== o.mirror.seed) this._newMirror(s);
     const m = o.mirror;
-    // New seats (humans arriving, bots at the start) join while it's a lobby.
-    while (m.apples.length < s.a.length && m.phase === "lobby") {
-      const a = m.addApple(s.a[m.apples.length][0]);
-      setFromSnapshot(a, s.a[a.index]);
-      const v = new AppleView(this, a.index, a.index === s.you);
-      v.attachModel(this.appleContainer);
-      this.views.push(v);
-    }
     const phase = m.phase;
-    m.mirror({ phase: s.ph, scrollY: s.sy, scrollSpeed: s.ss, roundTime: s.rt, countdown: s.cd, transT: s.tt, winner: s.w });
+    m.phase = s.ph; // (the lobby's round goes straight to its countdown: nothing built on the way)
+    m.mirror({ phase: s.ph, scrollY: s.sy, scrollSpeed: s.ss, roundTime: s.rt, countdown: s.cd, transT: 1, winner: s.w });
     if (m.phase !== phase) this._onOnlinePhase(m.phase);
 
     SnapClock.push(o, s);
@@ -774,11 +801,12 @@ Object.assign(Game.prototype, {
     }
   },
 
-  // Our apple is predicted while we can move it: in play.
+  // Our apple is predicted while we can move it: in the lobby (once fallen
+  // in), and in play.
   _predicting() {
     const o = this.online;
     const me = o.mirror && o.mirror.apples[this.humanIdx];
-    return !!me && me.alive && o.mirror.phase === "playing";
+    return !!me && me.alive && (o.mirror.phase === "playing" || (o.mirror.phase === "lobby" && o.fallT > FALL_DONE));
   },
 
   _onOnlinePhase(phase) {
@@ -803,7 +831,8 @@ Object.assign(Game.prototype, {
     o.acc = Math.min(o.acc + this.frameTime, 0.25); // (the real time, not dt: one input per step the server takes)
     while (o.acc >= DT) {
       o.acc -= DT;
-      const input = this.input.sample();
+      let input = this.input.sample();
+      if (m.phase === "lobby" && o.fallT <= FALL_DONE) input = { move: 0, button: false };
       o.seq++;
       const sent = o.net.input(o.seq, input);
       if (sent && this._predicting()) {
@@ -827,15 +856,21 @@ Object.assign(Game.prototype, {
       this.views[a.index].savePrev();
       setFromSnapshot(a, q, p, f);
     }
-    if (s1.ph === "transition") this._fallIn(dt);
+    o.fallT += dt;
+    o.phaseT = s1.ph === "countdown" ? o.phaseT + dt : 0;
+    if (s1.ph === "lobby") {
+      if (o.fallT <= FALL_DONE) this._fallIn();
+      else o.gather.hold(m.apples, m.phase === "lobby" ? -1 : this.humanIdx);
+    } else if (s1.ph === "countdown") o.gather.back(m.apples, o.phaseT, dt);
 
     // Stomps and knockouts, as the apples drawn reach them.
     while (o.events.length && o.events[0][1] <= o.renderK) this._onlineEvent(o.events.shift());
 
     // Camera: from the blended snapshots too (where play starts, as they fall in).
     const lerp = (x, y) => x + (y - x) * f;
-    const pan = s1.ph === "transition" ? CAMERA_HALF_HEIGHT * (1 - fallEase(o.fallT / SKY_DROP_TIME)) : 0;
-    this.camera.position.y = s1.ph === "transition" ? C.GAME_CAM_Y + pan : lerp(s0.sy, s1.sy) + CAMERA_HALF_HEIGHT;
+    const falling = s1.ph === "lobby" && o.fallT <= FALL_DONE;
+    const pan = falling ? CAMERA_HALF_HEIGHT * (1 - fallEase(o.fallT / SKY_DROP_TIME)) : 0;
+    this.camera.position.y = falling ? C.GAME_CAM_Y + pan : lerp(s0.sy, s1.sy) + CAMERA_HALF_HEIGHT;
     this.ceilingY = m.scrollY + VIEW_HEIGHT;
 
     const alpha = o.acc / DT;
@@ -843,7 +878,7 @@ Object.assign(Game.prototype, {
     this._syncBranches(1);
     this._updateCameraX(dt);
 
-    if (m.phase === "transition") {
+    if (m.phase === "lobby") {
       const how = `${MODES[0].name}\n${HOW_TO()}`;
       if (how !== this.howShown) this.setBanner(how, true);
     } else if (m.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(m.countdown))));
@@ -858,13 +893,11 @@ Object.assign(Game.prototype, {
     this._updateHUD();
   },
 
-  // A match's transition, drawn as everyone falling from the sky onto the
-  // start branch, left to right (see FALL_G). Each apple's x is its place
-  // already (the server's sims/royale.ts).
-  _fallIn(dt) {
+  // A match's beginning, drawn as everyone falling from the sky onto the
+  // start branch, left to right (see FALL_G).
+  _fallIn() {
     const o = this.online;
     const m = o.mirror;
-    o.fallT += dt;
     const top = C.GAME_CAM_Y + this.camera.orthoTop + 2;
     const order = m.apples.filter((a) => a.alive).sort((a, b) => a.x - b.x);
     order.forEach((a, k) => {
@@ -898,17 +931,16 @@ Object.assign(Game.prototype, {
   },
 
   // The status line online, in any game: `alive` is the game's own (how
-  // many are left) while a round's played.
+  // many are left; you're out, _updateNet says it instead) while a round's
+  // played. The link's the pill beside it.
   _onlineStatus(alive) {
     const o = this.online;
     const room = o.room;
-    if (o.reconnecting) return "Online · reconnecting…";
-    if (!o.view) return "Online · finding a room…";
     if (o.view === "clouds") {
       const n = room ? room.p.filter((x) => !x.a).length : 1;
-      return `Online · ${n} player${n > 1 ? "s" : ""}`;
+      return `${n} player${n > 1 ? "s" : ""}`;
     }
-    if (o.phase !== "playing") return "Online";
-    return alive ? `Online · ${alive}` : "Online";
+    if (o.lobbyLeft) return `get ready · ${o.lobbyLeft}`; // (its what-to-do up)
+    return o.phase === "playing" ? alive : "";
   },
 });

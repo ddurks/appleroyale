@@ -1,7 +1,7 @@
 // What the 3D party games share (modes/*.js): where they sign up for Apple
 // Royale's lobby to pick, and their controls.
 //
-//   PARTY3D.add({ id, name, how, Mode, Rules, online })   a game for Apple
+//   PARTY3D.add({ id, name, Mode, Rules, online })   a game for Apple
 //       Royale's lobby to pick. Mode is built as the solo games are
 //       (royale.js _playSolo): Mode.create(engine, canvas) → { scene, camera,
 //       quality, enter(band), leave(), out(dt, f), frame(dt, over),
@@ -852,6 +852,10 @@
 
   window.PARTY3D = {
     list,
+    // A new match: its what-to-do shown, though tapped away in one before.
+    freshHow() {
+      howHidden = "";
+    },
     add(mode) {
       list.push(mode);
     },

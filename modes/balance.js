@@ -152,17 +152,20 @@
       for (const a of this.apples) this._move(a, a.bot ? wander(this, a) : inputs[a.i]);
       this._collide();
       this._tilt(0);
+      for (const a of this.apples) this._hold(a);
+    }
+
+    // The lobby's edge, holding an apple on.
+    _hold(a) {
       const edge = PLAT_R - R;
-      for (const a of this.apples) {
-        const d = Math.hypot(a.x, a.z);
-        if (d <= edge) continue;
-        const ux = a.x / d, uz = a.z / d;
-        const out = a.vx * ux + a.vz * uz;
-        a.x = ux * edge;
-        a.z = uz * edge;
-        if (out > 0) (a.vx -= out * ux), (a.vz -= out * uz);
-        a.y = this.heightAt(a.x, a.z);
-      }
+      const d = Math.hypot(a.x, a.z);
+      if (d <= edge) return;
+      const ux = a.x / d, uz = a.z / d;
+      const out = a.vx * ux + a.vz * uz;
+      a.x = ux * edge;
+      a.z = uz * edge;
+      if (out > 0) (a.vx -= out * ux), (a.vz -= out * uz);
+      a.y = this.heightAt(a.x, a.z);
     }
 
     start() {

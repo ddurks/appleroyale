@@ -39,6 +39,8 @@
   // stalled. Inputs aren't sent into it meanwhile: they'd only pile up and
   // arrive in one late burst (the server keeps just the newest few).
   const STALL_MS = 500;
+  const OFFLINE_MS = 5000; // nothing heard for this long: as good as offline
+  const SHAKY_MS = 2000; // unstable is said at least this long
   const RETRIES = 6; // reconnecting: after 1, 2, 4, 4, 4, 4 s (the server keeps your place 30 s)
 
   class Net {
@@ -53,6 +55,7 @@
       this.closed = false;
       this.rejoin = null; // { r, k }: our room and token, once we're in one
       this.tries = 0;
+      this.shakyAt = -Infinity;
       this._connect();
     }
 
@@ -73,12 +76,36 @@
       ws.onerror = () => {};
     }
 
+    // How the link is, for the pill: "connecting" (not reached yet),
+    // "online", "unstable" (stalled, or just lost and trying again) or
+    // "offline".
+    get state() {
+      const now = performance.now();
+      const quiet = now - this.heardAt;
+      if (this.closed) return "offline";
+      if (!this.codec) return quiet > OFFLINE_MS ? "offline" : "connecting";
+      if (quiet > OFFLINE_MS || this.tries > 2) return "offline";
+      if (this.ws.readyState !== WebSocket.OPEN || quiet > STALL_MS) this.shakyAt = now;
+      return now - this.shakyAt < SHAKY_MS ? "unstable" : "online";
+    }
+
+    // Try again now (the pill tapped), from the first of the tries.
+    retry() {
+      if (this.closed) return;
+      clearTimeout(this.retryTimer);
+      this.tries = 0;
+      const ws = this.ws;
+      this._connect();
+      ws.close(); // (its onclose is let be: no longer ours)
+      if (this.rejoin) this.h.onReconnecting();
+    }
+
     // The connection's gone: in a room, try again; else that's it.
     _lost() {
       if (this.closed) return;
       if (!this.rejoin || this.tries >= RETRIES) return this.close(this.rejoin ? "connection lost" : "can't reach the server");
       this.h.onReconnecting();
-      setTimeout(() => this.closed || this._connect(), 1000 * Math.min(4, 2 ** this.tries++));
+      this.retryTimer = setTimeout(() => this.closed || this._connect(), 1000 * Math.min(4, 2 ** this.tries++));
     }
 
     _receive(e) {

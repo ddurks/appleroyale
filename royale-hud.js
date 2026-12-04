@@ -149,7 +149,7 @@ Object.assign(Game.prototype, {
     this._updateBar();
     let text = "";
     if (this.online) {
-      text = this._onlineStatus(this.online.mirror && this.state !== "over" ? this._aliveStatus() : "");
+      text = this._onlineStatus(this.online.mirror && this.state === "playing" && this.round.apples[this.humanIdx]?.alive ? this._aliveStatus() : "");
       this._renderRoom();
     }
     else if (this.state === "lobby") text = `Round starts in ${Math.max(0, Math.ceil(this.lobbyTimer))}`;

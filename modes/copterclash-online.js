@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode, NAME, HOW_TO } = CopterClash;
+  const { Rules, Mode, NAME } = CopterClash;
   const { STATES, ME, DT, HARD_T, BUMP_R, BUMP_E, speedAt, clearance } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -71,11 +71,12 @@
       const r = d.mode.round;
       const [x, speed, n] = [r.x, r.speed, r.events.length];
       d.meT += DT;
-      r.speed = speedOf(d.meT, r.over);
+      r.speed = d.lobby ? 0 : speedOf(d.meT, r.over); // (its lobby's screen still)
       d.meX += r.speed * DT;
       r.x = d.meX;
       r._fly(r.apples[0], { x: input.x, b: input.button });
       touch(r, r.apples[0]);
+      if (d.lobby) r._keep(r.apples[0]);
       [r.x, r.speed] = [x, speed];
       if (again) r.events.length = n; // (its beat shown already)
     },
@@ -143,10 +144,10 @@
     flush(d) {
       const m = d.mode;
       m._events();
-      if (m.active && !m.stick.on && !m.youOut && d.phase === "playing") m.stick.enable(true);
+      if (m.active && !m.stick.on && !m.youOut && (d.phase === "playing" || d.phase === "lobby")) m.stick.enable(true);
       else if (m.youOut && m.stick.on) m.stick.enable(false);
     },
   };
 
-  PARTY3D.add({ id: "copterclash", name: NAME, how: HOW_TO, Mode, Rules, online });
+  PARTY3D.add({ id: "copterclash", name: NAME, Mode, Rules, online });
 })();

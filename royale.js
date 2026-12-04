@@ -38,8 +38,7 @@ const GO_BANNER_TIME = 0.6; // "GO!" stays up this long after the countdown
 
 // The server's message format (its engine.ts PROTOCOL): checked along with
 // the rules, so a page that speaks an older one is told to reload.
-const NET_PROTOCOL = 7;
-const FALL_START = { id: "start", x: 0, y: 0, w: 2 * (APPLE_X_LIMIT + 0.5) }; // the start branch, as the core makes it once they're up
+const NET_PROTOCOL = 8;
 
 // Horizontal camera follow, for narrow screens (_updateCameraX).
 const CAM_FOLLOW_EDGE = 12; // keep the view within ±this many world units horizontally
@@ -273,6 +272,10 @@ class Game {
     // Menu, top left: its own element (the canvas is the pad).
     this.menuBtn = document.getElementById("menuBtn");
     this.menuBtn.addEventListener("click", () => this._menu());
+    for (const id of ["netState", "netPill"]) document.getElementById(id).addEventListener("click", (e) => {
+      e.currentTarget.blur(); // (Space should jump, not press it again)
+      this._retryNet();
+    });
 
     // Tilt steers the games steered across on a touch screen; where it
     // can't, ◀ ▶ (arena3d.js Stick). iOS asks from a tap only: the page's
@@ -329,6 +332,7 @@ class Game {
         const solo = this.solo;
         if (!this.columnBuilding) (solo || this).quality.update(raw); // (the tree's arrival isn't the device struggling)
         this.fader.update(dt);
+        this._updateNet();
         const over = () => {
           this.trophy.render(dt, PARTY3D.won);
           this.fader.render();
@@ -741,15 +745,12 @@ class Game {
   }
 
   // Keep one bark mesh per core branch (the lobby ground is drawn as grass).
-  // Online, a match's carry up is drawn as a fall (_fallIn): the start branch
-  // there from the first, nothing carrying anyone.
   _syncBranches(alpha) {
     const live = (this._liveBranches ||= new Set()); // (one, emptied each frame)
     live.clear();
     const r = this.round;
-    const fall = this.online && r.phase === "transition";
-    for (const b of fall ? [...r.branches, FALL_START] : r.branches) {
-      if (b.ground || (fall && r.apples.some((a) => a.carrier === b))) continue;
+    for (const b of r.branches) {
+      if (b.ground) continue;
       live.add(b.id);
       let bv = this.branchViews.get(b.id);
       if (!bv) {

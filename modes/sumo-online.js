@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode: Sumo, NAME, HOW_TO } = StumpSumo;
+  const { Rules, Mode: Sumo, NAME } = StumpSumo;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
@@ -33,6 +33,7 @@
       const me = r.apples[0];
       const from = r.events.length;
       r._move(me, input);
+      if (d.lobby) r._hold(me);
       if (again) r.events.length = from;
     },
 
@@ -144,5 +145,5 @@
     },
   };
 
-  PARTY3D.add({ id: "stump", name: NAME, how: HOW_TO, Mode: Sumo, Rules, online });
+  PARTY3D.add({ id: "stump", name: NAME, Mode: Sumo, Rules, online });
 })();

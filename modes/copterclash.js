@@ -178,15 +178,20 @@
     // One step of the lobby: everyone flying, the screen going by with no
     // posts, the ground and the edges holding everyone (nobody out); the
     // bots hover at their spots. start() then begins the round from there.
-    lobby(inputs = []) {
-      this.x += SPEED[0] * DT;
+    // speed: the screen's (online, none).
+    lobby(inputs = [], speed = SPEED[0]) {
+      this.speed = speed;
+      this.x += speed * DT;
       for (const a of this.apples) this._fly(a, a.bot ? hover(this, a) : inputs[a.i]);
       this._collide();
-      for (const a of this.apples) {
-        if (a.y - HIT_R < GROUND) (a.y = GROUND + HIT_R), (a.vy = Math.max(0, a.vy));
-        if (a.y > TOP - 0.5) (a.y = TOP - 0.5), (a.vy = Math.min(0, a.vy));
-        if (a.x < this.x + LEFT + 1) (a.x = this.x + LEFT + 1), (a.vx = Math.max(0, a.vx));
-      }
+      for (const a of this.apples) this._keep(a);
+    }
+
+    // The lobby's ground, top and left edge, holding an apple in.
+    _keep(a) {
+      if (a.y - HIT_R < GROUND) (a.y = GROUND + HIT_R), (a.vy = Math.max(0, a.vy));
+      if (a.y > TOP - 0.5) (a.y = TOP - 0.5), (a.vy = Math.min(0, a.vy));
+      if (a.x < this.x + LEFT + 1) (a.x = this.x + LEFT + 1), (a.vx = Math.max(0, a.vx));
     }
 
     start() {

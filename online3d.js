@@ -67,9 +67,10 @@
 //                          apple's py is drawn falling from the sky to its
 //                          place as the match begins (its countdown)
 //
-// A match has no lobby of the game's own online (the players wait in the
-// clouds, royale.js): it begins with its countdown, the apples falling in
-// (the game's lobby drop-in, its state still "lobby" till play), then play.
+// A match begins with its lobby (phase `lobby`; the game's state "lobby"
+// till play): the apples fall in, and everyone tries its movement out, yours
+// predicted as in play (a game's part can tell it by d.lobby). Then its
+// countdown, the apples going back to their starts (Gather), then play.
 //
 // Needs net.js (SnapClock), arena3d.js (showBanner) and the server's
 // snapshot fields (its games/appleroyale/protocol.ts, and sims/<game>.ts
@@ -89,6 +90,47 @@
   const FALL_GAP = 0.12;
   const FALL_WAIT = 30;
   const lerp = (a, b, f) => a + (b - a) * f;
+
+  const GATHER_T = 1.2; // seconds back to their starts, as the lobby ends
+
+  // The lobby's end, in every game: each apple back from where it was drawn
+  // to its start, smoothly. hold() each frame of the lobby, after the apples
+  // are set from the snapshots; back() each frame of the countdown, after
+  // the same (t: seconds into it).
+  const TURNS = ["a", "h"]; // fields that are angles
+  const FIELDS = ["x", "y", "z", ...TURNS];
+  class Gather {
+    // frozen: the index of one to leave where it was last (yours, its
+    // prediction over before the others reach the lobby's end), or -1.
+    hold(apples, frozen) {
+      const was = this.from || [];
+      this.from = apples.map((a, i) => {
+        if (i === frozen && was[i]) return Object.assign(a, was[i]), was[i];
+        return Object.fromEntries(FIELDS.filter((k) => typeof a[k] === "number").map((k) => [k, a[k]]));
+      });
+      this.last = null;
+    }
+
+    back(apples, t, dt) {
+      if (!this.from) return;
+      const u = Math.min(1, t / GATHER_T);
+      const e = u * u * (3 - 2 * u);
+      const last = this.last || this.from;
+      this.last = apples.map((a, i) => {
+        const from = this.from[i];
+        if (!from) return null;
+        for (const k of Object.keys(from)) {
+          const to = a[k];
+          a[k] = TURNS.includes(k) ? to + Math.atan2(Math.sin(from[k] - to), Math.cos(from[k] - to)) * (1 - e) : lerp(from[k], to, e);
+        }
+        // (Its speed, for how it's drawn going: walking, rolling.)
+        const p = last[i];
+        if (p && dt > 0) for (const k of ["x", "z"]) if (typeof a[`v${k}`] === "number" && k in from) a[`v${k}`] = (a[k] - p[k]) / dt;
+        return { x: a.x, z: a.z };
+      });
+      if (u === 1) this.from = null;
+    }
+  }
 
   class Online3D {
     // mode: the game (built); entry: its PARTY3D entry; game: royale.js's
@@ -161,9 +203,11 @@
       this.phase = null;
       this.phaseT = 0;
       this.fallT = 0; // seconds since it began (everyone falling in)
+      this.gather = new Gather();
       // (Names come only when they change: royale.js keeps the last.)
       this.names = this.o.names || [];
       this.colours = this.o.colours || [];
+      PARTY3D.freshHow();
       m._newRound(s.seed);
       if (this.part.begin) this.part.begin(this, s);
       this._paint();
@@ -223,7 +267,8 @@
       this.acc = Math.min(this.acc + this.game.frameTime, 0.25); // (the real time, not the frame's clamped dt: one input per server step)
       while (this.acc >= DT) {
         this.acc -= DT;
-        const st = part.input ? part.input(this) : m.stick.read();
+        let st = part.input ? part.input(this) : m.stick.read();
+        if (part.fall && this._fall(0) > 0) st = { x: 0, y: 0, button: false }; // (falling in)
         const input = { x: st.x, z: st.y, button: st.button };
         o.seq++;
         const sent = o.net.input(o.seq, { move: input.x, z: input.z, button: input.button });
@@ -248,6 +293,8 @@
       this.fallT += dt;
       this.dt = dt;
       part.mirror(this, s0, s1, f);
+      if (ph === "lobby") this.gather.hold(m.round.apples, this.lobby ? -1 : 0);
+      else if (ph === "countdown") this.gather.back(m.round.apples, this.phaseT, dt);
 
       // What happened, as the apples drawn reach it.
       while (this.events.length && this.events[0][1] <= this.renderK) this._event(this.events.shift());
@@ -276,12 +323,17 @@
       this.game._onlineTick();
     }
 
-    // Ours can be moved (and so predicted) in play (not while the match
-    // begins: its countdown, everyone falling in).
+    // Whether it's its lobby still, as the server has it.
+    get lobby() {
+      return this.snaps[this.snaps.length - 1]?.ph === "lobby";
+    }
+
+    // Ours can be moved (and so predicted) in its lobby and in play (not in
+    // its countdown).
     predicting() {
       const s = this.snaps[this.snaps.length - 1];
       const me = this.me();
-      return !!this.part.predict && !!s && !!me && me.alive && s.ph === "playing";
+      return !!this.part.predict && !!s && !!me && me.alive && (s.ph === "playing" || s.ph === "lobby");
     }
 
     // How high over its place apple L is drawn as the match begins: each
@@ -308,7 +360,8 @@
 
     // ── Words ──────────────────────────────────────────────────────
 
-    // The big words: the game and what to do as the match begins, "go!" as
+    // The big words: the game and what to do as the match begins (its
+    // lobby), then the seconds of its lead, "go!" as
     // the round starts (then the game's own, if it has any), who won at the
     // end.
     _words(s) {
@@ -316,7 +369,8 @@
       if (!m.active) return;
       let text = "";
       let how = false;
-      if (s.ph === "countdown") [text, how] = [`${this.entry.name}\n${this.entry.how}`, true];
+      if (s.ph === "lobby") [text, how] = [m._how(), true];
+      else if (s.ph === "countdown") text = String(Math.max(1, Math.ceil(s.rc < 0 ? -s.rc : this.Rules.COUNTDOWN - s.rc))); // (timber's counts up)
       else if (s.ph === "playing") text = this.phaseT < GO_T ? "go!" : this.part.words ? this.part.words(this) : "";
       else if (s.w >= 0) {
         const w = this.local(s.w);
@@ -331,9 +385,10 @@
       if (!this.snaps.length || !r) return this.game._onlineStatus("");
       if (this.part.status) return this.game._onlineStatus(this.part.status(this));
       const left = r.apples.filter((a) => a.alive).length;
-      return this.game._onlineStatus(r.apples[0].alive ? `${left} apples left` : `You're out · ${left} left`);
+      return this.game._onlineStatus(this.me()?.alive ? `${left} apples left` : "");
     }
   }
 
+  window.Gather = Gather;
   window.Online3D = Online3D;
 })();

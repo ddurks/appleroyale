@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode, NAME, HOW_TO } = BigApple;
+  const { Rules, Mode, NAME } = BigApple;
   const { ME, KINDS, ATTACK, DT, cap } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -87,7 +87,7 @@
       // The Big Apple at your time: the newest attack begun by then, and the
       // waves out then.
       const last = d.snaps[d.snaps.length - 1];
-      const tb = predicting ? last.rc + d.pending.length * DT : r.t;
+      const tb = predicting && !d.lobby ? last.rc + d.pending.length * DT : r.t;
       const from = tb >= last.rc ? last : s1;
       const rows = [from.jb, s1.jb, s0.jb].filter(Boolean).map(attackOf).filter((at) => at.t0 <= tb + 1e-6);
       if (rows.length) r.attack = rows.reduce((x, y) => (y.t0 > x.t0 ? y : x));
@@ -106,9 +106,9 @@
     flush(d) {
       const m = d.mode;
       m._events();
-      if (m.active && !m.stick.on && !m.youOut && d.phase === "playing") m.stick.enable(true);
+      if (m.active && !m.stick.on && !m.youOut && (d.phase === "lobby" || d.phase === "playing")) m.stick.enable(true);
     },
   };
 
-  PARTY3D.add({ id: "bigapple", name: NAME, how: HOW_TO, Mode, Rules, online });
+  PARTY3D.add({ id: "bigapple", name: NAME, Mode, Rules, online });
 })();

@@ -4,8 +4,8 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode, NAME, HOW_TO } = Juggle;
-  const { ME, DT, HARD_T, gravityAt, toStick, fromStick } = Rules;
+  const { Rules, Mode, NAME } = Juggle;
+  const { ME, DT, FLOOR, R, HARD_T, gravityAt, toStick, fromStick } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
@@ -54,6 +54,7 @@
       r.apples = [apples[0]];
       r._move([{ x, y, button: input.button }]);
       [r.apples, r.g] = [apples, g];
+      if (d.lobby && r.apples[0].y < FLOOR - R) r._drop(r.apples[0]); // (fallen: again, from its spot)
       if (again) r.events.length = n; // (its hits shown already)
     },
 
@@ -139,5 +140,5 @@
     },
   };
 
-  PARTY3D.add({ id: "juggle", name: NAME, how: HOW_TO, Mode, Rules, online });
+  PARTY3D.add({ id: "juggle", name: NAME, Mode, Rules, online });
 })();

@@ -445,6 +445,19 @@
       if (this.left <= 1 || t >= MAX_T) this._end();
     }
 
+    // One step of the lobby (online), before the round (whose clock waits at
+    // -LEAD): everyone played by hand moves as in the round, the Big Apple
+    // waiting (no more than in the way).
+    lobby(inputs = []) {
+      const ev = this.core.step((a) => {
+        const inp = a.bot ? null : inputs[a.index];
+        return inp ? { move: inp.x, button: !!inp.button } : undefined;
+      });
+      for (const a of this.apples) cap(a);
+      for (const e of ev) if (e.type === "stomp") this.events.push({ type: "stomp", i: e.upper, j: e.lower, pound: e.pound });
+      this._crush(this.boss(), this.boss());
+    }
+
     // Whoever the Big Apple or a wave catches is out; whoever's in its way
     // otherwise is pushed aside.
     _crush(prev, b) {

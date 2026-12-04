@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode, NAME, HOW_TO } = Balance;
+  const { Rules, Mode, NAME } = Balance;
   const { STATES, ME, R, BUMP_E, radiusAt } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -50,6 +50,7 @@
       const me = r.apples[0];
       r._move(me, input);
       touch(r, me);
+      if (d.lobby) r._hold(me);
     },
 
     event: (d, e) => d.mode.round.events.push(e),
@@ -102,5 +103,5 @@
     },
   };
 
-  PARTY3D.add({ id: "balance", name: NAME, how: HOW_TO, Mode, Rules, online });
+  PARTY3D.add({ id: "balance", name: NAME, Mode, Rules, online });
 })();

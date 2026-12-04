@@ -8,7 +8,7 @@
   align-items: center;
   gap: 12px;
 }
-/* On a phone the status line sits under Menu, clear of the name box. */
+/* On a phone the link's pill and the status line sit under Menu, clear of the name box. */
 @media (max-width: 600px) {
   #topleft {
     flex-direction: column;
@@ -142,13 +142,13 @@
 @media (max-width: 600px) {
   #room,
   #vote {
-    top: 136px;
+    top: 140px;
   }
 }
 /* On a touch screen in Royale, under Menu and the status. */
 @media (hover: none) and (pointer: coarse) {
   body.royale #vote {
-    top: calc(12px + var(--menu-h) + 34px);
+    top: calc(12px + var(--menu-h) + 76px);
   }
 }
 #vote[hidden] {
@@ -276,6 +276,31 @@
   pointer-events: none;
   user-select: none;
   display: none;
+}
+/* Online, you're out, and how many are left (royale-online.js _updateNet). */
+#youout {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  padding: 0 16px;
+  text-align: center;
+  color: #fff;
+  font-size: min(44px, 9vw);
+  line-height: 1.2;
+  text-shadow: 0 3px 0 #000, 0 0 10px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  user-select: none;
+  animation: youOut 1.2s ease-in-out infinite alternate;
+}
+#youout:empty {
+  display: none;
+}
+@keyframes youOut {
+  to {
+    opacity: 0.15;
+  }
 }
 /* Under the trophy (you won: arena3d.js showBanner). */
 #banner.won {
@@ -579,31 +604,61 @@ body.arriving #title {
 #titlemsg:empty {
   display: none;
 }
-/* Multiplayer's link to the server (royale-online.js _netState): a
-   spinner connecting, your red apple online, Ninja's grey crossed-out
-   one offline; on a pill, to read over the clouds. */
-#netState {
+/* The link to the server (royale-online.js _updateNet), on Multiplayer's
+   menu, and in its lobbies and games: grey connecting (a spinner), green
+   online, yellow unstable, red offline (then a tap tries again). */
+.net-pill {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin: 0;
   padding: 3px 12px 3px 5px;
-  color: #fff;
+  font: inherit;
   font-size: clamp(15px, 4vw, 18px);
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
   background: rgba(26, 46, 92, 0.55);
+  border: 0;
   border-radius: 999px;
+  user-select: none;
+  -webkit-user-select: none;
 }
-#netState:empty,
+#games .bar > .net-pill,
+.net-pill {
+  pointer-events: none;
+}
+.net-pill[data-state="online"] {
+  background: #2f8f3a;
+}
+.net-pill[data-state="unstable"] {
+  padding-left: 12px;
+  color: #2b2100;
+  text-shadow: none;
+  background: #ffd21f;
+}
+/* (The yellow sign, edged to show on the yellow.) */
+.net-pill b {
+  filter: drop-shadow(1px 0 0 #2b2100) drop-shadow(-1px 0 0 #2b2100) drop-shadow(0 1px 0 #2b2100) drop-shadow(0 -1px 0 #2b2100);
+}
+#games .bar > .net-pill[data-state="offline"],
+.net-pill[data-state="offline"] {
+  background: #d8262b;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.net-pill:empty,
 #games:not([data-kind="multi"]) #netState {
-  visibility: hidden;
+  display: none;
 }
-#netState img,
-#netState i {
+.net-pill img,
+.net-pill i {
   flex: none;
   width: 1.7em;
   height: 1.7em;
 }
-#netState i {
+.net-pill i {
   box-sizing: border-box;
   width: 1.2em;
   height: 1.2em;
@@ -613,7 +668,7 @@ body.arriving #title {
   border-radius: 50%;
   animation: busySpin 0.8s linear infinite;
 }
-#netState[data-state="online"] img {
+.net-pill[data-state="online"] img {
   animation: strikeIn 0.35s cubic-bezier(0.3, 1.7, 0.6, 1) both;
 }
 /* Joined from Multiplayer (royale-online.js _enterSky): the menu fades away

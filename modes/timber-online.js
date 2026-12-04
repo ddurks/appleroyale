@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const { Rules, Mode: Timber, HOW_TO } = window.Timber;
+  const { Rules, Mode: Timber } = window.Timber;
   const { LOG, Round, TREE_STATES, ME } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -49,7 +49,7 @@
       const m = d.mode;
       const r = m.round;
       r.t = lerp(s0.rc, s1.rc, f);
-      r.phase = s1.ph === "countdown" ? "count" : s1.ph === "playing" ? "play" : "over";
+      r.phase = s1.ph === "lobby" || s1.ph === "countdown" ? "count" : s1.ph === "playing" ? "play" : "over";
       r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
       const predicting = d.predicting();
       r.apples.forEach((a, L) => {
@@ -100,5 +100,5 @@
     },
   };
 
-  PARTY3D.add({ id: "timber", name: "Timber!", how: HOW_TO, Mode: Timber, Rules, online });
+  PARTY3D.add({ id: "timber", name: "Timber!", Mode: Timber, Rules, online });
 })();
