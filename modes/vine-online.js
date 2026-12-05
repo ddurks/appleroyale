@@ -99,6 +99,9 @@
       const r = m.round;
       const newest = d.snaps[d.snaps.length - 1];
       const rc = lerp(s0.rc, s1.rc, f);
+      const bounds = s1.vb || [1, 1];
+      r.arenaScale = lerp(s0.vb?.[0] ?? 1, bounds[0], f);
+      r.arenaTarget = bounds[1];
       r.clock = r.t = Math.max(0, rc); // (a piece's `born` is counted from play's start here)
       r.phase = s1.ph === "over" ? "over" : s1.ph === "playing" ? "play" : "count";
       r.winner = s1.w >= 0 ? d.local(s1.w) : -1;

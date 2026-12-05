@@ -26,6 +26,10 @@
   const AX = 21;
   const AZ = 34;
   const EDGE = BODY_R;
+  const FOUR_SCALE = 0.78;
+  const FINAL_SCALE = 0.58;
+  const ARENA_WARNING = 1.5;
+  const ARENA_SPEED = 0.12; // fraction of full size per second during a transition
   // A vine: VINE_R round; an apple whose middle comes within HIT of one's
   // middle line is out (its body overlapping it a little: it's touched it).
   const VINE_R = 0.3;
@@ -100,9 +104,9 @@
   }
 
   // Whether (x, z) is past the edge, for a middle that must keep `m` inside it.
-  function outside(x, z, m = 0) {
-    const ex = AX - EDGE - m;
-    const ez = AZ - EDGE - m;
+  function outside(x, z, m = 0, scale = 1) {
+    const ex = AX * scale - EDGE - m;
+    const ez = AZ * scale - EDGE - m;
     return Math.abs(x) > ex || Math.abs(z) > ez;
   }
 
@@ -154,6 +158,8 @@
         });
       }
       this.alive = n;
+      this.arenaScale = this.arenaTarget = 1;
+      this.resizeAt = Infinity;
     }
 
     // How fast the apples go now.
@@ -176,6 +182,7 @@
       if (this.phase === "count") this._walk(inputs);
       else if (this.phase === "play") {
         this.clock += STEP;
+        this._resizeArena();
         for (let i = 0; i < this.apples.length; i++) {
           const a = this.apples[i];
           if (a.alive) this._move(i, inputs[i]);
@@ -198,6 +205,17 @@
         if (this.winner >= 0) this.apples[this.winner].place = 1;
         this.events.push({ type: "over", i: this.winner });
       }
+    }
+
+    _resizeArena() {
+      if (this.arenaScale === this.arenaTarget) {
+        const target = this.alive <= 2 ? FINAL_SCALE : this.alive <= 4 ? FOUR_SCALE : 1;
+        if (target < this.arenaTarget) {
+          this.arenaTarget = target;
+          this.resizeAt = this.clock + ARENA_WARNING;
+        }
+      }
+      if (this.clock >= this.resizeAt) this.arenaScale = Math.max(this.arenaTarget, this.arenaScale - ARENA_SPEED * STEP);
     }
 
     // The lobby: walking where it likes (the edge holds it in); then, for
@@ -395,7 +413,7 @@
       for (let i = 0; i < as.length; i++) {
         const a = as[i];
         if (!a.alive) continue;
-        if (outside(a.x, a.z)) {
+        if (outside(a.x, a.z, 0, this.arenaScale)) {
           outs.push([i, "edge", -1]);
           continue;
         }
@@ -479,7 +497,7 @@
     _blocked(x, z, t) {
       const r = this.round;
       const lv = this.lv;
-      if (outside(x, z, lv.margin)) return true;
+      if (outside(x, z, lv.margin, r.arenaScale)) return true;
       if (r.vineAt(x, z, this.i, HIT + lv.margin, lv.react, lv.tips) >= 0) return true;
       if (lv.others && t < 0.7) {
         for (let j = 0; j < r.apples.length; j++) {
@@ -540,7 +558,7 @@
         let score = run.t / lv.ahead - 0.03 * Math.abs(off) + 0.02 * this.rng();
         if (run.t >= lv.ahead && lv.room) score += this._room(run.x, run.z);
         // Away from the edge, where vines pen you in against it.
-        const q = Math.max(Math.abs(run.x) / (AX - EDGE), Math.abs(run.z) / (AZ - EDGE));
+        const q = Math.max(Math.abs(run.x) / (AX * r.arenaScale - EDGE), Math.abs(run.z) / (AZ * r.arenaScale - EDGE));
         score -= (lv.wall * Math.max(0, q - 0.75)) / 0.25;
         // And away from the others, heading where they are.
         for (const b of r.apples) {
@@ -662,6 +680,7 @@
       round.step(pads.map((p) => ({ x: p.x, z: p.z, hop: p.b })));
       for (const a of round.apples) mix(a.x), mix(a.z), mix(a.y), mix(a.alive);
       mix(round.segs.length);
+      mix(round.arenaScale);
     }
     mix(round.winner);
     const rows = new Rows();
@@ -677,7 +696,7 @@
   // What m3 brings of yours, by index: the server's list (vine-online.js).
   const ME = ["x", "z", "y", "vx", "vz", "h", "hop", "wait", "held", "dist", "run", "gap", "laying", "lx", "lz", "fresh"];
 
-  const RULES = { STEP, N, BODY_R, AX, AZ, EDGE, HIT, VINE_R, SEG, HOP_T, HOP_H, HOP_WAIT, COUNTDOWN, GATHER, Round, Bot, LEVELS, outside, mulberry32, vineLengths, vineRow, Rows, fingerprint, ME };
+  const RULES = { STEP, N, BODY_R, AX, AZ, EDGE, FINAL_SCALE, HIT, VINE_R, SEG, HOP_T, HOP_H, HOP_WAIT, COUNTDOWN, GATHER, Round, Bot, LEVELS, outside, mulberry32, vineLengths, vineRow, Rows, fingerprint, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = RULES;
   else window.VineLine = { Rules: RULES };
 })();

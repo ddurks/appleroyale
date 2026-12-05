@@ -19,11 +19,11 @@
   const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
   const PITCH = 0.75; // the camera, looking down this far from level (radians): low enough to see the slice's edge
   const FOV = 0.8;
+  const PORTRAIT_FOV = 0.45;
   const TOP_ROOM = 0.8; // of the screen's top half kept for the slice (the HUD over the rest)
   const SIDE_ROOM = 0.94;
-  const ZOOM = 1.5; // 1/s, the camera easing in as the slice shrinks
+  const ZOOM = 1.5; // 1/s, the camera easing toward its framing
   const DROP_GAP = 0.12; // seconds between apples dropping onto the slice, in the lobby
-  const CRUMBLE = new BABYLON.Color3(0.35, 0.05, 0);
   // The tilt drawn steeper than the rules' (only up and down: seen from
   // above, the rim and every apple are where the rules have them), on a
   // tall post over grass lowered to make room (so the low side never
@@ -56,8 +56,7 @@
   const POST_TOP = 1.6; // the stump's radius at its top
   const [M_BARK, M_CUT, M_SHADE, M_RING] = [0, 1, 2, 3]; // its materials (_sliceLook)
 
-  // The slice as triangles, in groups by material (unit radius: its scaling
-  // is the rim, crumbling).
+  // The slice as triangles at unit radius, in groups by material.
   function sliceShape() {
     const groups = Array.from({ length: 4 }, () => ({ pos: [], nor: [], uv: [] }));
     const tri = (g, vs, n, uvs) => {
@@ -243,7 +242,6 @@
       for (const [m, from, n] of parts) if (n) new BABYLON.SubMesh(m, from, n, from, n, mesh);
       mesh.material = multi;
       mesh.isPickable = false;
-      mesh.overlayColor = CRUMBLE;
       mesh.alwaysSelectAsActiveMesh = true; // (its matrix is set by hand: _drawSlice)
       // Lit as it tips (its normals turned by the shear, not just carried).
       mesh._updateNonUniformScalingState(true);
@@ -515,16 +513,13 @@
 
     // The slice: its top the rules' plane made STEEP times steeper (sheared
     // to it, so its rim stays where the rules have it however far it tips),
-    // its rim crumbling in (glowing as it goes); its shadow on the grass.
+    // and its shadow on the grass.
     _drawSlice(dt) {
       const r = this.round;
       const tx = STEEP * r.tilt.x, tz = STEEP * r.tilt.z;
       const s = r.radius;
       BABYLON.Matrix.FromValuesToRef(s, -tx * s, 0, 0, 0, 1, 0, 0, 0, -tz * s, s, 0, 0, 0, 0, 1, this.sliceM);
       this.slice.freezeWorldMatrix(this.sliceM);
-      const crumbling = r.t > 0 && s < PLAT_R && !r.over;
-      this.slice.renderOverlay = crumbling;
-      if (crumbling) this.slice.overlayAlpha = 0.12 + 0.1 * Math.sin(this.clock * 9);
       // The shadow: the slice (halfway down its side) cast along SUN onto
       // the grass, so its low side nears it and its high side lifts away.
       const dx = SUN[0], dz = SUN[1];
@@ -657,30 +652,37 @@
 
     // The camera: fixed, looking down at a three-quarter, back far enough
     // to see the slice (and a little round it) on this screen however far
-    // it could tip now; easing in as its rim crumbles, onto the winner at
+    // it could tip now; easing in onto the winner at
     // the end; banked a little toward the slice's low side.
     _aim(dt) {
       const r = this.round;
+      const aspect = this.engine.getAspectRatio(this.camera);
+      // A longer lens on portrait screens gives the near rim less extra
+      // size in perspective, so the whole slice can use more of the width.
+      const portrait = aspect < 0.85;
+      const pad = portrait ? 0.45 : 1.2;
+      const fov = portrait ? PORTRAIT_FOV : FOV;
       let want;
       if (r.over && r.winner >= 0) {
         const w = r.apples[r.winner];
         want = { x: w.x, z: w.z + 2.4, r: 3.5 }; // it low on the screen, under the words
-      } else want = { x: 0, z: 0, r: Math.max(r.radius, 2.5) + 1.2 };
+      } else want = { x: 0, z: 0, r: Math.max(r.radius, 2.5) + pad };
       const k = 1 - Math.exp(-ZOOM * dt);
       const v = this.view;
       v.x += (want.x - v.x) * k;
       v.z += (want.z - v.z) * k;
       v.r += (want.r - v.r) * k;
       // The rim, at its lowest and highest as drawn (an apple on it), all round.
-      const h = STEEP * tiltMaxAt(Math.max(0, r.t)) * Math.max(0, v.r - 1.2);
+      const h = STEEP * tiltMaxAt(Math.max(0, r.t), r.left) * Math.max(0, v.r - pad);
       const points = [];
       for (let i = 0; i < 16; i++) {
         const [px, pz] = [v.r * Math.cos((i * Math.PI) / 8), v.r * Math.sin((i * Math.PI) / 8)];
         points.push([px, -h - SLAB, pz], [px, h + 2.4, pz]);
       }
-      const { dist, shift } = fitPoints(FOV, PITCH, this.engine.getAspectRatio(this.camera), points, points, TOP_ROOM, -SIDE_ROOM, SIDE_ROOM);
+      const { dist, shift } = fitPoints(fov, PITCH, aspect, points, points, TOP_ROOM, -SIDE_ROOM, portrait ? 0.98 : SIDE_ROOM);
       this.bank += (BANK * Math.atan(STEEP * r.tilt.x) - this.bank) * (1 - Math.exp(-4 * dt));
       const cam = this.camera;
+      cam.fov = fov;
       cam.position.set(v.x, dist * Math.sin(PITCH), v.z + shift - dist * Math.cos(PITCH));
       cam.rotation.set(PITCH, 0, this.bank);
       this.camFx.apply(cam, dt, this.clock);

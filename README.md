@@ -189,7 +189,9 @@ bots.
   turn. The apple keeps moving when you release the controls. Touch any vine
   (yours too) or the edge of the clearing and you're out. Vines have gaps to
   slip through. Tap to hop a vine (then a 4 s wait as the ring at your feet
-  fills). Faster as it goes
+  fills). At four and two apples left, a warning outline marks the next
+  smaller rectangle, then the walls close to it and the camera zooms in.
+  Faster as it goes
   on, and the vines longer: each withers away behind its tip, the length
   it's allowed growing through the round (an apple out, its vine withers
   away fast). Each vine is one mesh per apple, written into as it grows,
@@ -200,6 +202,10 @@ bots.
   from a lost connection gets them all at once. Your own vine is laid as
   your apple's predicted, the server's pieces taking its place as they
   come.
+
+- **Balance** (`balance.js`): roll on a tilting platform and bump opponents
+  off. The platform stays full-size, leans more strongly at four players
+  left, and starts rocking when only two remain.
 
 ## Apple Toss
 
@@ -638,8 +644,8 @@ before and after, and compare).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `73265141`, stump `fb5fce9b`, timber
-  `134089d3`, vine `60139558`,
-  bigapple `acc92940`, balance `7a15cd98`, copterclash `ab5ef913`, juggle `2ecc97d3`,
+  `134089d3`, vine `48fe2c08`,
+  bigapple `acc92940`, balance `1ff9eca5`, copterclash `ab5ef913`, juggle `2ecc97d3`,
   clouds `59692a33`. Run it again after
   every change to the game's file, last thing before the tests.
 - Tests, in `worldserver/src/__tests__/`: `appleroyale.<id>.test.ts`,

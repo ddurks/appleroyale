@@ -2,7 +2,7 @@
 // toward wherever their weight is, and down a slope an apple rolls. Drag to
 // roll your way; there's no button: bump the others, and let the tilt do the
 // rest. Roll off the edge and you're out. As the round goes on the slice
-// tips harder, and late on its rim crumbles. The last apple on it wins.
+// tips harder as apples fall off. The last apple on it wins.
 //
 // This file is the rules (apples, the slice, bots): no Babylon, no page, so
 // they run in node (module.exports) and on the server, which copies it.
@@ -46,11 +46,8 @@
   // weight, GAIN of where their middle is over the slice's radius (so the
   // fewer of them, the more each one counts), and springs there (SPRING,
   // 1/s², damped by DAMP: it overshoots a little). GAIN and how steep it
-  // can go grow through the round; from SHRINK_AT the rim crumbles.
+  // can go grow through the round. The last two also face a slow rocking motion.
   const PLAT_R = 8.5;
-  const MIN_R = 0.8; // room for one apple: two can't both have their middles on it
-  const SHRINK_AT = 40;
-  const SHRINK_V = 0.2; // units a second
   const GAIN = [0.9, 2.6]; // at 0 s, and from GAIN_T on
   const GAIN_T = 70;
   const SPRING = 14;
@@ -76,8 +73,10 @@
   }
 
   const gainAt = (t) => GAIN[0] + (GAIN[1] - GAIN[0]) * Math.min(1, Math.max(0, t) / GAIN_T);
-  const tiltMaxAt = (t) => TILT_MAX[0] + (TILT_MAX[1] - TILT_MAX[0]) * Math.min(1, Math.max(0, t) / GAIN_T);
-  const radiusAt = (t) => Math.max(MIN_R, PLAT_R - SHRINK_V * Math.max(0, t - SHRINK_AT));
+  const tiltMaxAt = (t, left = N) => {
+    const max = TILT_MAX[0] + (TILT_MAX[1] - TILT_MAX[0]) * Math.min(1, Math.max(0, t) / GAIN_T);
+    return max + (left === 2 ? 0.24 : left <= 4 ? 0.10 : 0);
+  };
 
   class Round {
     // seed; levels: a bot level (0 easy, 1 normal, 2 hard) for each apple,
@@ -91,6 +90,7 @@
       this.events = []; // what happened, for the drawing: { type, i, j, v, place }
       this.left = N;
       this.radius = PLAT_R;
+      this.duelTime = 0;
       this.tilt = { x: 0, z: 0, vx: 0, vz: 0 }; // the slope, and how fast it's changing
       const turn = this.rng() * TAU;
       this.apples = levels.map((level, i) => {
@@ -134,13 +134,13 @@
         this._falls();
         return;
       }
-      this.radius = radiusAt(this.t);
       for (const a of this.apples) {
         if (!a.alive) continue;
         this._move(a, a.bot ? botThink(this, a) : inputs[a.i]);
       }
       this._collide();
-      this._tilt(gainAt(this.t));
+      if (this.left === 2) this.duelTime += DT;
+      this._tilt(gainAt(this.t) * (this.left <= 4 ? 1.45 : 1));
       this._falls();
     }
 
@@ -275,7 +275,13 @@
       }
       n = Math.max(n, 2);
       let wx = (gain * sx) / (PLAT_R * n), wz = (gain * sz) / (PLAT_R * n);
-      const most = tiltMaxAt(this.t);
+      if (gain && this.left === 2) {
+        const rock = Math.min(0.58, this.duelTime * 0.018);
+        const angle = this.duelTime * 0.52;
+        wx += rock * Math.cos(angle);
+        wz += rock * Math.sin(angle);
+      }
+      const most = tiltMaxAt(this.t, this.left);
       const w = Math.hypot(wx, wz);
       if (w > most) (wx *= most / w), (wz *= most / w);
       const T = this.tilt;
@@ -582,7 +588,7 @@
   const STATES = ["roll", "fall", "out"];
   const ME = ["x", "z", "vx", "vz", "stun"];
 
-  const Rules = { Round, DT, N, R, LEAD, BUMP_E, PLAT_R, MIN_R, GROUND_Y, LEVELS, mulberry32, fingerprint, STATES, ME, gainAt, tiltMaxAt, radiusAt };
+  const Rules = { Round, DT, N, R, LEAD, BUMP_E, PLAT_R, GROUND_Y, LEVELS, mulberry32, fingerprint, STATES, ME, gainAt, tiltMaxAt };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else window.Balance = { Rules };
 })();

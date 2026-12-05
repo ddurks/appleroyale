@@ -310,7 +310,7 @@
 /* Online, you're out, and how many are left (royale-online.js _updateNet). */
 #youout {
   position: absolute;
-  top: 50%;
+  top: 66.667%;
   left: 0;
   right: 0;
   transform: translateY(-50%);
@@ -404,6 +404,9 @@ body.falling #howto {
 }
 body.selecting #games {
   display: flex;
+}
+#games[data-kind="multi"] {
+  align-items: flex-start;
 }
 #games > div {
   display: flex;

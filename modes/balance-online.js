@@ -5,14 +5,14 @@
   "use strict";
 
   const { Rules, Mode, NAME } = Balance;
-  const { STATES, ME, R, BUMP_E, radiusAt } = Rules;
+  const { STATES, ME, R, BUMP_E } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
   // This game's part of online3d.js (its header says what each is for). Its
   // lists, STATES and ME, are balance.js's. Snapshot: `pa` each apple, [x,
   // z, vx, vz, y, state, stun] or 0 once it's out; `pt` the slice's tilt,
-  // [x, z, vx, vz]. Its rim is the clock's (rc).
+  // [x, z, vx, vz]. The platform stays full-size.
 
   // Yours against the others as drawn: kept out of them, and bounced off
   // them as the rules would (they don't move for it: the server's say
@@ -59,7 +59,6 @@
       const m = d.mode;
       const r = m.round;
       r.t = lerp(s0.rc, s1.rc, f);
-      if (s1.ph !== "over") r.radius = radiusAt(r.t); // (won, the rules' rim stops crumbling: its clock doesn't)
       const t0 = s0.pt || s1.pt, t1 = s1.pt;
       if (t1) [r.tilt.x, r.tilt.z, r.tilt.vx, r.tilt.vz] = [0, 1, 2, 3].map((n) => lerp(t0[n], t1[n], f));
       r.over = s1.ph === "over";

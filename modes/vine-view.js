@@ -7,7 +7,7 @@
   "use strict";
 
   const { Rules } = VineLine;
-  const { STEP, N, BODY_R, AX, AZ, SEG, HOP_WAIT, COUNTDOWN, Round, Bot, outside } = Rules;
+  const { STEP, N, BODY_R, AX, AZ, FINAL_SCALE, SEG, HOP_WAIT, COUNTDOWN, Round, Bot, outside } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const smooth = (f) => f * f * (3 - 2 * f);
@@ -343,10 +343,16 @@
 
       const ground = BABYLON.MeshBuilder.CreateDisc("ground", { radius: 120, tessellation: 48 }, scene);
       ground.rotation.x = Math.PI / 2;
-      ground.material = Grass.soil(scene);
+      this.soil = ground.material = Grass.soil(scene);
       ground.isPickable = false;
       this.grass = this._sowGrass();
-      this.grass.bare({ x: 0, z: 0, rx: AX, rz: AZ }, ground.material);
+      const corners = [[-AX, -AZ], [AX, -AZ], [AX, AZ], [-AX, AZ], [-AX, -AZ]];
+      this.arenaWarning = BABYLON.MeshBuilder.CreateLines("arenaWarning", {
+        points: corners.map(([x, z]) => new V3(x, 0.08, z)),
+      }, scene);
+      this.arenaWarning.color.set(1, 0.68, 0.17);
+      this.arenaWarning.isPickable = false;
+      this.arenaWarning.setEnabled(false);
 
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       lightLeaves(tree); // (each leaf in a few triangles)
@@ -370,7 +376,7 @@
     // The grass: none in the clearing (bare earth, so the vines show);
     // long round it and out under the trees.
     _sowGrass() {
-      return Grass.field(this.scene, { r0: AX - 1, r1: AZ + 14, per: 1.6, tall: [0.45, 0.9], wide: [0.16, 0.24], levels: 2, skip: (x, z) => Math.abs(x) < AX - 0.5 && Math.abs(z) < AZ - 0.5 });
+      return Grass.field(this.scene, { r0: AX * FINAL_SCALE - 1, r1: AZ + 14, per: 1.6, tall: [0.45, 0.9], wide: [0.16, 0.24], levels: 2, skip: (x, z) => Math.abs(x) < AX * FINAL_SCALE - 0.5 && Math.abs(z) < AZ * FINAL_SCALE - 0.5 });
     }
 
     // Apple Toss's tree round the clearing, far enough out that its crown
@@ -723,7 +729,7 @@
       for (const d of [1, 2]) {
         const x = a.x + Math.cos(a.h) * d;
         const z = a.z + Math.sin(a.h) * d;
-        if (outside(x, z) || r.vineAt(x, z, i) >= 0) return true;
+        if (outside(x, z, 0, r.arenaScale) || r.vineAt(x, z, i) >= 0) return true;
       }
       return false;
     }
@@ -787,14 +793,22 @@
       const h = this.engine.getRenderHeight();
       const wide = w > h;
       this.yaw = wide ? Math.PI / 2 : 0;
-      if (this.fitted?.wide !== wide) {
-        const halfWidth = (wide ? AZ : AX) + SEEN;
-        const halfDepth = ((wide ? AX : AZ) + SEEN) * Math.sin(PITCH);
+      const { arenaScale, arenaTarget, phase } = this.round;
+      if (this.fitted?.scale !== arenaScale) this.grass.bare({ x: 0, z: 0, rx: AX * arenaScale, rz: AZ * arenaScale }, this.soil);
+      const warning = phase === "play" && arenaTarget < arenaScale;
+      this.arenaWarning.setEnabled(warning);
+      if (warning) {
+        this.arenaWarning.scaling.set(arenaTarget, 1, arenaTarget);
+        this.arenaWarning.alpha = 0.6 + 0.3 * Math.sin(this.time * 8);
+      }
+      if (this.fitted?.wide !== wide || this.fitted.scale !== arenaScale) {
+        const halfWidth = (wide ? AZ : AX) * arenaScale + SEEN;
+        const halfDepth = ((wide ? AX : AZ) * arenaScale + SEEN) * Math.sin(PITCH);
         this.camera.orthoLeft = -halfWidth;
         this.camera.orthoRight = halfWidth;
         this.camera.orthoBottom = -halfDepth;
         this.camera.orthoTop = halfDepth + 0.7; // room above apples at the far edge
-        this.fitted = { wide };
+        this.fitted = { wide, scale: arenaScale };
       }
       const dist = 50;
       const back = dist * Math.cos(PITCH);
