@@ -123,7 +123,7 @@
       this.winner = -1;
       this.events = []; // what happened since the drawing last looked (it empties it)
       this.segs = []; // every piece of vine: { ax, az, bx, bz, i (whose), arc (its far end, along the vine), born, first (a vine's first piece, after a gap) }
-      this.grid = Array.from({ length: GW * GH }, () => []);
+      this.grid = Array.from({ length: GW * GH }, () => new Set());
       this.apples = [];
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
@@ -155,6 +155,7 @@
           lx: 0, // where its vine's last piece ended (the vine grows on from there)
           lz: 0,
           segs: [], // its pieces, in order
+          live: 0, // the first piece still in the collision grid
         });
       }
       this.alive = n;
@@ -188,6 +189,7 @@
           if (a.alive) this._move(i, inputs[i]);
           else a.dist += WITHER * this.speed * STEP; // (its vine withering)
         }
+        this._wither();
         this._collide();
       }
       // The last ones all out at once: one of them, by the dice, is spared,
@@ -365,11 +367,36 @@
       a.segs.push(k);
       a.lx = a.x;
       a.lz = a.z;
+      this._index(s, k, true);
+    }
+
+    _index(s, k, add) {
       const gx0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - REACH + AX) / CELL) + 1);
       const gx1 = Math.min(GW - 1, Math.floor((Math.max(s.ax, s.bx) + REACH + AX) / CELL) + 1);
       const gz0 = Math.max(0, Math.floor((Math.min(s.az, s.bz) - REACH + AZ) / CELL) + 1);
       const gz1 = Math.min(GH - 1, Math.floor((Math.max(s.az, s.bz) + REACH + AZ) / CELL) + 1);
-      for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) this.grid[gz * GW + gx].push(k);
+      for (let gz = gz0; gz <= gz1; gz++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const cell = this.grid[gz * GW + gx];
+          if (add) cell.add(k);
+          else cell.delete(k);
+        }
+      }
+    }
+
+    _wither() {
+      const len = this.len;
+      // Even at the slowest speed, dist advances faster than len grows.
+      for (const a of this.apples) {
+        const cut = a.dist - len;
+        while (a.live < a.segs.length) {
+          const k = a.segs[a.live];
+          const s = this.segs[k];
+          if (s.arc >= cut) break;
+          this._index(s, k, false);
+          a.live++;
+        }
+      }
     }
 
     // The pieces of vine that may be within REACH of (x, z).
