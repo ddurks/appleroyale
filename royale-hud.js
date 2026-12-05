@@ -164,10 +164,9 @@ Object.assign(Game.prototype, {
     return you && !you.alive ? `You're out · ${left} left` : `${left} apples left`;
   },
 
-  // "Menu" (back to the title), top left: in a lobby, the clouds, a round
-  // over, a solo game.
+  // Keep Menu available through the whole online match.
   _updateBar() {
-    const menu = !!this.solo || this.state === "lobby" || this.state === "clouds" || (!this.online && this.state === "over");
+    const menu = !!this.online?.view || !!this.solo || this.state === "lobby" || this.state === "clouds" || this.state === "over";
     if (this.menuBtn.hidden === menu) this.menuBtn.hidden = !menu;
   },
 

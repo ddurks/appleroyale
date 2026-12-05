@@ -275,6 +275,7 @@ Object.assign(Game.prototype, {
     this.column.setEnabled(true);
     this._updateOrtho();
     o.mirror = null;
+    this._updateBar();
     this._onRoyaleSnapshot(s);
   },
 

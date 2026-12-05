@@ -182,12 +182,12 @@ bots.
   them off a big old stump in the orchard, whose rings crack away round an off-centre heart.
 - **timber!** (`timber.js`): trees round a clearing shake, show where
   they'll land, and fall; some roll on as logs to jump.
-- **Vine Line** (`vine.js`): Curve Fever in an oval clearing seen from
-  high above. You never stop; drag to steer (the way you drag is the way
-  you head, turning as fast as an apple can), and a vine grows out behind
-  you. Touch any vine (yours too) or the grass round the bare earth and you're
-  out. Each vine has a short gap now and then to slip through; tap to hop
-  one (then a 4 s wait, the ring at your feet filling). Faster as it goes
+- **VineTron** (`vine.js`): apples leave vines behind them in a rectangular
+  clearing that fills the screen. Drag or use the stick to make a right-angle
+  turn. The apple keeps moving when you release the controls. Touch any vine
+  (yours too) or the edge of the clearing and you're out. Vines have gaps to
+  slip through. Tap to hop a vine (then a 4 s wait as the ring at your feet
+  fills). Faster as it goes
   on, and the vines longer: each withers away behind its tip, the length
   it's allowed growing through the round (an apple out, its vine withers
   away fast). Each vine is one mesh per apple, written into as it grows,
@@ -566,7 +566,7 @@ games). Balance (`modes/balance.js`, and `sims/balance.ts` on the
 server) is the one to copy for a game with a lobby of its own
 (`Round(seed, levels)`, `lobby`, `start`, `step`: stump sumo); timber!
 (`modes/timber.js`, `sims/timber.ts`) for one whose round counts itself
-in (`Round(seed, n, count)` and a `Bot` class: Vine Line).
+in (`Round(seed, n, count)` and a `Bot` class: VineTron).
 
 The games have one order, everywhere they're listed or their fingerprints
 compared: **`royale, stump, timber, vine, bigapple, balance, copterclash, juggle`**. A new
@@ -636,7 +636,7 @@ before and after, and compare).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
   must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
-  `134089d3`, vine `57d3f6a0`,
+  `134089d3`, vine `60139558`,
   bigapple `acc92940`, balance `7a15cd98`, copterclash `ab5ef913`, juggle `2ecc97d3`,
   clouds `59692a33`. Run it again after
   every change to the game's file, last thing before the tests.

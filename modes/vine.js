@@ -1,4 +1,4 @@
-// Vine Line: an orchard clearing seen from high above, and every apple on the
+// VineTron: an orchard clearing seen from high above, and every apple on the
 // move, never stopping (you steer it), a vine growing out behind it. Touch a
 // vine, your own too, or the grass round the clearing's edge, and you're out.
 // Each vine has short gaps now and then to slip through, and a tap hops you
@@ -19,17 +19,17 @@
 
   const STEP = 1 / 60;
   const N = 10; // apples: you and nine bots
-  const BODY_R = 0.85; // an apple's body (common.js APPLE_R)
-  // The clearing: an oval of bare earth, longer along z (up a portrait
+  const BODY_R = 1.1;
+  // The clearing: a rectangle of bare earth, longer along z (up a portrait
   // phone), the grass round it its edge. An apple's middle may come within
   // EDGE of it.
   const AX = 21;
   const AZ = 34;
-  const EDGE = 0.75;
+  const EDGE = BODY_R;
   // A vine: VINE_R round; an apple whose middle comes within HIT of one's
   // middle line is out (its body overlapping it a little: it's touched it).
   const VINE_R = 0.3;
-  const HIT = 0.55 + VINE_R;
+  const HIT = BODY_R - 0.3 + VINE_R;
   const SEG = 0.45; // a vine is laid in pieces this long
   const OWN = 1.8; // your own vine, this far back from you along it, can't catch you yet
   // How long a vine is (from its tip back to where it's withered away): LEN
@@ -38,14 +38,11 @@
   const LEN = 12;
   const LEN_GROW = 2.2;
   const WITHER = 2;
-  const MEET = 1.3; // two apples' middles this near have met: one running into the other is out
-  // How fast an apple goes (from the start to RAMP seconds in, then slowly
-  // on up), and how tight it turns (the same at any speed).
+  const MEET = 1.7; // two apples' middles this near have met: one running into the other is out
+  // How fast an apple goes, from the start to RAMP seconds in, then slowly up.
   const SPEED = [4.5, 8];
   const RAMP = 50;
   const OVERTIME = 0.06; // more speed a second past RAMP
-  const TURN_R = 1.9;
-  const AIR_TURN = 0.6; // turning in the air, of on the ground
   // Gaps: one now and then (after GAP_EVERY of vine), GAP_LEN long, enough to
   // slip an apple through.
   const GAP_EVERY = [10, 22];
@@ -60,7 +57,7 @@
   const WALK = 6;
   const WALK_ACCEL = 40;
   const GATHER = 2;
-  const START = 0.62; // the start spots: round the oval, this far out
+  const START = 0.62; // the start spots: round the clearing, this far out
   const COUNTDOWN = 3;
 
   // The vines are found by a grid: each piece listed in every cell within
@@ -73,6 +70,12 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const QUARTER = Math.PI / 2;
+  function heading(x, z) {
+    if (Math.abs(x) >= Math.abs(z)) return x < 0 ? Math.PI : 0;
+    return z < 0 ? -QUARTER : QUARTER;
+  }
+
   const smooth = (f) => f * f * (3 - 2 * f);
 
   function mulberry32(seed) {
@@ -100,14 +103,13 @@
   function outside(x, z, m = 0) {
     const ex = AX - EDGE - m;
     const ez = AZ - EDGE - m;
-    return (x / ex) ** 2 + (z / ez) ** 2 > 1;
+    return Math.abs(x) > ex || Math.abs(z) > ez;
   }
 
   class Round {
     // seed: the round's randomness; the apples, `n` of them, start round the
-    // oval, the first nearest the camera, each heading round it the same way
-    // (anticlockwise, seen from above), give or take. `count`: seconds before
-    // play, the apples walking freely (the lobby).
+    // clearing, heading anticlockwise. `count`: seconds before play, the
+    // apples walking about the lobby.
     constructor(seed, n = N, count = COUNTDOWN) {
       this.rng = mulberry32(seed);
       this.count = count;
@@ -123,7 +125,7 @@
         const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
         const sx = START * AX * Math.cos(a);
         const sz = START * AZ * Math.sin(a);
-        const h = Math.atan2(AZ * Math.cos(a), -AX * Math.sin(a)) + (this.rng() - 0.5) * 0.8;
+        const h = heading(-Math.sin(a), Math.cos(a));
         this.apples.push({
           x: sx,
           z: sz,
@@ -218,18 +220,26 @@
         }
         const inp = inputs[i] || { x: 0, z: 0 };
         const k = Math.min(1, Math.hypot(inp.x, inp.z));
-        const ex = inp.x * WALK - a.vx;
-        const ez = inp.z * WALK - a.vz;
+        const h = heading(inp.x, inp.z);
+        const xAxis = h % Math.PI === 0;
+        const wx = k > 0.2 && xAxis ? inp.x * WALK : 0;
+        const wz = k > 0.2 && !xAxis ? inp.z * WALK : 0;
+        if (k > 0.2) {
+          if (xAxis) a.vz = 0;
+          else a.vx = 0;
+          a.h = h;
+        }
+        const ex = wx - a.vx;
+        const ez = wz - a.vz;
         const e = Math.hypot(ex, ez);
         const acc = WALK_ACCEL * STEP;
         if (e > acc) {
           a.vx += (ex / e) * acc;
           a.vz += (ez / e) * acc;
         } else {
-          a.vx = inp.x * WALK;
-          a.vz = inp.z * WALK;
+          a.vx = wx;
+          a.vz = wz;
         }
-        if (k > 0.2) a.h = Math.atan2(inp.z, inp.x);
         a.x += a.vx * STEP;
         a.z += a.vz * STEP;
         this._keep(a);
@@ -238,21 +248,12 @@
 
     // Back inside the edge, if it's past it.
     _keep(a) {
-      if (outside(a.x, a.z, 0.2)) {
-        // Back in along the oval's normal.
-        const nx = a.x / (AX - EDGE) ** 2;
-        const nz = a.z / (AZ - EDGE) ** 2;
-        const nl = Math.hypot(nx, nz);
-        for (let it = 0; it < 8 && outside(a.x, a.z, 0.2); it++) {
-          a.x -= (nx / nl) * 0.05;
-          a.z -= (nz / nl) * 0.05;
-        }
-        const out = (a.vx * nx + a.vz * nz) / nl;
-        if (out > 0) {
-          a.vx -= (out * nx) / nl;
-          a.vz -= (out * nz) / nl;
-        }
-      }
+      const x = clamp(a.x, -AX + EDGE + 0.2, AX - EDGE - 0.2);
+      const z = clamp(a.z, -AZ + EDGE + 0.2, AZ - EDGE - 0.2);
+      if (x !== a.x) a.vx = 0;
+      if (z !== a.z) a.vz = 0;
+      a.x = x;
+      a.z = z;
     }
 
     // The lobby online: a step of apple i moving as in the round (from when
@@ -280,15 +281,19 @@
       this.events.push({ type: "go" });
     }
 
-    // An apple on the move: turning towards where it's steered, as fast as
-    // it can; hopping; on; laying its vine, but in a gap or the air.
+    // Turn onto the stick's dominant axis. A reversal would run straight
+    // back into the apple's own vine, so keep going in that case.
     _move(i, inp) {
       const a = this.apples[i];
       inp = inp || { x: 0, z: 0, hop: false };
       const v = this.speed;
       if (Math.hypot(inp.x, inp.z) > 0.3) {
-        const turn = (v / TURN_R) * STEP * (a.hop > 0 ? AIR_TURN : 1);
-        a.h = wrap(a.h + clamp(wrap(Math.atan2(inp.z, inp.x) - a.h), -turn, turn));
+        const h = heading(inp.x, inp.z);
+        if ((h - a.h) % Math.PI !== 0) {
+          // End the current piece at the corner before laying along the new axis.
+          if (a.laying && (a.x !== a.lx || a.z !== a.lz)) this._lay(i, this.t - STEP);
+          a.h = h;
+        }
       }
       if (inp.hop && !a.held && a.hop <= 0 && a.wait <= 0) {
         a.hop = HOP_T;
@@ -298,8 +303,8 @@
       a.held = !!inp.hop;
       if (a.wait > 0) a.wait -= STEP;
       const d = v * STEP;
-      a.vx = Math.cos(a.h) * v;
-      a.vz = Math.sin(a.h) * v;
+      a.vx = a.h % Math.PI === 0 ? Math.cos(a.h) * v : 0;
+      a.vz = a.h % Math.PI === 0 ? 0 : Math.sin(a.h) * v;
       a.x += a.vx * STEP;
       a.z += a.vz * STEP;
       a.dist += d;
@@ -333,9 +338,9 @@
     }
 
     // A piece of vine, from where the last one ended to the apple.
-    _lay(i) {
+    _lay(i, born = this.t) {
       const a = this.apples[i];
-      const s = { ax: a.lx, az: a.lz, bx: a.x, bz: a.z, i, arc: a.dist, born: this.t, first: !!a.fresh || !a.segs.length };
+      const s = { ax: a.lx, az: a.lz, bx: a.x, bz: a.z, i, arc: a.dist, born, first: !!a.fresh || !a.segs.length };
       a.fresh = false;
       const k = this.segs.length;
       this.segs.push(s);
@@ -427,20 +432,20 @@
   }
 
   // ─── Bots ────────────────────────────────────────────────────────────
-  // A bot thinks every `think` seconds: for each of a fan of ways to steer,
-  // it runs on ahead (up to `ahead` seconds, turning as fast as it can) to
+  // A bot thinks every `think` seconds: for each legal direction,
+  // it runs straight ahead (up to `ahead` seconds) to
   // see how long that stays clear of the edge (`margin` to spare) and every
   // vine laid `react` seconds ago or more (and, `tips`, the ones growing
   // now; `others`, the other apples where they're headed); of the ways
   // clear all the way, it likes those ending in the most open ground (up to
   // `room` squares of it), and less (`wall`) those near the edge and
   // (`crowd`) other apples. A hop, if one's ready and it's boxed in, `hop` of
-  // the time. `wobble`: its steering, off by up to this much.
+  // the time.
 
   const LEVELS = [
-    { think: 0.15, ahead: 1.2, react: 0.2, margin: 0.0, tips: true, others: true, room: 0, wall: 0.2, crowd: 0.15, hop: 0.3, wobble: 0.3, fan: 9 }, // easy
-    { think: 0.2, ahead: 1.1, react: 0.3, margin: 0.15, tips: true, others: true, room: 20, wall: 0, crowd: 0.1, hop: 0.75, wobble: 0.3, fan: 9 }, // normal: about as good as someone playing casually
-    { think: 0.07, ahead: 1.6, react: 0.12, margin: 0.3, tips: true, others: true, room: 150, wall: 0.5, crowd: 0.3, hop: 1, wobble: 0.05, fan: 13 }, // hard
+    { think: 0.15, ahead: 1.2, react: 0.2, margin: 0.0, tips: true, others: true, room: 0, wall: 0.2, crowd: 0.15, hop: 0.3 }, // easy
+    { think: 0.2, ahead: 1.1, react: 0.3, margin: 0.15, tips: true, others: true, room: 20, wall: 0, crowd: 0.1, hop: 0.75 }, // normal: about as good as someone playing casually
+    { think: 0.07, ahead: 1.6, react: 0.12, margin: 0.3, tips: true, others: true, room: 150, wall: 0.5, crowd: 0.3, hop: 1 }, // hard
   ];
   const DT = 0.08; // a bot's step, running on ahead
   const ROOM_STEP = 2;
@@ -490,17 +495,17 @@
 
     // How long steering for heading `aim` from (x, z, h) stays clear (up to
     // `ahead`), and where it ends.
-    _run(x, z, h, aim, ahead, v, t0 = 0) {
-      const turn = (v / TURN_R) * DT;
+    _run(x, z, aim, ahead, v, t0 = 0) {
+      const dx = Math.cos(aim) * v * DT;
+      const dz = Math.sin(aim) * v * DT;
       let t = 0;
       while (t < ahead) {
-        h += clamp(wrap(aim - h), -turn, turn);
-        x += Math.cos(h) * v * DT;
-        z += Math.sin(h) * v * DT;
+        x += dx;
+        z += dz;
         t += DT;
-        if (this._blocked(x, z, t0 + t)) return { t, x, z, h };
+        if (this._blocked(x, z, t0 + t)) return { t, x, z };
       }
-      return { t: ahead, x, z, h };
+      return { t: ahead, x, z };
     }
 
     // How much open ground there is to get to from (x, z): squares of it,
@@ -529,14 +534,13 @@
       const lv = this.lv;
       const v = r.speed;
       let best = null;
-      for (let k = 0; k < lv.fan; k++) {
-        const off = lv.fan > 1 ? -Math.PI + ((k + 0.5) * 2 * Math.PI) / lv.fan : 0;
+      for (const off of [0, -QUARTER, QUARTER]) {
         const aim = a.h + off;
-        const run = this._run(a.x, a.z, a.h, aim, lv.ahead, v);
+        const run = this._run(a.x, a.z, aim, lv.ahead, v);
         let score = run.t / lv.ahead - 0.03 * Math.abs(off) + 0.02 * this.rng();
         if (run.t >= lv.ahead && lv.room) score += this._room(run.x, run.z);
         // Away from the edge, where vines pen you in against it.
-        const q = Math.hypot(run.x / (AX - EDGE), run.z / (AZ - EDGE));
+        const q = Math.max(Math.abs(run.x) / (AX - EDGE), Math.abs(run.z) / (AZ - EDGE));
         score -= (lv.wall * Math.max(0, q - 0.75)) / 0.25;
         // And away from the others, heading where they are.
         for (const b of r.apples) {
@@ -546,16 +550,12 @@
         }
         if (!best || score > best.score) best = { score, aim, t: run.t };
       }
-      this.aim = best.aim + (this.rng() - 0.5) * 2 * lv.wobble * (best.t < lv.ahead ? 0.3 : 1);
-      // Boxed in: over it, if a hop clears it (landing somewhere clear).
+      this.aim = best.aim;
+      // Boxed in: hop straight over the obstacle if there's room to land.
       if (best.t < 0.45 && a.wait <= 0 && a.hop <= 0 && this.rng() < lv.hop) {
-        const l = this._run(a.x, a.z, a.h, best.aim, HOP_T + 0.12, v);
-        const x = a.x + Math.cos(a.h) * v * (HOP_T + 0.1);
-        const z = a.z + Math.sin(a.h) * v * (HOP_T + 0.1);
-        if (!outside(x, z, 0.2) && !this._blocked(x, z, HOP_T)) {
-          const on = this._run(x, z, a.h, best.aim, 0.4, v, HOP_T);
-          if (on.t >= 0.4 || l.t > best.t) this.hop = true;
-        }
+        const x = a.x + Math.cos(best.aim) * v * (HOP_T + 0.1);
+        const z = a.z + Math.sin(best.aim) * v * (HOP_T + 0.1);
+        this.hop = !this._blocked(x, z, HOP_T) && this._run(x, z, best.aim, 0.4, v, HOP_T).t >= 0.4;
       }
     }
   }

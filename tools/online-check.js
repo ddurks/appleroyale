@@ -477,6 +477,16 @@ const play = (steer, swipe) => `(() => {
         await start();
         await b.until(`royale.online.view === "${GAME}" && royale.online.phase === "playing"`, "the next match playing");
       }
+      const menu = await b.run(`(() => {
+        const button = document.getElementById("menuBtn");
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return !button.hidden && document.elementFromPoint(x + width / 2, y + height / 2) === button;
+      })()`);
+      check(menu, "Menu is visible and clickable during online play");
+      if (menu) {
+        await b.run('document.getElementById("menuBtn").click()');
+        await b.until("!royale.online", "Menu leaving the match");
+      }
     }
     for (const t of [a, b]) check(!t.errors.length, `${t.name}: no errors in the console${t.errors.length ? `: ${t.errors.join(" ; ")}` : ""}`);
   } catch (e) {

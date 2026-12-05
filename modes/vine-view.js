@@ -1,4 +1,4 @@
-// Vine Line's drawing: the clearing, the vines, the apples and the camera
+// VineTron's drawing: the clearing, the vines, the apples and the camera
 // (modes/vine.js has the rules and the game's description). Needs common.js,
 // grass.js, sliceBurst.js, arena3d.js and vine.js; adds the game to
 // window.VineLine.
@@ -7,14 +7,14 @@
   "use strict";
 
   const { Rules } = VineLine;
-  const { STEP, N, AX, AZ, SEG, HOP_WAIT, COUNTDOWN, Round, Bot, outside } = Rules;
+  const { STEP, N, BODY_R, AX, AZ, SEG, HOP_WAIT, COUNTDOWN, Round, Bot, outside } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const smooth = (f) => f * f * (3 - 2 * f);
 
   // ─── The drawing ─────────────────────────────────────────────────────
 
-  const NAME = "Vine Line";
+  const NAME = "VineTron";
   const HOW_TO = "steer clear of every vine";
   const KEYS = "WASD steer · Space to hop a vine";
   const GESTURES = "drag to steer · tap to hop a vine"; // on a touch screen (arena3d.js Stick)
@@ -23,14 +23,11 @@
   // GO_TIME; DESCEND coming down from the sky as you come in.
   const { LOBBY_TIME, GO_T: GO_TIME, FALL_IN: DESCEND, OVER_WAIT } = PARTY3D.T;
 
-  // The camera: high over the clearing and tipped steeply down, back as far
-  // as it must be to see all of it (below the HUD); on a screen wider than
-  // tall, turned to look along x, so the oval's long way is across it.
-  const FOV = 0.5;
-  const PITCH = 1.22;
-  const VIEW_TOP = 0.74;
-  const VIEW_BOTTOM = -0.96;
-  const SEEN = 0.9; // kept in view past the edge (the grass at it)
+  // An orthographic view fills both screen axes. The long side of the
+  // clearing follows the long side of the screen.
+  const PITCH = 1.33;
+  const SEEN = 0.8;
+  const APPLE_SCALE = BODY_R / APPLE_R;
 
   const TREE_SCALE = [0.85, 1.05]; // Apple Toss's tree, 23 to 28 tall: 14 to 17 apples
   const TREES = 20;
@@ -340,7 +337,7 @@
     async _init() {
       const scene = this.scene;
       this.camera = new BABYLON.FreeCamera("vineCam", V3.Zero(), scene);
-      this.camera.fov = FOV;
+      this.camera.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
       this.camera.minZ = 1;
       this.camera.maxZ = 500;
 
@@ -349,7 +346,7 @@
       ground.material = Grass.soil(scene);
       ground.isPickable = false;
       this.grass = this._sowGrass();
-      this.grass.bare({ x: 0, z: 0, rx: AX, rz: AZ, oval: true }, ground.material);
+      this.grass.bare({ x: 0, z: 0, rx: AX, rz: AZ }, ground.material);
 
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       lightLeaves(tree); // (each leaf in a few triangles)
@@ -373,8 +370,7 @@
     // The grass: none in the clearing (bare earth, so the vines show);
     // long round it and out under the trees.
     _sowGrass() {
-      const inOval = (x, z, m) => (x / (AX + m)) ** 2 + (z / (AZ + m)) ** 2 < 1;
-      return Grass.field(this.scene, { r0: AX - 1, r1: AZ + 14, per: 1.6, tall: [0.45, 0.9], wide: [0.16, 0.24], levels: 2, skip: (x, z) => inOval(x, z, -0.5) });
+      return Grass.field(this.scene, { r0: AX - 1, r1: AZ + 14, per: 1.6, tall: [0.45, 0.9], wide: [0.16, 0.24], levels: 2, skip: (x, z) => Math.abs(x) < AX - 0.5 && Math.abs(z) < AZ - 0.5 });
     }
 
     // Apple Toss's tree round the clearing, far enough out that its crown
@@ -385,7 +381,10 @@
         const a = (2 * Math.PI * (i + 0.3 * Math.sin(i * 7))) / TREES;
         const out = 12 + 4 * ((i * 0.618) % 1);
         const node = new BABYLON.TransformNode(`vineTree${i}`, this.scene);
-        node.position.set((AX + out) * Math.cos(a), 0, (AZ + out) * Math.sin(a));
+        const x = Math.cos(a);
+        const z = Math.sin(a);
+        const edge = 1 / Math.max(Math.abs(x) / AX, Math.abs(z) / AZ);
+        node.position.set((edge + out) * x, 0, (edge + out) * z);
         const size = lerp(TREE_SCALE[0], TREE_SCALE[1], (i * 0.37) % 1);
         node.scaling.set(size, size, -size); // (the model's root mirrors z: glTF's handedness)
         node.rotation.y = i * 2.3;
@@ -410,6 +409,7 @@
         const node = new BABYLON.TransformNode(`vineApple${i}`, scene);
         const yaw = new BABYLON.TransformNode(`vineAppleYaw${i}`, scene);
         yaw.parent = node;
+        yaw.scaling.setAll(APPLE_SCALE);
         const root = inst.rootNodes[0];
         root.parent = yaw;
         NameTags.above(root); // (over the names)
@@ -581,8 +581,6 @@
       this._text();
       this._fit();
       this.jolt.update(dt, this.camera);
-      const descendTime = this.online ? this.online.fallT : this.state === "descend" ? this.t : DESCEND;
-      if (descendTime < DESCEND) this.camera.rotation.x -= INTRO_PITCH * (1 - fallEase(descendTime / DESCEND));
       this._names();
     }
 
@@ -592,7 +590,7 @@
       const r = this.round;
       const spots = (this.spots = this.spots || this.apples.map(() => new V3()));
       const shown = (this.shown = this.shown || []);
-      this.apples.forEach((v, i) => (shown[i] = this.active && r.apples[i].alive ? spots[i].set(v.node.position.x, v.node.position.y + APPLE_R, v.node.position.z) : null));
+      this.apples.forEach((v, i) => (shown[i] = this.active && r.apples[i].alive ? spots[i].set(v.node.position.x, v.node.position.y + BODY_R, v.node.position.z) : null));
       this.tags.update(shown);
     }
 
@@ -679,7 +677,7 @@
         const y = lerp(v.py, a.y, alpha) + hop;
         v.node.position.set(x, y, z);
         v.blob.position.set(x, 0.05, z);
-        v.blob.scaling.setAll(Math.max(0.4, 1 - 0.15 * y));
+        v.blob.scaling.setAll(APPLE_SCALE * Math.max(0.4, 1 - 0.15 * y));
         // Facing the way it's going (the model looks along +z), or the camera
         // as the winner.
         const want = winner ? this.yaw + Math.PI : Math.atan2(Math.cos(a.h), Math.sin(a.h));
@@ -787,34 +785,21 @@
     _fit() {
       const w = this.engine.getRenderWidth();
       const h = this.engine.getRenderHeight();
-      if (!this.fitted || this.fitted.w !== w || this.fitted.h !== h) this.fitted = { w, h, ...this._frame(w / h) };
-      const { yaw, dist, tz } = this.fitted;
-      this.yaw = yaw;
-      const fx = Math.sin(yaw);
-      const fz = Math.cos(yaw);
-      const sp = Math.sin(PITCH);
-      const cp = Math.cos(PITCH);
-      this.camera.position.set(fx * (tz - dist * cp), dist * sp, fz * (tz - dist * cp));
-      this.camera.rotation.set(PITCH, yaw, 0);
-    }
-
-    // How far back the camera must be, and how far its middle's moved
-    // along the way it looks, to see the whole oval (and its edge) below the
-    // HUD; and which way it looks.
-    _frame(aspect) {
-      const yaw = aspect > 1.15 ? Math.PI / 2 : 0;
-      // The oval's rim, as the camera sees the ground: across (x) and along
-      // (z) the way it looks.
-      const rim = [];
-      for (let k = 0; k < 48; k++) {
-        const a = (2 * Math.PI * k) / 48;
-        const x = (AX + SEEN) * Math.cos(a);
-        const z = (AZ + SEEN) * Math.sin(a);
-        rim.push([x * Math.cos(yaw) - z * Math.sin(yaw), 0, x * Math.sin(yaw) + z * Math.cos(yaw)]);
+      const wide = w > h;
+      this.yaw = wide ? Math.PI / 2 : 0;
+      if (this.fitted?.wide !== wide) {
+        const halfWidth = (wide ? AZ : AX) + SEEN;
+        const halfDepth = ((wide ? AX : AZ) + SEEN) * Math.sin(PITCH);
+        this.camera.orthoLeft = -halfWidth;
+        this.camera.orthoRight = halfWidth;
+        this.camera.orthoBottom = -halfDepth;
+        this.camera.orthoTop = halfDepth + 0.7; // room above apples at the far edge
+        this.fitted = { wide };
       }
-      const points = rim.flatMap(([x, , z]) => [[x, 0, z], [x, 1.5, z]]);
-      const { dist, shift } = fitPoints(FOV, PITCH, aspect, points, rim, VIEW_TOP, VIEW_BOTTOM, 0.97);
-      return { yaw, dist, tz: shift };
+      const dist = 50;
+      const back = dist * Math.cos(PITCH);
+      this.camera.position.set(wide ? -back : 0, dist * Math.sin(PITCH), wide ? 0 : -back);
+      this.camera.rotation.set(PITCH, this.yaw, 0);
     }
   }
 

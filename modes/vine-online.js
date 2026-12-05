@@ -1,4 +1,4 @@
-// Vine Line online, and signing it up with PARTY3D. Needs vine.js and
+// VineTron online, and signing it up with PARTY3D. Needs vine.js and
 // vine-view.js.
 
 (function () {
@@ -53,8 +53,8 @@
       // the vine it would lay is kept aside (ahead).
       const sc = (d.scratch = new Round(s.seed, 1, Infinity));
       const me = (sc.apples[0] = r.apples[0]);
-      sc._lay = () => {
-        d.ahead.push({ ax: me.lx, az: me.lz, bx: me.x, bz: me.z, arc: me.dist, born: sc.clock, first: !!me.fresh || !(d.own + d.ahead.length) });
+      sc._lay = (_, born = sc.t) => {
+        d.ahead.push({ ax: me.lx, az: me.lz, bx: me.x, bz: me.z, arc: me.dist, born: sc.clock + born - sc.t, first: !!me.fresh || !(d.own + d.ahead.length) });
         me.fresh = false;
         [me.lx, me.lz] = [me.x, me.z];
       };
