@@ -213,18 +213,15 @@
       this._paint();
     }
 
-    // Each apple's name and colour: a player's own; a bot's as Royale's
-    // (royale.js _nameOf, otherColour).
+    // Each apple's name and colour, in server seat order.
     _paint() {
       const m = this.mode;
       if (this.part.paint) return this.part.paint(this);
       if (!m.apples || !this.names.length) return;
-      const mine = this.colours[this.you] || 0;
-      let bots = 0;
       m.apples.forEach((v, L) => {
         const S = this.seat(L);
         const human = !!this.names[S];
-        v.colour = human ? this.colours[S] || 0 : otherColour(bots++, mine);
+        v.colour = onlineAppleColour(S, this.names, this.colours);
         v.body.material = appleSkin(v.red, v.colour);
         if (L > 0) m.tags.rename(L, this.nameOf(L), human ? "" : "bot");
       });

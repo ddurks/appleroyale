@@ -118,7 +118,9 @@ goes on — stay in frame to stay alive. The top of the screen is a ceiling
   (`Trophy` in `royale.js`).
 - The solid top is the top of the play, `VIEW_HEIGHT` over the floor
   (the core's `ceiling`): the top of the screen on a wide one, where the
-  fog starts on a portrait phone; online the server's, the same.
+  fog starts on a portrait phone. Below the play, an apple stays in until
+  its leaves pass the fully opaque end of the fog. The server uses the same
+  boundary.
 - Faces react: grimace when stomped, yell while pounding, frown near the
   bottom of the screen, "o" while rising, grin near the top.
 - The screen shakes when you're stomped on, thumps when you stomp, and
@@ -635,7 +637,7 @@ before and after, and compare).
   joining the list already tells an old page to reload).
 - `tools/scripts/sync-appleroyale.sh <path to appleroyale>` copies the
   rules files into `vendor/` and prints every fingerprint. The others'
-  must not have moved: royale `6be13e22`, stump `fb5fce9b`, timber
+  must not have moved: royale `73265141`, stump `fb5fce9b`, timber
   `134089d3`, vine `60139558`,
   bigapple `acc92940`, balance `7a15cd98`, copterclash `ab5ef913`, juggle `2ecc97d3`,
   clouds `59692a33`. Run it again after

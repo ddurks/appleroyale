@@ -2,7 +2,7 @@
 // Apple Royale – battle royale of apples (you + bots)
 // Babylon.js renderer over the game core (core.js).
 //
-// The screen scrolls up. Stay in frame to stay alive. Last apple wins.
+// The screen scrolls up. Stay above the thick fog. Last apple wins.
 //   • Bounce into another apple  → you bounce off each other.
 //   • Land on another apple's HEAD → you bounce up; they get squished and
 //     knocked down through a branch.
@@ -72,7 +72,7 @@ const APPLE_BODY = 1.7; // how tall an apple stands, without its stem
 const LOBBY_GRASS_REACH = 32; // at most this far either side of the middle
 // A tall screen's room over and under the play (_buildTall).
 const TALL_STATES = ["lobby", "transition", "countdown", "playing", "over"];
-const TALL_FOG = [0.3, 5]; // past the ceiling and the floor, the sky's fog from none to thick
+const TALL_FOG = [0.3, 5]; // fog starts just outside the play and reaches full opacity
 const TALL_FOG_IN = 0.8; // seconds it takes to come in, or go
 const TALL_NEAR_MORE = 1; // the lobby's grass under the play goes on this far past the bottom of the screen (for a shake)
 const TALL_NEAR_Z = -3; // its ground, in front of the apples (one falling out goes behind it)
@@ -412,7 +412,7 @@ class Game {
     const ceil = steady.y + CAMERA_HALF_HEIGHT, floor = steady.y - CAMERA_HALF_HEIGHT;
     t.fog.position.set(steady.x, steady.y, cam.position.z + 1);
     t.mat.setVector3("fade", t.fade.set(ceil + TALL_FOG[0], ceil + TALL_FOG[1], t.w));
-    t.mat.setVector3("low", t.low.set(floor - TALL_FOG[0], floor - TALL_FOG[1], Math.min(t.w, t.lw)));
+    t.mat.setVector3("low", t.low.set(floor - TALL_FOG[0], floor - C.FLOOR_FOG_DEPTH, Math.min(t.w, t.lw)));
     // The grass, on the lobby's ground (left there as the round climbs).
     if (!t.near) return;
     t.near.root.position.set(steady.x, LOBBY_CAM_Y - CAMERA_HALF_HEIGHT, 0);

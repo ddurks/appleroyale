@@ -26,9 +26,10 @@ function serve() {
   const server = http.createServer((req, res) => {
     const at = decodeURIComponent(new URL(req.url, "http://x").pathname);
     const file = path.join(ROOT, REWRITES[at] || at); // (the page's own addresses, as serve.json has them)
-    fs.readFile(file.endsWith("/") ? path.join(file, "index.html") : file, (err, data) => {
+    const asset = file.endsWith("/") ? path.join(file, "index.html") : file;
+    fs.readFile(asset, (err, data) => {
       if (err) return res.writeHead(404).end();
-      res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
+      res.writeHead(200, { "Content-Type": TYPES[path.extname(asset)] || "application/octet-stream" }).end(data);
     });
   });
   return new Promise((resolve, reject) => {

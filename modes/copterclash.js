@@ -177,12 +177,12 @@
 
     // One step of the lobby: everyone flying, the screen going by with no
     // posts, the ground and the edges holding everyone (nobody out); the
-    // bots hover at their spots. start() then begins the round from there.
+    // bots hover near their spots. start() then begins the round from there.
     // speed: the screen's (online, none).
     lobby(inputs = [], speed = SPEED[0]) {
       this.speed = speed;
       this.x += speed * DT;
-      for (const a of this.apples) this._fly(a, a.bot ? hover(this, a) : inputs[a.i]);
+      for (const a of this.apples) this._fly(a, a.bot ? hover(this, a, inputs[a.i]?.x) : inputs[a.i]);
       this._collide();
       for (const a of this.apples) this._keep(a);
     }
@@ -477,11 +477,11 @@
   }
 
   // A bot in the lobby: at its own spot, hovering at its own height.
-  function hover(round, a) {
+  function hover(round, a, drift = 0) {
     const b = a.bot;
     const rel = a.x - round.x;
     const flap = ++b.k % 3 === 0 && a.y < a.hover - RISE * 0.5 && a.vy < 1;
-    return { x: clamp((a.home - rel) * 0.6 - a.vx * 0.15, -1, 1), b: flap };
+    return { x: clamp((a.home + 3 * drift - rel) * 0.6 - a.vx * 0.15, -1, 1), b: flap };
   }
 
   // The round modes/digest.js plays for this game's rules fingerprint: ten

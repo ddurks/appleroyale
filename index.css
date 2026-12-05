@@ -199,23 +199,26 @@
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
 }
 /* Whoever's voted for it, as their apples, standing along the picture's
-   bottom edge, over one another more the more there are. */
+   bottom-right edge, over one another more the more there are. */
 #vote .voters {
+  --voter-size: clamp(36px, 10.5vw, 56px);
   position: absolute;
   left: 3%;
-  right: 3%;
-  bottom: -5px;
+  right: 0;
+  bottom: 0;
   display: flex;
-  justify-content: center;
-  padding-right: 9%; /* (the last one's overhang) */
+  justify-content: flex-end;
 }
 #vote .voters i {
-  flex: 0 1 27%;
+  flex: 0 1 var(--voter-size);
   min-width: 0;
+}
+#vote .voters i:last-child {
+  flex-shrink: 0;
 }
 #vote .voters img {
   display: block;
-  width: clamp(36px, 10.5vw, 56px);
+  width: var(--voter-size);
   filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45));
 }
 #vote .voters .new img {

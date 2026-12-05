@@ -446,11 +446,11 @@
     }
 
     // One step of the lobby (online), before the round (whose clock waits at
-    // -LEAD): everyone played by hand moves as in the round, the Big Apple
+    // -LEAD): everyone moves as in the round, the Big Apple
     // waiting (no more than in the way).
     lobby(inputs = []) {
       const ev = this.core.step((a) => {
-        const inp = a.bot ? null : inputs[a.index];
+        const inp = inputs[a.index];
         return inp ? { move: inp.x, button: !!inp.button } : undefined;
       });
       for (const a of this.apples) cap(a);

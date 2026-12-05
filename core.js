@@ -58,7 +58,7 @@
     SCROLL_ACCEL: 0.08, // units/sec^2
     SCROLL_CATCHUP: 0.85, // rubber-band the floor toward the pack
     SCROLL_SAFE_GAP: 7, // if the lowest apple is this far up, speed the floor up
-    KILL_GRACE: 1.1, // die once the whole apple (to its leaf tips, APPLE_TOP) is below the view
+    FLOOR_FOG_DEPTH: 5, // full opacity this far below the scrolling floor
     START_FLOOR_Y: -5, // initial floor, well below the start branch
     CAMERA_HALF_HEIGHT: 13, // the shared view: 2× this tall above the floor
 
@@ -474,7 +474,6 @@
       this.roundTime = 0;
       this.scrollY = C.START_FLOOR_Y;
       this.scrollSpeed = C.SCROLL_BASE;
-      this.killLine = this.scrollY - C.KILL_GRACE;
       this.transT = 0;
       this.countdown = 0;
       this.winner = -1; // apple index, once the round is over (-1 = none)
@@ -544,6 +543,11 @@
     _startBranch() {
       this.start = this._branch(0, 0, 2 * (C.APPLE_X_LIMIT + 0.5));
       this.start.solid = true;
+    }
+
+    // An apple is out when its leaf tips disappear into fully opaque fog.
+    get killLine() {
+      return this.scrollY - C.FLOOR_FOG_DEPTH - C.APPLE_TOP;
     }
 
     // Camera y the view is centered on (the renderer adds its own shake/ease).
@@ -626,7 +630,6 @@
       this.phase = s.phase;
       this.scrollY = s.scrollY;
       this.scrollSpeed = s.scrollSpeed;
-      this.killLine = this.scrollY - C.KILL_GRACE;
       this.roundTime = s.roundTime;
       this.countdown = s.countdown;
       this.transT = s.transT;
@@ -701,7 +704,6 @@
       }
       this.scrollSpeed = speed;
       this.scrollY += speed * dt;
-      this.killLine = this.scrollY - C.KILL_GRACE;
     }
 
     _fill() {

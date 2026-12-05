@@ -380,6 +380,11 @@ function otherColour(k, yours = appleColour()) {
   return others[k % others.length];
 }
 
+// Keep a bot's colour tied to its seat so everyone sees the same palette.
+function onlineAppleColour(seat, names, colours) {
+  return names?.[seat] ? colours?.[seat] || 0 : seat % APPLE_COLOURS.length;
+}
+
 // A model's red skin in colour i: itself for red (or a colour we don't
 // have), else a copy, made once.
 function appleSkin(red, i) {

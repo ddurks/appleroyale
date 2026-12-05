@@ -95,12 +95,12 @@ Object.assign(Game.prototype, {
     document.getElementById("meApple").src = `assets/thumbs/apple-${this.colour}.webp`;
   },
 
-  // Apple i's colour: yours your own; online, each player's (bots red);
+  // Apple i's colour: yours your own; online, the room's seat palette;
   // offline, the bots take the other colours in turn, never yours.
   _colourOf(i) {
     if (i === this.humanIdx) return this.colour;
     const o = this.online || this.watching; // (watching: royale-online.js _watch)
-    if (o) return (o.colours && o.colours[i]) || 0;
+    if (o) return onlineAppleColour(i, o.names, o.colours);
     return otherColour(i - (i > this.humanIdx ? 1 : 0), this.colour);
   },
 
