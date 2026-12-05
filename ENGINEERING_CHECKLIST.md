@@ -1,10 +1,78 @@
 # Apple Royale engineering checklist
 
+## Performance audit follow-through
+
+- [x] Release partial mode scenes and Stick controls on a failed build. The
+  browser check covers five failed launches, a failed preload and rematch,
+  then successful entry. Scene, control node, and listener counts return
+  to baseline after each failure.
+- [x] Share VineTron trail range discovery across snapshot recipients.
+  In a three-seed comparison at ten recipients, peak boundary reads went
+  from 11,479 to 1,194. Encoded snapshots matched byte for byte, including
+  skipped delivery and a seat reset. The focused server suite passed 9/9.
+- [x] Remove withered VineTron collision bucket references. The busiest
+  sampled bucket fell from 151 entries to 57. Client and vendored rules
+  match and the rules fingerprint is still `48fe2c08`.
+- [x] Recycle VineTron render slots and leaf instances. A browser stress
+  check rendered through 5,000 pieces with the original 2,200 geometry
+  slots and checked that the newest piece remained in the draw range.
+- [x] Bound Flight course retention behind the collision and camera windows.
+  The 10,000-unit browser comparison matched collision and sampled visible
+  rows with a peak of 8 retained rows versus 524 without eviction.
+- [x] Release the completed fade's render target. The browser check
+  verifies release after the ascent back to title.
+- [x] Compare the working-tree client and server pair. All 12 shared files
+  match, including the rules, bot policy, and wire codec.
+- [x] Measure a mobile-emulated Chrome rotation through all 13 cached modes.
+  At title after the tour, scenes rose from 3 to 22, post-GC JS heap from
+  18.25 to 144.78 MiB, and backing storage from 15.06 to 99.41 MiB.
+  Warm Flight and VineTron entry took 33 and 52 ms. Warm re-entry kept the
+  scene count stable and the fade target was released after every exit.
+- [x] Measure all 13 cached modes and two warm entries on an iPhone 15
+  Pro. A local Safari test skipped exit animations. From the cold title
+  to all modes built, scenes went from 3 to 22, textures from 12 to 168,
+  and meshes from 52 to 2,584. Cold builds took 0.5–8.7 seconds. Warm
+  entry setup took 168 ms for Flight and 15 ms for VineTron. After both
+  warm entries, scenes and textures held steady, meshes were at 2,594,
+  and the fade target was released. Safari exposed no JS heap counter.
+- [ ] Run the paired release checks from the release commits before deployment.
+
 ## Quick wins done
 
 - [x] Add a change map to `AGENTS.md` with ownership and focused checks.
 - [x] Clear failed scene-build promises and recover from an online load failure.
 - [x] Exclude inputs rejected during a stall or reconnect from prediction and replay.
+
+## Maintainability follow-through
+
+- [x] Pilot permanent mode disposal in Stump Sumo. The menu owns mode
+  references. `leave()` stops play while the exit can still render the
+  scene. After the exit, `dispose()` releases the Babylon scene and its
+  input bindings. Failed setup takes the same scene-owned cleanup path.
+- [x] Trace view transitions. The menu owns offline selection and rematches.
+  It keeps picks busy during a load and invalidates a pending rematch on
+  exit. The online session owns the newest snapshot and pending view
+  switch. Leaving abandons that session, and reconnect invalidates its
+  saved snapshot until a new one arrives.
+- [x] Give Branch Climber's prediction row a single ordered descriptor.
+  `core.js` supplies it to the server snapshot adapter for packing and
+  declaring wire types. `royale-online.js` uses the same order to apply the
+  decoded row. All 21 field/type pairs match the previous layout and the
+  core fingerprint remains `73265141`.
+- [x] Tie all party-mode input listeners and debug references to scene
+  disposal. The focused Chrome check returns scene, control node, and
+  listener counts to baseline for all seven modes and checks that an
+  active apple slice burst cancels its timer during teardown.
+- [x] Tie solo-mode input and debug references to scene disposal. Make
+  each solo scene own its intro overlay and the overlay own its pointer
+  listeners. The focused Chrome check returned all six solo modes to
+  baseline and verified teardown when an intro's asset load fails.
+- [x] Keep the current cache policy based on this device check. Cold
+  rebuilds can take several seconds. Measure physical memory or sustained
+  growth across repeated entries before introducing eviction.
+- [ ] Keep game registration order covered by the existing server check.
+  A move to ID-keyed fingerprints needs a paired protocol change because
+  the binary game enum also uses that order.
 
 ## Paired releases
 

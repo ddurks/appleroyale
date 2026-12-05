@@ -370,9 +370,7 @@
 
   class Maze {
     static async create(engine, canvas) {
-      const maze = new Maze(engine, canvas);
-      await maze._init();
-      return maze;
+      return initMode(new Maze(engine, canvas), "maze");
     }
 
     static level(n) {
@@ -436,7 +434,6 @@
       this.clouds.scatter();
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
-      window.maze = this; // handy for debugging in the console
     }
 
     // In from the title, the logo's apple (fitted in `band`) falling in.
@@ -593,26 +590,27 @@
     // ─── Input ─────────────────────────────────────────────────────────
 
     _bindInput() {
+      const options = sceneInputOptions(this.scene);
       const codes = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, KeyW: 1, KeyS: 1, Space: 1, Enter: 1 };
       window.addEventListener("keydown", (e) => {
         if (!this.active || !codes[e.code]) return;
         e.preventDefault();
         if (this.state === "won") return this._onward();
         this.keys.add(e.code);
-      });
-      window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+      }, options);
+      window.addEventListener("keyup", (e) => this.keys.delete(e.code), options);
       this.canvas.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
         if (this.state === "won") return this._onward();
         this.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
-      });
+      }, options);
       this.canvas.addEventListener("pointermove", (e) => {
         if (this.drag && e.pointerId === this.drag.id) Object.assign(this.drag, { x: e.clientX, y: e.clientY });
-      });
+      }, options);
       for (const ev of ["pointerup", "pointercancel"]) {
         window.addEventListener(ev, (e) => {
           if (this.drag && e.pointerId === this.drag.id) this.drag = null;
-        });
+        }, options);
       }
     }
 

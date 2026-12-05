@@ -36,6 +36,29 @@ function makeScene(engine) {
   return { scene, hemi };
 }
 
+function sceneInputOptions(scene) {
+  const listeners = new AbortController();
+  scene.onDisposeObservable.addOnce(() => listeners.abort());
+  return { signal: listeners.signal };
+}
+
+async function initMode(mode, debugName) {
+  if (mode.stick) mode.scene.onDisposeObservable.addOnce(() => mode.stick.dispose());
+  try {
+    await mode._init();
+    if (debugName) {
+      window[debugName] = mode;
+      mode.scene.onDisposeObservable.addOnce(() => {
+        if (window[debugName] === mode) delete window[debugName];
+      });
+    }
+    return mode;
+  } catch (error) {
+    mode.scene.dispose();
+    throw error;
+  }
+}
+
 function addLights(scene) {
   const hemi = new BABYLON.HemisphericLight("hemi", new V3(0.2, 1, -0.4), scene);
   hemi.intensity = 0.95;
@@ -837,7 +860,8 @@ class Fader extends Overlay {
     this.alpha = 0;
     // Its shader made now, on a stand-in picture, so the first fade isn't
     // over before it's ready.
-    this.mat.emissiveTexture = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, this.scene);
+    this.blank = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, this.scene);
+    this.mat.emissiveTexture = this.blank;
     this.mat.alpha = 0.5;
     this.mat.forceCompilation(this.plane);
   }
@@ -864,7 +888,7 @@ class Fader extends Overlay {
 
   // The same picture taken again (its scene has moved on), shown this much.
   again(alpha) {
-    this.rtt.render();
+    if (alpha > 0) this.rtt.render();
     this.alpha = alpha;
   }
 
@@ -873,7 +897,14 @@ class Fader extends Overlay {
   }
 
   render() {
-    if (this.alpha <= 0) return;
+    if (this.alpha <= 0) {
+      if (this.rtt) {
+        this.mat.emissiveTexture = this.blank;
+        this.rtt.dispose();
+        this.rtt = null;
+      }
+      return;
+    }
     this.mat.alpha = this.alpha;
     this.scene.render();
   }

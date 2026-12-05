@@ -761,7 +761,16 @@
     return h.toString(16).padStart(8, "0");
   }
 
-  const CORE = { C, APPLE_HULL, mulberry32, polygonContact, Branch, Apple, Round, ROWS_LAYOUT, rulesDigest };
+  // Branch Climber prediction fields, in the order and wire types sent in me.
+  const APPLE_FIELDS = [
+    ["alive", "uint"], ["x", "f64"], ["y", "f64"], ["vx", "f64"], ["vy", "f64"], ["grounded", "uint"],
+    ["coyote", "f64"], ["jumpBuffer", "f64"], ["jumpWindup", "f64"], ["_pendingJump", "f64"],
+    ["bounceVx", "f64"], ["facing", "int"], ["pounding", "uint"], ["poundHang", "f64"], ["charging", "uint"],
+    ["charge", "f64"], ["dropThrough", "uint"], ["squish", "f64"], ["squishV", "f64"], ["squishHold", "f64"],
+    ["button", "uint"],
+  ];
+
+  const CORE = { C, APPLE_HULL, APPLE_FIELDS, mulberry32, polygonContact, Branch, Apple, Round, ROWS_LAYOUT, rulesDigest };
   if (typeof module !== "undefined" && module.exports) module.exports = CORE;
   else window.APPLE_CORE = CORE;
 })();

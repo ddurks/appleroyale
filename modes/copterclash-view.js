@@ -78,9 +78,7 @@
 
   class CopterClashMode {
     static async create(engine, canvas) {
-      const m = new CopterClashMode(engine, canvas);
-      await m._init();
-      return m;
+      return initMode(new CopterClashMode(engine, canvas), "copterclash");
     }
 
     constructor(engine, canvas) {
@@ -121,12 +119,10 @@
       this.puffs = new Puffs(scene);
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
 
-      this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      bindPartyReplay(this);
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-      window.copterclash = this; // handy for debugging in the console
     }
 
     _hidePost(post) {

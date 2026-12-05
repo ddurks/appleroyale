@@ -70,9 +70,7 @@
 
   class BigAppleMode {
     static async create(engine, canvas) {
-      const m = new BigAppleMode(engine, canvas);
-      await m._init();
-      return m;
+      return initMode(new BigAppleMode(engine, canvas), "bigapple");
     }
 
     constructor(engine, canvas) {
@@ -110,12 +108,10 @@
         const dt = this.engine.getDeltaTime() / 1000;
         for (const v of this.apples) if (!v.out) v.gait.eyes(dt, this.round.apples[v.i]);
       });
-      this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      bindPartyReplay(this);
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-      window.bigApple = this; // handy for debugging in the console
     }
 
     // The stage, as Branch Climber's lobby: grassy ground, its tree far

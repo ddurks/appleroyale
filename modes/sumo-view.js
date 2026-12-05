@@ -152,9 +152,7 @@
 
   class Sumo {
     static async create(engine, canvas) {
-      const sumo = new Sumo(engine, canvas);
-      await sumo._init();
-      return sumo;
+      return initMode(new Sumo(engine, canvas), "sumo");
     }
 
     constructor(engine, canvas) {
@@ -194,13 +192,11 @@
       this._buildMarks();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
 
-      this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      bindPartyReplay(this);
       // On a device struggling to keep up: less grass, fewer pixels.
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-      window.sumo = this; // handy for debugging in the console
     }
 
     // The orchard: bare dirt under the stump, grass beyond, and apple trees
@@ -353,6 +349,11 @@
       showBanner("");
       this._hud();
       this.tags.update([]);
+    }
+
+    // The owner has left the mode and finished drawing its exit transition.
+    dispose() {
+      if (!this.scene.isDisposed) this.scene.dispose();
     }
 
     // A frame while leaving (royale.js takes its picture): the camera tipped

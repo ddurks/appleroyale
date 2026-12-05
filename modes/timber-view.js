@@ -110,9 +110,7 @@
 
   class Timber {
     static async create(engine, canvas) {
-      const game = new Timber(engine, canvas);
-      await game._init();
-      return game;
+      return initMode(new Timber(engine, canvas), "timber");
     }
 
     constructor(engine, canvas) {
@@ -154,8 +152,7 @@
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
       await this.sliceBurst.preload();
 
-      this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      bindPartyReplay(this);
       // On a device struggling to keep up: less grass, then fewer pixels, then
       // less grass again.
       this.quality = new Quality([
@@ -164,7 +161,6 @@
         () => this.grass.thin(0.25),
       ]);
       await new Promise((r) => scene.executeWhenReady(r));
-      window.timber = this; // handy for debugging in the console
     }
 
     // The ring of trees, each an instance of the tree's meshes (one draw for

@@ -312,9 +312,7 @@
   // A solo mode royale.js plays: create() once, then enter() each time.
   class Toss {
     static async create(engine, canvas) {
-      const toss = new Toss(engine, canvas);
-      await toss._init();
-      return toss;
+      return initMode(new Toss(engine, canvas), "toss");
     }
 
     constructor(engine, canvas) {
@@ -376,7 +374,6 @@
       // Ready when everything's drawable, so the fall in isn't over while the
       // shaders compile.
       await new Promise((r) => scene.executeWhenReady(r));
-      window.toss = this; // handy for debugging in the console
     }
 
     // In from the title, the logo's apple (fitted in `band`) falling in.
@@ -719,10 +716,11 @@
     }
 
     _bindInput() {
+      const options = sceneInputOptions(this.scene);
       let down = null;
       this.canvas.addEventListener("pointerdown", (e) => {
         down = { x: e.clientX, y: e.clientY, t: performance.now() };
-      });
+      }, options);
       this.canvas.addEventListener("pointerup", (e) => {
         if (!down) return;
         const dx = e.clientX - down.x;
@@ -730,8 +728,8 @@
         const quick = performance.now() - down.t < FLICK_MAX_MS;
         down = null;
         if (this.active && this.state === "ready" && quick && dy >= FLICK_MIN_PX) this._throw(dx / dy);
-      });
-      this.canvas.addEventListener("pointercancel", () => (down = null));
+      }, options);
+      this.canvas.addEventListener("pointercancel", () => (down = null), options);
     }
 
     _buildDistButtons() {
@@ -745,7 +743,7 @@
         this._setDist(+b.dataset.i);
         this._newWind();
         draw();
-      });
+      }, sceneInputOptions(this.scene));
       draw();
     }
 

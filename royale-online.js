@@ -15,11 +15,7 @@ const NO_ROOM = {
   busy: "Too many tries: wait a minute and try again.",
 };
 // A snapshot's `me` (our apple in full) lists these, in the server's order.
-const ME_FIELDS = [
-  "alive", "x", "y", "vx", "vy", "grounded", "coyote", "jumpBuffer", "jumpWindup",
-  "_pendingJump", "bounceVx", "facing", "pounding", "poundHang", "charging", "charge",
-  "dropThrough", "squish", "squishV", "squishHold", "button",
-];
+const ME_FIELDS = APPLE_CORE.APPLE_FIELDS.map(([field]) => field);
 const CORRECTION_DECAY = 12; // 1/s: how fast a prediction correction is eased out
 // Online, between matches, your apple drops into the clouds from the
 // multiplayer screen or from above when returning from a match.
@@ -149,7 +145,10 @@ Object.assign(Game.prototype, {
         onRoom: live((rm) => this._onRoom(rm)),
         onNoRoom: live((why, rejoining) => this._goOffline(rejoining ? "Your lobby's gone." : NO_ROOM[why])),
         onSnapshot: live((s) => this._onSnapshot(s)),
-        onReconnecting: live(() => (o.reconnecting = true)),
+        onReconnecting: live(() => {
+          o.reconnecting = true;
+          o.latest = null; // a pending scene build needs a snapshot from the new connection
+        }),
         onClose: live((reason) => this._goOffline(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),
     };
     if (!w?.hello) return void (o.net = new AppleNet(name, this.colour, handlers, entry));
@@ -243,16 +242,18 @@ Object.assign(Game.prototype, {
     if (o.switching) return;
     if (this._party3d(g) && !this.solos[g]) {
       o.switching = true;
+      let failed = false;
       try {
         await this._buildSolo(g);
       } catch (error) {
         console.error("Could not load online game", g, error);
-        if (this.online === o) this._goOffline("Could not load the game. Try joining again.");
-        return;
+        failed = true;
       } finally {
         o.switching = false;
       }
-      if (this.online === o) this._onSnapshot(o.latest);
+      if (this.online !== o || !o.latest) return;
+      if (failed && o.latest.g === g) this._goOffline("Could not load the game. Try joining again.");
+      else this._onSnapshot(o.latest);
       return;
     }
     const from = o.view;

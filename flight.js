@@ -43,6 +43,9 @@
   const HARD_AT = 900; // by here it's two thirds of the way to its hardest
   const hardness = (far) => 1 - Math.exp(-far / HARD_AT);
   const SPEED = [14, 30];
+  const CRASH_TIME = 1.1;
+  const CRASH_RECOIL = 0.3;
+  const TREE_LOOK_BACK = SPEED[1] * CRASH_RECOIL * (CRASH_TIME + 0.05);
   const STEER = [11, 17]; // across, at full turn
   const ROW_GAP = [22, 19]; // from one row to the next
   const PITCH = [12, 9]; // a tree's stretch of its row
@@ -81,6 +84,7 @@
       this.from = from;
       this.rows = [];
       this.at = 0; // the first row not yet well behind where nearest() was last asked
+      this.firstRow = 0; // keeps the generation seed stable when old rows are removed
     }
 
     static speed(far) {
@@ -98,9 +102,18 @@
         if (at > x) return;
         const h = hardness(at - this.from);
         const mix = ([easy, hard]) => lerp(easy, hard, h);
-        const k = this.rows.length;
+        const k = this.firstRow + this.rows.length;
         this.rows.push({ k, x: at, next: mix(ROW_GAP), pitch: mix(PITCH), gap: mix(GAP), empty: mix(EMPTY), shift: chance(this.seed, k, 0, 0), trees: new Map() });
       }
+    }
+
+    discardBefore(x) {
+      let n = 0;
+      while (n < this.at && this.rows[n].x < x) n++;
+      if (!n) return;
+      this.rows.splice(0, n);
+      this.firstRow += n;
+      this.at -= n;
     }
 
     cell(row, z) {
@@ -240,9 +253,7 @@
     static Course = Course; // for checking headless
 
     static async create(engine, canvas) {
-      const flight = new Flight(engine, canvas);
-      await flight._init();
-      return flight;
+      return initMode(new Flight(engine, canvas), "flight");
     }
 
     constructor(engine, canvas) {
@@ -284,7 +295,6 @@
       // Cheaper steps for a struggling device, mildest first.
       this.quality = new Quality([() => (this.grassShare = 0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
-      window.flight = this; // handy for debugging in the console
     }
 
     // In from the title, the logo's apple (fitted in `band`) falling in.
@@ -523,6 +533,7 @@
     // ─── Input ─────────────────────────────────────────────────────────
 
     _bindInput() {
+      const options = sceneInputOptions(this.scene);
       const steer = { ArrowLeft: 1, ArrowRight: 1, KeyA: 1, KeyD: 1 };
       const go = { Space: 1, Enter: 1, ArrowUp: 1, KeyW: 1 };
       window.addEventListener("keydown", (e) => {
@@ -530,25 +541,25 @@
         e.preventDefault();
         if (steer[e.code]) this.keys.add(e.code);
         if (!e.repeat) this._tap();
-      });
-      window.addEventListener("keyup", (e) => this.keys.delete(e.code));
-      window.addEventListener("blur", () => this.keys.clear());
+      }, options);
+      window.addEventListener("keyup", (e) => this.keys.delete(e.code), options);
+      window.addEventListener("blur", () => this.keys.clear(), options);
       this.canvas.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
         e.preventDefault();
         this._tap();
         this.drag = { id: e.pointerId, x0: e.clientX, x: e.clientX };
-      });
+      }, options);
       this.canvas.addEventListener("pointermove", (e) => {
         const d = this.drag;
         if (!d || e.pointerId !== d.id) return;
         d.x = e.clientX;
         d.x0 = clamp(d.x0, d.x - DRAG_PX, d.x + DRAG_PX); // dragged on past a full turn, its middle comes along: turning back is never far
-      });
+      }, options);
       for (const ev of ["pointerup", "pointercancel"]) {
         window.addEventListener(ev, (e) => {
           if (this.drag && e.pointerId === this.drag.id) this.drag = null;
-        });
+        }, options);
       }
     }
 
@@ -661,7 +672,7 @@
       this.state = "dead";
       this.jolt.start();
       this.t = 0;
-      this.vx = -0.3 * this.speed;
+      this.vx = -CRASH_RECOIL * this.speed;
       this.vy = 7;
       this.vz = 3 * Math.sign(this.z - tree.z);
       this.tumble = 0.4 * this.vz * Math.PI;
@@ -702,7 +713,7 @@
       } else if (this.state === "fly") this._fly(dt);
       else if (this.state === "dead") {
         this._fall(dt);
-        if ((this.t += dt) > 1.1) this._over();
+        if ((this.t += dt) > CRASH_TIME) this._over();
       } else if (this.state === "over") this.t += dt;
       this._draw(dt);
     }
@@ -765,6 +776,8 @@
       const cam = this.camera.position;
       const course = this.course;
       course.grow(cam.x + SEE);
+      // The camera can follow the apple backward after a crash.
+      course.discardBefore(cam.x - CROWN_R * TREE_SIZE[1] - TREE_LOOK_BACK);
       this.trees.n = this.fading.n = 0;
       const spot = (to, t, size, y, flip, fade) => {
         if (16 * to.n === to.spots.length) return;

@@ -33,8 +33,8 @@
   const TREES = 20;
 
   // A vine: a half-round of PROFILE points across, along each piece. Each
-  // apple's is one mesh holding up to VINE_CAP pieces, written into as they
-  // come (never made again), drawn from its withered end to its tip.
+  // apple's is one mesh, initially sized for VINE_CAP pieces. Expired
+  // pieces make room for new ones when the buffer fills.
   const VINE_CAP = 2200;
   const DRAW_R = 0.4; // its half-width, drawn (a little more than the rules' VINE_R, to read on a phone)
   const PROFILE = 5;
@@ -63,28 +63,7 @@
 
   class VineView {
     constructor(scene, i, bark, leafContainer) {
-      const P = PROFILE;
-      this.pos = new Float32Array(VINE_CAP * 2 * P * 3);
-      this.nor = new Float32Array(VINE_CAP * 2 * P * 3);
-      this.uv = new Float32Array(VINE_CAP * 2 * P * 2);
-      const idx = new Uint32Array(VINE_CAP * (P - 1) * 6);
-      let k = 0;
-      for (let s = 0; s < VINE_CAP; s++) {
-        const a = s * 2 * P;
-        const b = a + P;
-        for (let p = 0; p < P - 1; p++) {
-          idx[k++] = a + p;
-          idx[k++] = b + p;
-          idx[k++] = b + p + 1;
-          idx[k++] = a + p;
-          idx[k++] = b + p + 1;
-          idx[k++] = a + p + 1;
-        }
-      }
       const mesh = new BABYLON.Mesh(`vine${i}`, scene);
-      const vd = new BABYLON.VertexData();
-      Object.assign(vd, { positions: this.pos, normals: this.nor, uvs: this.uv, indices: idx });
-      vd.applyToMesh(mesh, true);
       mesh.alwaysSelectAsActiveMesh = true; // (its bounds are of nothing, as made)
       mesh.isPickable = false;
       this.mat = new BABYLON.StandardMaterial(`vineMat${i}`, scene);
@@ -93,6 +72,7 @@
       this.mat.backFaceCulling = false;
       mesh.material = this.mat;
       this.mesh = mesh;
+      this._size(VINE_CAP);
       // Its leaves: the leaf model, flat on the grass, a thin instance each.
       const inst = leafContainer.instantiateModelsToScene((n) => `vineLeaf${i}_${n}`, false);
       const root = inst.rootNodes[0];
@@ -116,6 +96,31 @@
       this.reset();
     }
 
+    _size(capacity) {
+      const P = PROFILE;
+      this.capacity = capacity;
+      this.pos = new Float32Array(capacity * 2 * P * 3);
+      this.nor = new Float32Array(capacity * 2 * P * 3);
+      this.uv = new Float32Array(capacity * 2 * P * 2);
+      const idx = new Uint32Array(capacity * (P - 1) * 6);
+      let k = 0;
+      for (let s = 0; s < capacity; s++) {
+        const a = s * 2 * P;
+        const b = a + P;
+        for (let p = 0; p < P - 1; p++) {
+          idx[k++] = a + p;
+          idx[k++] = b + p;
+          idx[k++] = b + p + 1;
+          idx[k++] = a + p;
+          idx[k++] = b + p + 1;
+          idx[k++] = a + p + 1;
+        }
+      }
+      const vd = new BABYLON.VertexData();
+      Object.assign(vd, { positions: this.pos, normals: this.nor, uvs: this.uv, indices: idx });
+      vd.applyToMesh(this.mesh, true);
+    }
+
     // In apple colour `colour` (the `shade`-th apple of it).
     paint(colour, shade) {
       const t = VINE_TINT[colour] || VINE_TINT[0];
@@ -126,6 +131,7 @@
 
     reset() {
       this.n = 0; // pieces written for good
+      this.base = 0; // absolute piece index in buffer slot zero
       this.from = 0; // the first not withered away
       this.leaves = []; // { arc, born, x, z, yaw }
       this.leafFrom = 0;
@@ -162,11 +168,18 @@
     update(r, i, tx, tz) {
       const a = r.apples[i];
       const segs = a.segs;
-      const total = Math.min(segs.length, VINE_CAP - 1);
+      const total = segs.length;
       const cut = a.dist - r.len; // withered behind this, along it
       const S = (k) => r.segs[segs[k]];
+      this.from = Math.min(this.from, total);
       while (this.from < total && S(this.from).arc < cut) this.from++;
-      const tip = a.laying && total < VINE_CAP - 1;
+      const tip = a.laying;
+      const h1 = total + (tip ? 1 : 0);
+      const rebase = this.from < this.base || h1 - this.base > this.capacity;
+      if (rebase) {
+        this.base = this.from;
+        if (h1 - this.base > this.capacity) this._size(Math.max(this.capacity * 2, h1 - this.base));
+      }
       // How thick it is at a point `arc` along it, laid at `born`; and
       // where pieces join, which way it's going (between the two).
       const width = (arc, born, end) => {
@@ -225,28 +238,36 @@
         const a0 = s.arc - len;
         const wa = prev ? width(a0, prev.born) : width(a0, s.born) * (s.first ? THIN / 0.6 : 1);
         const wb = width(s.arc, s.born, s.tip) * (last && !s.tip ? THIN / 0.6 : 1);
-        this._ring(k, 0, s.ax, s.az, ax, az, Math.min(DRAW_R, wa), a0 / 1.6);
-        this._ring(k, 1, s.bx, s.bz, bx, bz, Math.min(DRAW_R, wb), s.arc / 1.6);
+        this._ring(k - this.base, 0, s.ax, s.az, ax, az, Math.min(DRAW_R, wa), a0 / 1.6);
+        this._ring(k - this.base, 1, s.bx, s.bz, bx, bz, Math.min(DRAW_R, wb), s.arc / 1.6);
       };
       // Rewritten: the new pieces (and the one before, now it's joined), the
       // young ones still swelling, the tip; and the withering end.
-      let h0 = Math.max(this.from, this.n - 1);
+      let h0 = rebase ? this.from : Math.max(this.from, Math.min(this.n - 1, total));
       while (h0 > this.from && r.t - S(h0 - 1).born < GROW_T + STEP) h0--;
-      const h1 = total + (tip ? 1 : 0);
       for (let k = h0; k < h1; k++) write(k);
-      this._flush(h0, h1);
+      this._flush(h0 - this.base, h1 - this.base);
       let t1 = this.from;
       while (t1 < Math.min(h0, total) && S(t1).arc - cut < TAPER + SEG) t1++;
       for (let k = this.from; k < t1; k++) write(k);
-      this._flush(this.from, t1);
+      this._flush(this.from - this.base, t1 - this.base);
       // Leaves along the new pieces.
-      for (let k = this.n; k < total; k++) this._sprout(S(k));
+      let firstLeaf = this.leafFrom;
+      while (firstLeaf < this.leaves.length && this.leaves[firstLeaf].arc < cut) firstLeaf++;
+      const compact = firstLeaf > 0 && (firstLeaf >= 64 || firstLeaf === this.leaves.length || this.leaves.length >= this.leafMats.length / 16);
+      if (compact) {
+        this.leaves.splice(0, firstLeaf);
+        this.leafMats.copyWithin(0, 16 * firstLeaf, 16 * (firstLeaf + this.leaves.length));
+        this.leafFrom = 0;
+      }
+      const newLeaves = this.leaves.length;
+      for (let k = Math.max(this.n, this.from); k < total; k++) this._sprout(S(k));
       this.n = total;
       const sub = this.mesh.subMeshes[0];
-      sub.indexStart = this.from * (PROFILE - 1) * 6;
+      sub.indexStart = (this.from - this.base) * (PROFILE - 1) * 6;
       sub.indexCount = (h1 - this.from) * (PROFILE - 1) * 6;
       this.mesh.setEnabled(h1 > this.from);
-      this._leaves(r, cut);
+      this._leaves(r, cut, compact, newLeaves);
     }
 
     _flush(s0, s1) {
@@ -262,8 +283,14 @@
     _sprout(s) {
       const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
       const a0 = s.arc - len;
-      if (s.first) this.leafArc = Math.max(this.leafArc, a0 + 0.4);
-      while (this.leafArc <= s.arc && this.leaves.length < LEAF_CAP) {
+      if (s.first || this.leafArc < a0) this.leafArc = Math.max(this.leafArc, a0 + 0.4);
+      while (this.leafArc <= s.arc) {
+        if (16 * this.leaves.length === this.leafMats.length) {
+          const grown = new Float32Array(this.leafMats.length * 2);
+          grown.set(this.leafMats);
+          this.leafMats = grown;
+          this.leaf.thinInstanceSetBuffer("matrix", grown, 16, false);
+        }
         const f = len > 0 ? clamp((this.leafArc - a0) / len, 0, 1) : 0;
         const yaw = Math.atan2(s.ax - s.bx, s.az - s.bz) + this.side * (0.9 + 0.4 * Math.random());
         this.leaves.push({ arc: this.leafArc, born: s.born, x: lerp(s.ax, s.bx, f), z: lerp(s.az, s.bz, f), yaw, size: LEAF_SIZE * (0.75 + 0.5 * Math.random()) });
@@ -272,7 +299,7 @@
       }
     }
 
-    _leaves(r, cut) {
+    _leaves(r, cut, compact, newLeaves) {
       const ls = this.leaves;
       const setAt = (k) => {
         const l = ls[k];
@@ -284,12 +311,14 @@
         BABYLON.Matrix.ComposeToRef(this.scale.setAll(size), this.q, this.at.set(l.x + Math.sin(l.yaw) * out, 0.12 + 0.4 * size, l.z + Math.cos(l.yaw) * out), this.m);
         this.m.copyToArray(this.leafMats, 16 * k);
       };
+      const oldFrom = this.leafFrom;
       while (this.leafFrom < ls.length && ls[this.leafFrom].arc < cut) {
         this.leafMats.fill(0, 16 * this.leafFrom, 16 * this.leafFrom + 16);
         this.leafFrom++;
       }
       let y0 = ls.length;
       while (y0 > this.leafFrom && r.t - ls[y0 - 1].born < LEAF_GROW + STEP) y0--;
+      y0 = Math.max(this.leafFrom, Math.min(y0, newLeaves));
       let w1 = this.leafFrom;
       while (w1 < y0 && ls[w1].arc - cut < TAPER) w1++;
       for (let k = y0; k < ls.length; k++) setAt(k);
@@ -297,7 +326,11 @@
       const leaf = this.leaf;
       if (leaf.thinInstanceCount !== ls.length) leaf.thinInstanceCount = ls.length;
       if (!ls.length) return;
-      const lo = Math.max(0, this.leafFrom - 1);
+      if (compact) {
+        leaf.thinInstancePartialBufferUpdate("matrix", ls.length, 0);
+        return;
+      }
+      const lo = Math.min(oldFrom, Math.max(0, this.leafFrom - 1));
       if (w1 > lo) leaf.thinInstancePartialBufferUpdate("matrix", w1 - lo, lo);
       if (ls.length > y0) leaf.thinInstancePartialBufferUpdate("matrix", ls.length - y0, y0);
     }
@@ -307,9 +340,7 @@
 
   class Vine {
     static async create(engine, canvas) {
-      const game = new Vine(engine, canvas);
-      await game._init();
-      return game;
+      return initMode(new Vine(engine, canvas), "vine");
     }
 
     constructor(engine, canvas) {
@@ -364,13 +395,11 @@
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
       await this.sliceBurst.preload();
 
-      this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      bindPartyReplay(this);
       // On a device struggling to keep up: less grass, then fewer pixels, then
       // less grass again.
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5), () => this.grass.thin(0.25)]);
       await new Promise((r) => scene.executeWhenReady(r));
-      window.vine = this; // handy for debugging in the console
     }
 
     // The grass: none in the clearing (bare earth, so the vines show);

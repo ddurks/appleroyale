@@ -7,6 +7,9 @@
 //       quality, enter(band), leave(), out(dt, f), frame(dt, over),
 //       resize?() }. royale.js sets onAgain on it: when a round's over, "play
 //       again" calls that instead (on to the next game: royale.js _again).
+//       leave() stops play, but out() can still draw the scene during the
+//       exit. After that transition, disposing the scene also unbinds its
+//       party-game input listeners.
 //       Rules: its rules (what it exports in node). online: its part of
 //       playing online, for a game the server runs (online3d.js says what's
 //       in it; README, "Putting a game online"). Online, royale.js sets
@@ -31,6 +34,12 @@
 //       in every game with one (Branch Climber, its lobby, the clouds, Big Apple)
 //
 // Needs common.js and logo.js.
+
+function bindPartyReplay(mode) {
+  const options = sceneInputOptions(mode.scene);
+  mode.canvas.addEventListener("pointerdown", () => mode._again(), options);
+  window.addEventListener("keydown", (e) => e.code === "KeyR" && mode._again(), options);
+}
 
 (function () {
   "use strict";
@@ -129,6 +138,8 @@
       this.dot = document.createElement("div");
       this.dot.className = "tapDot";
       document.body.appendChild(this.dot);
+      this.listeners = new AbortController();
+      const options = { signal: this.listeners.signal };
       if (opts.arrows) this._arrows();
 
       const local = (e) => {
@@ -157,7 +168,7 @@
         }
         this.carry = null;
         this._draw();
-      });
+      }, options);
       canvas.addEventListener("pointermove", (e) => {
         const f = this.fingers.get(e.pointerId);
         if (!f) return;
@@ -175,7 +186,7 @@
           f.oy = p.y - ((p.y - f.oy) * STICK_R) / len;
         }
         this._draw();
-      });
+      }, options);
       const up = (e) => {
         const f = this.fingers.get(e.pointerId);
         if (!f) return;
@@ -216,18 +227,19 @@
         }
         this._draw();
       };
-      canvas.addEventListener("pointerup", up);
-      canvas.addEventListener("pointercancel", up);
+      canvas.addEventListener("pointerup", up, options);
+      canvas.addEventListener("pointercancel", up, options);
       window.addEventListener("keydown", (e) => {
         if (this.on && !(e.target && e.target.tagName === "INPUT")) this.keys.add(e.code);
-      });
-      window.addEventListener("keyup", (e) => this.keys.delete(e.code));
-      window.addEventListener("blur", () => this.keys.clear());
+      }, options);
+      window.addEventListener("keyup", (e) => this.keys.delete(e.code), options);
+      window.addEventListener("blur", () => this.keys.clear(), options);
     }
 
     // ◀ ▶, bottom left (`arrows`, without tilt): one pad, the side of its
     // middle a thumb is on the way it steers, slid across without lifting.
     _arrows() {
+      const options = { signal: this.listeners.signal };
       this.pad = document.createElement("div");
       this.pad.className = "arrows";
       this.pad.innerHTML = '<b aria-label="Move left">◀</b><b aria-label="Move right">▶</b>';
@@ -251,17 +263,25 @@
         pads.set(e.pointerId, side(e));
         buzz(6);
         set();
-      });
+      }, options);
       this.pad.addEventListener("pointermove", (e) => {
         if (!pads.has(e.pointerId) || pads.get(e.pointerId) === side(e)) return;
         pads.set(e.pointerId, side(e));
         buzz(6);
         set();
-      });
+      }, options);
       const off = (e) => pads.delete(e.pointerId) && set();
-      this.pad.addEventListener("pointerup", off);
-      this.pad.addEventListener("pointercancel", off);
+      this.pad.addEventListener("pointerup", off, options);
+      this.pad.addEventListener("pointercancel", off, options);
       this._unpad = () => (pads.clear(), set());
+    }
+
+    dispose() {
+      this.enable(false);
+      this.listeners.abort();
+      this.ring.remove();
+      this.dot.remove();
+      this.pad?.remove();
     }
 
     // On while its game is played (tilt steering from how the phone's held

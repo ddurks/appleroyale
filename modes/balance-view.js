@@ -96,9 +96,7 @@
 
   class BalanceMode {
     static async create(engine, canvas) {
-      const game = new BalanceMode(engine, canvas);
-      await game._init();
-      return game;
+      return initMode(new BalanceMode(engine, canvas), "balance");
     }
 
     constructor(engine, canvas) {
@@ -138,13 +136,11 @@
       this._buildMarks();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
 
-      this.canvas.addEventListener("pointerdown", () => this._again());
-      window.addEventListener("keydown", (e) => e.code === "KeyR" && this._again());
+      bindPartyReplay(this);
       // On a device struggling to keep up: less grass, fewer pixels.
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-      window.balance = this; // handy for debugging in the console
     }
 
     // The orchard, as Stump Sumo's (sumo-view.js _buildOrchard): bare dirt

@@ -163,9 +163,7 @@
 
   class Ninja {
     static async create(engine, canvas) {
-      const ninja = new Ninja(engine, canvas);
-      await ninja._init();
-      return ninja;
+      return initMode(new Ninja(engine, canvas), "ninja");
     }
 
     constructor(engine, canvas) {
@@ -202,13 +200,15 @@
       this._bindInput();
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
-      window.ninja = this; // handy for debugging in the console
     }
 
     // In from the title: the logo's apple (fitted in `band`) falls out of
     // view, and the tossing starts.
     enter(band) {
       this.active = true;
+      const hud = document.getElementById("soloHud");
+      hud.style.setProperty("--strike", this.strikeArt);
+      hud.style.setProperty("--bomb", this.bombArt);
       this._fit();
       this._clear();
       this.state = "intro";
@@ -220,6 +220,9 @@
     leave() {
       this.active = false;
       this.state = "left";
+      const hud = document.getElementById("soloHud");
+      hud.style.removeProperty("--strike");
+      hud.style.removeProperty("--bomb");
       this._msg("");
     }
 
@@ -281,9 +284,8 @@
     async _strikeArt() {
       const apple = partMesh("strikeApple", this.parts[0], this.skin, this.scene);
       const bomb = this.bomb.instantiateModelsToScene((n) => `strike_${n}`, false).rootNodes[0];
-      const hud = document.getElementById("soloHud");
-      hud.style.setProperty("--strike", `url(${await this._picture(apple, true)})`);
-      hud.style.setProperty("--bomb", `url(${await this._picture(bomb, false)})`);
+      this.strikeArt = `url(${await this._picture(apple, true)})`;
+      this.bombArt = `url(${await this._picture(bomb, false)})`;
     }
 
     // A model (disposed after) drawn into an image URL; `cross`: with a
@@ -357,6 +359,7 @@
     }
 
     _bindInput() {
+      const options = sceneInputOptions(this.scene);
       let id = null;
       this.canvas.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
@@ -366,18 +369,18 @@
         }
         id = e.pointerId;
         this.blade = [this._point(e)];
-      });
+      }, options);
       this.canvas.addEventListener("pointermove", (e) => {
         if (e.pointerId !== id || !this.active) return;
         const p = this._point(e);
         this._swipe(this.blade[this.blade.length - 1] || p, p);
         this.blade.push(p);
-      });
+      }, options);
       const up = (e) => {
         if (e.pointerId === id) id = null;
       };
-      this.canvas.addEventListener("pointerup", up);
-      this.canvas.addEventListener("pointercancel", up);
+      this.canvas.addEventListener("pointerup", up, options);
+      this.canvas.addEventListener("pointercancel", up, options);
     }
 
     // Where a pointer is, in the world where the apples fly (z 0).

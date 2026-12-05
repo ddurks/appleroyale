@@ -91,15 +91,16 @@ class Logo {
     this.gaze = { yaw: 0, pitch: 0 };
     this.lookTo = { yaw: 0, pitch: 0 };
     this.pointer = null; // { x, y } in client pixels, and until when (a lifted touch)
+    const options = sceneInputOptions(scene);
     const at = (e) => (this.pointer = { x: e.clientX, y: e.clientY, until: Infinity });
-    window.addEventListener("pointerdown", at);
-    window.addEventListener("pointermove", (e) => (e.pointerType === "mouse" || e.buttons) && at(e));
+    window.addEventListener("pointerdown", at, options);
+    window.addEventListener("pointermove", (e) => (e.pointerType === "mouse" || e.buttons) && at(e), options);
     const lift = (e) => {
       if (e.pointerType !== "mouse" && this.pointer) this.pointer.until = performance.now() + LOGO_TAP_LOOK;
     };
-    window.addEventListener("pointerup", lift);
-    window.addEventListener("pointercancel", lift);
-    document.documentElement.addEventListener("mouseleave", () => (this.pointer = null));
+    window.addEventListener("pointerup", lift, options);
+    window.addEventListener("pointercancel", lift, options);
+    document.documentElement.addEventListener("mouseleave", () => (this.pointer = null), options);
     // After animations, so the eyes override the animated bones.
     scene.onAfterAnimationsObservable.add(() => {
       if (!this.eyes.length || !this.root.isEnabled()) return;
@@ -310,6 +311,7 @@ class Intro extends Overlay {
   constructor(game) {
     super(game.engine, "intro");
     this.game = game;
+    game.scene.onDisposeObservable.addOnce(() => this.scene.dispose());
     this.t = 0;
     this.running = false;
   }

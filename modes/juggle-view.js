@@ -60,9 +60,7 @@
 
   class JuggleMode {
     static async create(engine, canvas) {
-      const m = new JuggleMode(engine, canvas);
-      await m._init();
-      return m;
+      return initMode(new JuggleMode(engine, canvas), "juggle");
     }
 
     constructor(engine, canvas) {
@@ -97,7 +95,6 @@
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-      window.juggle = this; // handy for debugging in the console
     }
 
     // The box: a pane of the sky's own blue (the clouds go behind it),
@@ -191,24 +188,25 @@
 
     _bindInput() {
       const c = this.canvas;
+      const options = sceneInputOptions(this.scene);
       c.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
         if (this.state === "over") return this._again();
         if (this.pointer || (e.pointerType === "mouse" && e.button !== 0)) return;
         this.pointer = { id: e.pointerId, px: e.clientX, py: e.clientY, touch: e.pointerType !== "mouse" };
         c.setPointerCapture?.(e.pointerId);
-      });
+      }, options);
       c.addEventListener("pointermove", (e) => {
         if (!this.pointer || e.pointerId !== this.pointer.id) return;
         this.pointer.px = e.clientX;
         this.pointer.py = e.clientY;
-      });
+      }, options);
       const up = (e) => {
         if (this.pointer && e.pointerId === this.pointer.id) this.pointer = null;
       };
-      c.addEventListener("pointerup", up);
-      c.addEventListener("pointercancel", up);
-      window.addEventListener("blur", () => ((this.pointer = null), this.keys.clear()));
+      c.addEventListener("pointerup", up, options);
+      c.addEventListener("pointercancel", up, options);
+      window.addEventListener("blur", () => ((this.pointer = null), this.keys.clear()), options);
       window.addEventListener("keydown", (e) => {
         if (!this.active) return;
         if (e.code === "KeyR") this._again();
@@ -216,8 +214,8 @@
           this.keys.add(e.code);
           e.preventDefault();
         }
-      });
-      window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+      }, options);
+      window.addEventListener("keyup", (e) => this.keys.delete(e.code), options);
     }
 
     // Where a point on the screen (client pixels) is in the world, at the

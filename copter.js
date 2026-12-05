@@ -145,9 +145,7 @@
     static SkyFade = SkyFade; // (copterclash-view.js's posts too)
 
     static async create(engine, canvas) {
-      const copter = new Copter(engine, canvas);
-      await copter._init();
-      return copter;
+      return initMode(new Copter(engine, canvas), "copter");
     }
 
     constructor(engine, canvas) {
@@ -185,7 +183,6 @@
       this._bindInput();
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       await new Promise((r) => scene.executeWhenReady(r));
-      window.copter = this; // handy for debugging in the console
     }
 
     // In from the title, the logo's apple (fitted in `band`) falling in.
@@ -372,16 +369,17 @@
     // ─── Input ─────────────────────────────────────────────────────────
 
     _bindInput() {
+      const options = sceneInputOptions(this.scene);
       this.canvas.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
         e.preventDefault();
         this._tap();
-      });
+      }, options);
       window.addEventListener("keydown", (e) => {
         if (!this.active || e.repeat || !["Space", "ArrowUp", "KeyW"].includes(e.code)) return;
         e.preventDefault();
         this._tap();
-      });
+      }, options);
     }
 
     _tap() {

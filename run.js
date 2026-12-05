@@ -361,9 +361,7 @@
   // A solo mode royale.js plays: create() once, then enter() each time.
   class Run {
     static async create(engine, canvas) {
-      const run = new Run(engine, canvas);
-      await run._init();
-      return run;
+      return initMode(new Run(engine, canvas), "run");
     }
 
     constructor(engine, canvas) {
@@ -434,7 +432,6 @@
       // Ready when everything's drawable, so the fall in isn't over while the
       // shaders compile.
       await new Promise((r) => scene.executeWhenReady(r));
-      window.run = this; // handy for debugging in the console
     }
 
     // In from the title, the logo's apple (fitted in `band`) falling in.
@@ -532,12 +529,13 @@
     }
 
     _bindInput() {
+      const options = sceneInputOptions(this.scene);
       let down = null;
       this.canvas.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
         down = { x: e.clientX, y: e.clientY };
         if (this.state !== "run") this._tap();
-      });
+      }, options);
       // A swipe counts as soon as it's long enough, not when the finger lifts.
       this.canvas.addEventListener("pointermove", (e) => {
         if (!down) return;
@@ -547,8 +545,8 @@
         down = null;
         if (Math.abs(dx) > Math.abs(dy)) this._swipe(dx > 0 ? "right" : "left");
         else this._swipe(dy > 0 ? "down" : "up");
-      });
-      for (const ev of ["pointerup", "pointercancel"]) this.canvas.addEventListener(ev, () => (down = null));
+      }, options);
+      for (const ev of ["pointerup", "pointercancel"]) this.canvas.addEventListener(ev, () => (down = null), options);
       const keys = {
         ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
         ArrowUp: "up", KeyW: "up", Space: "up", ArrowDown: "down", KeyS: "down",
@@ -558,7 +556,7 @@
         e.preventDefault();
         if (this.state !== "run") this._tap();
         else this._swipe(keys[e.code]);
-      });
+      }, options);
     }
 
     _tap() {

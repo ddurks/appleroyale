@@ -139,10 +139,12 @@
 
       let finished = false;
       let observer = null;
+      let onSceneDispose = null;
       const finish = () => {
         if (finished) return;
         finished = true;
         clearTimeout(cleanupTimer);
+        this.scene.onDisposeObservable.remove(onSceneDispose);
         this.scene.onBeforeRenderObservable.remove(observer);
         for (const piece of pieces) piece.mesh.dispose();
         burstRoot.dispose();
@@ -160,6 +162,7 @@
         if (allBelow) finish();
       });
       const cleanupTimer = setTimeout(finish, lifetimeMs);
+      onSceneDispose = this.scene.onDisposeObservable.addOnce(finish);
 
       return { root: burstRoot, dispose: finish };
     }
