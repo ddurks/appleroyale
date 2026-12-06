@@ -1,11 +1,10 @@
 # Builds assets/title.glb: "apple / royale" in the Apple Royale font as a
-# bevelled 3D mesh (red letters, darker sides, a dark outline behind).
+# rounded red 3D mesh with a dark outline behind.
 #   blender -b -P tools/title_glb.py -- <font.ttf> <out.glb> [text]
 # (text: other words in the same style, e.g. the menus' titles; "\n" for a new line)
-# Use AppleRoyale.ttf from the sibling apple-royale-font repository.
+# Use AppleRoyaleTitle.ttf from the sibling apple-royale-font repository.
 import math
 import sys
-import bmesh
 import bpy
 
 args = sys.argv[sys.argv.index("--") + 1 :]
@@ -53,9 +52,9 @@ def text_mesh(name, extrude, bevel, offset, y):
     cu.space_line = 1.04
     cu.extrude = extrude
     cu.bevel_depth = bevel
-    cu.bevel_resolution = 3
+    cu.bevel_resolution = 5
     cu.offset = offset
-    cu.resolution_u = 8
+    cu.resolution_u = 6
     ob = bpy.data.objects.new(name, cu)
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob
@@ -69,20 +68,13 @@ def text_mesh(name, extrude, bevel, offset, y):
     return ob
 
 
-front = text_mesh("TitleText", 0.09, 0.025, 0, 0)
-front.data.materials.append(material("TitleRed", lin("d8262b"), 0.65))
-front.data.materials.append(material("TitleSide", lin("8a1418")))
-# Faces not facing the camera (the extruded sides) get the darker red. The
-# text's front is its local +Z (the object is turned to face -Y).
-bm = bmesh.new()
-bm.from_mesh(front.data)
-bm.normal_update()
-for f in bm.faces:
-    f.material_index = 0 if f.normal.z > 0.7 else 1
-bm.to_mesh(front.data)
-bm.free()
+front = text_mesh("TitleText", 0.04, 0.065, -0.058, 0)
+front.data.materials.append(material("TitleRed", lin("d8262b"), 0.32))
+# Smooth the bevel into the face for a continuous highlight across the letters.
+for face in front.data.polygons:
+    face.use_smooth = True
 
-back = text_mesh("TitleOutline", 0.05, 0.0, 0.055, 0.12)
+back = text_mesh("TitleOutline", 0.035, 0.0, 0.018, 0.075)
 back.data.materials.append(material("TitleOutlineMat", lin("2a1208"), 0.8))
 
 bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True)
