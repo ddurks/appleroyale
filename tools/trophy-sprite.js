@@ -24,10 +24,12 @@ const HEIGHT = 160; // px, each frame (shown at half that, for sharp screens)
     await t.open(`http://127.0.0.1:${server.address().port}/index.html`);
     await t.until("window.royale && royale.state === 'title' && !!royale.trophy", "the title", 60);
     const url = await t.run(`(async () => {
-      const g = royale, tr = g.trophy, scene = g.scene, engine = g.engine;
+      const g = royale, tr = g.trophy, scene = tr.scene, engine = g.engine;
       engine.stopRenderLoop();
-      tr.update(1, true); // placed and sized as when you win, fully popped in
-      tr.update = () => {}; // (the game's frame would hide it again: nobody's won)
+      await tr.ready;
+      await document.fonts.ready;
+      scene.autoClear = true;
+      tr.render(1, true); // placed and sized as when you win, fully popped in
       tr.glow.setEnabled(false);
       for (const n of tr.root.getChildTransformNodes(false)) if (n.name === "trophyTitle") n.setEnabled(false);
       const mine = new Set(tr.root.getChildMeshes(false));

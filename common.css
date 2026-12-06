@@ -2,13 +2,19 @@
    canvas, the red Menu button and the choice pills (a row of radio buttons). */
 
 @font-face {
+  font-family: "Apple Royale";
+  src: url("assets/fonts/AppleRoyale.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
   font-family: "DrawvidHand";
   src: url("assets/fonts/DrawvidHandwriting.woff2") format("woff2");
   font-display: swap;
 }
 html,
 body {
-  font-family: "DrawvidHand", "Comic Sans MS", cursive, sans-serif;
+  font-family: "Apple Royale", "DrawvidHand", "Comic Sans MS", cursive, sans-serif;
   margin: 0;
   padding: 0;
   overflow: hidden;

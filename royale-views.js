@@ -344,10 +344,10 @@ class Trophy extends Overlay {
       const ctx = tex.getContext();
       ctx.fillStyle = "#d9a520";
       ctx.fillRect(0, 0, 512, 256);
-      const font = (px) => `${px}px "DrawvidHand", "Comic Sans MS", cursive`;
+      const font = (px) => `${px}px "Apple Royale", "DrawvidHand", "Comic Sans MS", cursive`;
       ctx.font = font(100);
-      // As big as fits the plate's width (the font's letters are small for their size).
-      const px = Math.min(190, (100 * 0.84 * 512) / Math.max(ctx.measureText("apple").width, ctx.measureText("royale").width));
+      // Fit the plate width and leave room between the two lines.
+      const px = Math.min(135, (100 * 0.84 * 512) / Math.max(ctx.measureText("apple").width, ctx.measureText("royale").width));
       ctx.font = font(px);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -359,7 +359,7 @@ class Trophy extends Overlay {
       tex.update();
     };
     engrave();
-    document.fonts.load('100px "DrawvidHand"').then(engrave); // again once the font is in
+    document.fonts.load('100px "Apple Royale"').then(engrave); // again once the font is in
 
     const inst = appleContainer.instantiateModelsToScene((n) => `trophy_${n}`, false);
     inst.rootNodes[0].parent = this.spin;

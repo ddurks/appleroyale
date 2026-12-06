@@ -1,5 +1,5 @@
 // The logo: "apple royale" in 3D (assets/title.glb,
-// made by tools/title_glb.py from the Drawvid Hand font) over an idling
+// made by tools/title_glb.py from the Apple Royale font) over an idling
 // apple. The words swell as the apple rises in its idle, and the apple pulls
 // a face now and then. Leaving it, the apple falls (Logo.startFall,
 // Logo.fallFrame): it squashes and shrinks to game size, hops, rides down

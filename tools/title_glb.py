@@ -1,9 +1,8 @@
-# Builds assets/title.glb: "apple / royale" in the Drawvid Hand font as a
+# Builds assets/title.glb: "apple / royale" in the Apple Royale font as a
 # bevelled 3D mesh (red letters, darker sides, a dark outline behind).
 #   blender -b -P tools/title_glb.py -- <font.ttf> <out.glb> [text]
 # (text: other words in the same style, e.g. the menus' titles; "\n" for a new line)
-# Blender can't read woff2; make the .ttf with fontTools:
-#   python3 -c "from fontTools.ttLib import TTFont; f=TTFont('assets/fonts/DrawvidHandwriting.woff2'); f.flavor=None; f.save('hand.ttf')"
+# Use AppleRoyale.ttf from the sibling apple-royale-font repository.
 import math
 import sys
 import bmesh
@@ -51,7 +50,7 @@ def text_mesh(name, extrude, bevel, offset, y):
     cu.font = font
     cu.align_x = "CENTER"
     cu.align_y = "CENTER"
-    cu.space_line = 0.82
+    cu.space_line = 1.04
     cu.extrude = extrude
     cu.bevel_depth = bevel
     cu.bevel_resolution = 3
