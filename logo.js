@@ -15,6 +15,7 @@ const LOGO_PULSE = 0.06; // how much the words swell as the apple rises
 const LOGO_APPLE_H = 0.75; // the apple's height, in the words' heights
 const LOGO_FACE_EVERY = 2.2; // seconds between faces (±40%)
 const LOGO_FACE_HOLD = 1.1;
+const LOGO_FACES = ["elated", "o", "frown", "grimace", "woah", "deadpan", "laugh", "rattled", "smirk", "steam", "toothy-grin", "wail"];
 // Its eyes on the pointer, a tap or a hold (_bindEyes): turned as far as
 // (yaw, pitch, radians), toward a point as if it were this many CSS pixels
 // in front of them, easing there; a tap held to for a second after it lifts.
@@ -72,6 +73,7 @@ class Logo {
     keepSquashShading(this.apple.node); // (it squashes as it lands)
     this.face = new Face(this.apple.node, faces, "logoFace");
     this.faceT = LOGO_FACE_EVERY;
+    this.faceIndex = -1;
     for (const ag of this.apple.inst.animationGroups) ag.stop();
     this.idle = this.apple.inst.animationGroups.find((ag) => ag.name.toLowerCase().includes("idle"));
     this.scale = 1;
@@ -144,10 +146,13 @@ class Logo {
   // Tapped: a swell and a face (another than the last).
   poke() {
     this.pokeT = 0;
-    const others = FACES.filter((f) => f !== this.lastFace);
-    this.lastFace = others[Math.floor(Math.random() * others.length)];
-    this.face.set(this.lastFace);
+    this._nextFace();
     this.faceT = LOGO_FACE_HOLD;
+  }
+
+  _nextFace() {
+    this.faceIndex = (this.faceIndex + 1) % LOGO_FACES.length;
+    this.face.set(LOGO_FACES[this.faceIndex]);
   }
 
   show(on) {
@@ -173,15 +178,8 @@ class Logo {
 
     this.faceT -= dt;
     if (this.faceT > 0) return;
-    if (this.face.name) {
-      this.face.set(null);
-      this.faceT = LOGO_FACE_EVERY * (0.6 + 0.8 * Math.random());
-    } else {
-      const others = FACES.filter((f) => f !== this.lastFace);
-      this.lastFace = others[Math.floor(Math.random() * others.length)];
-      this.face.set(this.lastFace);
-      this.faceT = LOGO_FACE_HOLD;
-    }
+    this._nextFace();
+    this.faceT = LOGO_FACE_EVERY * (0.6 + 0.8 * Math.random());
   }
 
   // Ready the apple to leave the logo: where it is, how big, and how big
@@ -304,7 +302,7 @@ class Intro extends Overlay {
     const [words, apple] = await Promise.all(
       ["title", "apple"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
     );
-    intro.logo = new Logo(scene, intro.camera, words, apple, loadFaces(scene), () => intro.band);
+    intro.logo = new Logo(scene, intro.camera, words, apple, loadFaces(scene, LOGO_FACES.filter((f) => !FACES.includes(f))), () => intro.band);
     return intro;
   }
 

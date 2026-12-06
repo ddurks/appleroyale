@@ -473,7 +473,7 @@ class Game {
 
     this.appleContainer = await appleLoad;
     const titleWords = await titleLoad;
-    this.faceTextures = loadFaces(scene, ["deadpan", "rattled", "smirk", "steam", "toothy-grin", "wail"]);
+    this.faceTextures = loadFaces(scene, LOGO_FACES.filter((f) => !FACES.includes(f)));
     if (slices) {
       this.sliceBurst = slices;
       await slicesLoad;
