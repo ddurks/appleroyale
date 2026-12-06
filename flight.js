@@ -300,6 +300,7 @@
     // In from the title, the logo's apple (fitted in `band`) falling in.
     enter(band) {
       this.active = true;
+      Tilt.calibrate();
       paintApple(this.body, appleColour());
       this.state = "intro";
       this.x = this.z = this.camZ = 0;
@@ -451,6 +452,7 @@
       // farthest out either side of the line between them.
       const corners = leaves.getIndices();
       const [at, uv, colour] = ["position", "uv", "color"].map((kind) => leaves.getVerticesData(kind));
+      const colourSize = leaves.getVertexBuffer("color").getSize();
       const leafOf = Array.from({ length: at.length / 3 }, (_, i) => i);
       const find = (v) => {
         while (leafOf[v] !== v) v = leafOf[v] = leafOf[leafOf[v]];
@@ -482,7 +484,8 @@
           kites.positions.push(...V3.Lerp(middle, p(c), KITE).asArray());
           kites.normals.push(...outward.asArray());
           kites.uvs.push(uv[2 * c], uv[2 * c + 1]);
-          kites.colors.push(colour[3 * c], colour[3 * c + 1], colour[3 * c + 2], 1);
+          const rgba = colourSize * c;
+          kites.colors.push(colour[rgba], colour[rgba + 1], colour[rgba + 2], colourSize === 4 ? colour[rgba + 3] : 1);
         }
         kites.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
       }
@@ -568,7 +571,7 @@
       const k = this.keys;
       if (this.drag && this.drag.x !== this.drag.x0) return (this.drag.x - this.drag.x0) / DRAG_PX;
       if (k.size) return (k.has("ArrowRight") || k.has("KeyD")) - (k.has("ArrowLeft") || k.has("KeyA"));
-      return Tilt.on ? Tilt.x : 0;
+      return Tilt.live ? Tilt.x : 0;
     }
 
     _tap() {
@@ -580,7 +583,7 @@
     }
 
     _howTo() {
-      return `${!isTouch() ? "Arrows or drag" : Tilt.on ? "Tilt" : "Drag"} to steer\nTap to fly`;
+      return `${!isTouch() ? "Arrows or drag" : Tilt.live ? "Tilt" : "Drag"} to steer\nTap to fly`;
     }
 
     _msg(text, how = false) {

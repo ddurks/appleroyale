@@ -11,6 +11,10 @@
   align-items: center;
   gap: 12px;
 }
+#gameControls {
+  display: flex;
+  gap: 8px;
+}
 /* On a phone the status line sits under Menu, clear of the name box. */
 @media (max-width: 600px) {
   #topleft {
@@ -701,12 +705,10 @@ body.arriving #title {
 }
 #netState[data-state="offline"] {
   background: #d8262b;
+}
+#netState[data-state="offline"]:enabled {
   pointer-events: auto;
   cursor: pointer;
-}
-#netState[data-practice] {
-  pointer-events: none;
-  cursor: default;
 }
 #netState i {
   flex: none;

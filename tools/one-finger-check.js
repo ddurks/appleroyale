@@ -153,6 +153,13 @@ const HOME = {
       await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
       await G.open(t);
       await t.run(G.hold);
+      if (game === "royale") {
+        check(await t.run(`(() => {
+          const pill = document.getElementById("netState");
+          pill.focus();
+          return pill.disabled && document.activeElement !== pill;
+        })()`), "royale: the practice status is disabled and cannot receive focus");
+      }
       await t.run(G.trace);
       const mid = await t.middle("#renderCanvas");
       // A gesture from rest, and your apple's trace through it.
@@ -224,6 +231,22 @@ const HOME = {
       }
 
       if (SHOTS) await t.shot(path.join(SHOTS, `one-finger-${game}.png`));
+      if (game === "royale") {
+        await t.run(`(() => {
+          Tilt.on = true;
+          Tilt.heard = 1e15;
+          Tilt.x = 1;
+          Tilt.y = 1;
+        })()`);
+        await t.until("!document.getElementById('tiltReset').hidden", "Reset tilt shown with live tilt");
+        await finger(t, await t.middle("#tiltReset"), [{ hold: 60 }]);
+        check(await t.run("Tilt.x === 0 && Tilt.y === 0"), "royale: Reset tilt centres both axes");
+        await t.run(`Object.defineProperty(royale, "lobbyTimer", { value: 0, writable: true })`);
+        await t.until("royale.state === 'playing'", "Branch Climber active match");
+        check(await t.run("!royale.menuBtn.hidden"), "royale: Menu stays visible during play");
+        await finger(t, await t.middle("#menuBtn"), [{ hold: 60 }]);
+        await t.until("royale.state === 'select'", "Menu returns to the game picker during play");
+      }
       check(!t.errors.length, `${game}: no errors in the console${t.errors.length ? `: ${t.errors.join(" ; ")}` : ""}`);
       await t.send("Page.close").catch(() => {});
     }

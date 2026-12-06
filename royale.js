@@ -268,9 +268,17 @@ class Game {
       const el = e.target.closest("[data-tier]");
       if (el) this._setDifficulty(+el.dataset.tier);
     });
-    // Menu, top left: its own element (the canvas is the pad).
+    // Keep the HUD buttons' activation keys out of the game controls.
     this.menuBtn = document.getElementById("menuBtn");
+    document.getElementById("gameControls").addEventListener("keydown", (e) => {
+      if (e.key === " " || e.key === "Enter") e.stopPropagation();
+    });
     this.menuBtn.addEventListener("click", () => this._menu());
+    const tiltReset = document.getElementById("tiltReset");
+    tiltReset.addEventListener("click", () => {
+      Tilt.calibrate();
+      tiltReset.blur();
+    });
     document.getElementById("netState").addEventListener("click", (e) => {
       e.currentTarget.blur(); // (Space should jump, not press it again)
       this._retryNet();
@@ -339,6 +347,9 @@ class Game {
         // Royale's pad, while it's Royale being played.
         const steer = !solo && document.body.classList.contains("royale");
         if (steer !== this.input.stick.on) this.input.stick.enable(steer);
+        const soloTilt = solo && (solo === this.solos.flight || solo === this.solos.maze || (solo.stick?.on && solo.stick.tilt));
+        const showTiltReset = Tilt.live && (steer || !!soloTilt);
+        if (tiltReset.hidden === showTiltReset) tiltReset.hidden = !showTiltReset;
         if (solo) solo.frame(dt, over);
         else {
           this._update(dt);

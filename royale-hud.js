@@ -158,15 +158,14 @@ Object.assign(Game.prototype, {
   },
 
   _aliveStatus() {
-    const left = this.round.apples.filter((a) => a.alive).length;
-    const you = this.round.apples[this.humanIdx];
     if (this.state === "over") return "";
+    const left = this.round.apples.filter((a) => a.alive).length;
     return `${left} apples left`;
   },
 
-  // Keep Menu available through the whole online match.
+  // Keep Menu available through the whole match.
   _updateBar() {
-    const menu = !!this.online?.view || !!this.solo || this.state === "lobby" || this.state === "clouds" || this.state === "over";
+    const menu = !!this.online?.view || !!this.solo || document.body.classList.contains("royale");
     if (this.menuBtn.hidden === menu) this.menuBtn.hidden = !menu;
   },
 

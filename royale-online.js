@@ -497,7 +497,6 @@ Object.assign(Game.prototype, {
     const state = net ? net.state : "offline";
     net?.ping();
     this._netPill(inside || practice || (this.state === "select" && this.selectKind === "multi") ? state : "", net?.pingMs, practice);
-    document.getElementById("netState").toggleAttribute("data-practice", practice);
     const hudParent = document.getElementById(inside || practice ? "topright" : "topleft");
     if (this.hud.parentElement !== hudParent) hudParent.append(this.hud);
     const me = o?.d3 ? o.d3.me() : o?.mirror?.apples[this.humanIdx];
@@ -511,6 +510,7 @@ Object.assign(Game.prototype, {
 
   _netPill(state, ms, practice = false) {
     const el = document.getElementById("netState");
+    if (el.disabled !== practice) el.disabled = practice;
     const [art, words, ping] = el.children;
     if (el.dataset.state !== state) {
       el.dataset.state = state;

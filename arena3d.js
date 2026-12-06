@@ -380,9 +380,9 @@ function bindPartyReplay(mode) {
   // ─── Tilt ────────────────────────────────────────────────────────────
   // Steering by leaning the phone: on on a touch screen (royale.js), for the
   // games steered across (Stick's `arrows`, Flight) and the maze. While it's live (on, and the phone telling us how
-  // it leans), it alone steers: a finger only acts (Stick). x: leaning left or right, from level; y: tipping
-  // the top away or back, from however the phone was held as the game
-  // began (calibrate(), by Stick.enable). Each nothing inside TILT_DEAD
+  // it leans), it alone steers: a finger only acts (Stick). x is leaning left
+  // or right, y is tipping the top away or back, both from the calibrated
+  // holding position. Each is zero inside TILT_DEAD
   // degrees, then up to full at TILT_FULL, smoothed a little. iOS only lets
   // a page read it after asking, from a tap: ask() → a promise of whether
   // it may.
@@ -396,7 +396,7 @@ function bindPartyReplay(mode) {
     on: false,
     x: 0,
     y: 0,
-    tip0: null, // the tip taken as level (null: the next reading's)
+    home: null, // the lean and tip taken as level (null: the next reading's)
     heard: -Infinity, // when the phone last said how it leans (ms)
     get live() {
       return this.on && performance.now() - this.heard < TILT_HEARD;
@@ -407,21 +407,27 @@ function bindPartyReplay(mode) {
       return D.requestPermission().then((r) => r === "granted", () => false);
     },
     calibrate() {
-      this.tip0 = null;
+      this.home = null;
+      this.x = this.y = 0;
     },
   };
   window.addEventListener("deviceorientation", (e) => {
-    if (e.gamma === null) return;
+    if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
     Tilt.heard = performance.now();
     const angle = (screen.orientation ? screen.orientation.angle : window.orientation) || 0;
     // Degrees leaning right, and tipping the top away, whichever way up the screen is.
     const side = angle === 270 || angle === -90;
     const lean = angle === 90 ? e.beta : side ? -e.beta : angle === 180 ? -e.gamma : e.gamma;
     const tip = angle === 90 ? e.gamma : side ? -e.gamma : angle === 180 ? e.beta : -e.beta;
-    if (Tilt.tip0 === null) Tilt.tip0 = tip;
+    if (Tilt.home?.angle !== angle) {
+      Tilt.calibrate();
+      Tilt.home = { lean, tip, angle };
+    }
     const f = (deg) => Math.sign(deg) * Math.min(Math.max((Math.abs(deg) - TILT_DEAD) / (TILT_FULL - TILT_DEAD), 0), 1);
-    Tilt.x += (f(lean) - Tilt.x) * TILT_EASE;
-    Tilt.y += (f(tip - Tilt.tip0) - Tilt.y) * TILT_EASE;
+    // beta wraps at ±180°, which can happen when holding the phone face-down.
+    const fromHome = (deg) => ((deg + 540) % 360) - 180;
+    Tilt.x += (f(fromHome(lean - Tilt.home.lean)) - Tilt.x) * TILT_EASE;
+    Tilt.y += (f(fromHome(tip - Tilt.home.tip)) - Tilt.y) * TILT_EASE;
   });
 
   // ─── NameTags ────────────────────────────────────────────────────────

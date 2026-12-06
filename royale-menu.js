@@ -529,11 +529,11 @@ Object.assign(Game.prototype, {
     this._beginAscent(message, solo);
   },
 
-  // Back to the title (from a lobby, the end of an offline round, or a solo game).
+  // Back to the game picker from the current match or solo game.
   _menu() {
     this.againing = null; // the next game, if it's still being built, isn't wanted
     if (this.online) this._goOffline();
     else if (this.solo) this._leaveSolo();
-    else if (this.state === "lobby" || this.state === "over") this._beginAscent();
+    else if (document.body.classList.contains("royale")) this._beginAscent();
   },
 });

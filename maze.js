@@ -629,7 +629,7 @@
       } else if (k.size) {
         x = (k.has("ArrowRight") || k.has("KeyD")) - (k.has("ArrowLeft") || k.has("KeyA"));
         y = (k.has("ArrowUp") || k.has("KeyW")) - (k.has("ArrowDown") || k.has("KeyS"));
-      } else {
+      } else if (Tilt.live) {
         x = Tilt.x; // leaning right
         y = Tilt.y; // tipping the top away
       }
