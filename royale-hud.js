@@ -152,7 +152,7 @@ Object.assign(Game.prototype, {
       text = this._onlineStatus(this.online.mirror && this.state === "playing" ? this._aliveStatus() : "");
       this._renderRoom();
     }
-    else if (this.state === "lobby") text = `Round starts in ${Math.max(0, Math.ceil(this.lobbyTimer))}`;
+    else if (this.state === "lobby") text = `Round starts in ${Math.max(0, Math.ceil(this.lobbyTimer))} · ${this.round.apples.length} apples`;
     else if (this.state !== "transition" && this.state !== "title" && this.state !== "ascent") text = this._aliveStatus();
     if (text !== this.hud.textContent) this.hud.textContent = text;
   },
@@ -161,7 +161,7 @@ Object.assign(Game.prototype, {
     const left = this.round.apples.filter((a) => a.alive).length;
     const you = this.round.apples[this.humanIdx];
     if (this.state === "over") return "";
-    return !this.online && you && !you.alive ? `You're out · ${left} left` : `${left} apples left`;
+    return `${left} apples left`;
   },
 
   // Keep Menu available through the whole online match.

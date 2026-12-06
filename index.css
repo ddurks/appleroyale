@@ -704,6 +704,10 @@ body.arriving #title {
   pointer-events: auto;
   cursor: pointer;
 }
+#netState[data-practice] {
+  pointer-events: none;
+  cursor: default;
+}
 #netState i {
   flex: none;
   font-style: normal;

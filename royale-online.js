@@ -493,19 +493,23 @@ Object.assign(Game.prototype, {
     const o = this.online;
     const net = (o || this.watching)?.net;
     const inside = !!o?.view;
+    const practice = !o && !this.watching && !this.solo && document.body.classList.contains("royale");
     const state = net ? net.state : "offline";
     net?.ping();
-    this._netPill(inside || (this.state === "select" && this.selectKind === "multi") ? state : "", net?.pingMs);
-    const hudParent = document.getElementById(inside ? "topright" : "topleft");
+    this._netPill(inside || practice || (this.state === "select" && this.selectKind === "multi") ? state : "", net?.pingMs, practice);
+    document.getElementById("netState").toggleAttribute("data-practice", practice);
+    const hudParent = document.getElementById(inside || practice ? "topright" : "topleft");
     if (this.hud.parentElement !== hudParent) hudParent.append(this.hud);
     const me = o?.d3 ? o.d3.me() : o?.mirror?.apples[this.humanIdx];
-    const out = inside && o.view !== "clouds" && o.phase === "playing" && me && !me.alive;
+    const practiceMe = practice && this.round?.apples[this.humanIdx];
+    const out = inside && o.view !== "clouds" && o.phase === "playing" && me && !me.alive ||
+      practice && this.state === "playing" && practiceMe && !practiceMe.alive;
     const text = out ? "You're out" : "";
     const el = document.getElementById("youout");
     if (el.textContent !== text) el.textContent = text;
   },
 
-  _netPill(state, ms) {
+  _netPill(state, ms, practice = false) {
     const el = document.getElementById("netState");
     const [art, words, ping] = el.children;
     if (el.dataset.state !== state) {
@@ -517,7 +521,7 @@ Object.assign(Game.prototype, {
       }[state] || "";
     }
     const pinged = ms !== undefined && (state === "online" || state === "unstable");
-    const text = { connecting: "connecting…", online: "online", unstable: "unstable", offline: "offline · tap to retry" }[state] || "";
+    const text = practice && state === "offline" ? "offline" : { connecting: "connecting…", online: "online", unstable: "unstable", offline: "offline · tap to retry" }[state] || "";
     const shown = pinged ? `${text} ·` : text;
     if (words.textContent !== shown) words.textContent = shown;
     if (ping.hidden === pinged) ping.hidden = !pinged;
