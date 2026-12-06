@@ -798,6 +798,9 @@ body.menu-out #games {
     --pic-w: 68px;
     --row-pad: 3px;
   }
+  #games[data-kind="multi"] {
+    --pic-w: 56px;
+  }
 }
 #title .play button,
 #games .play button {

@@ -65,7 +65,7 @@ async function finger(t, { x, y }, list) {
 const PARTY = (id, hold) => ({
   open: async (t) => {
     await t.run(`document.querySelector('#games [data-game="${id}"]').click()`);
-    await t.until(`royale.solo && royale.solo.round && royale.solo.stick.on`, `${id} practice, your apple down`, 60);
+    await t.until(`royale.mode === "${id}" && royale.solo?.state === "play" && royale.solo.stick.on`, `${id} practice, your apple down`, 60);
   },
   hold,
   trace: `(() => {
@@ -111,19 +111,19 @@ const GAME = {
   bigapple: {
     open: async (t) => {
       await t.run(`document.querySelector('#games [data-game="bigapple"]').click()`);
-      await t.until(`window.bigApple && bigApple.state === "play" && bigApple.stick.on`, "Big Apple practice, the round on", 60);
+      await t.until(`royale.mode === "bigapple" && royale.solo?.state === "play" && royale.solo.stick.on`, "Big Apple practice, the round on", 60);
     },
     // The Big Apple resting where it is, the others idle off to the right
     // on the ground.
     hold: `(() => {
-      const r = bigApple.round;
+      const r = royale.solo.round;
       r._nextAttack = function () { this.attack = { ...this.attack, kind: "rest", t0: this.t, x0: this.attack.x1, f0: this.attack.f1, n: 0, tele: 0, rest: 1e9, v: 0 }; };
       r._nextAttack();
       r.apples.slice(1).forEach((a, i) => Object.assign(a, { bot: false, x: 9 + 0.2 * i, y: 5, vx: 0, vy: 0, grounded: false }));
       return true;
     })()`,
     trace: `(() => {
-      const r = bigApple.round;
+      const r = royale.solo.round;
       window.__trace = [];
       const step = r.step;
       r.step = function (...a) { const out = step.apply(this, a); const c = r.apples[0]; __trace.push({ x: c.x, y: c.y, vy: c.vy, v: Math.abs(c.vx), vx: c.vx, grounded: c.grounded, pounding: c.pounding, jump: !c.grounded }); return out; };
@@ -135,7 +135,7 @@ const GAME = {
 const HOME = {
   timber: `(() => { const a = royale.solo.round.apples[0]; Object.assign(a, { x: -12, z: 0, vx: 0, vz: 0, y: 0, vy: 0, grounded: true, want: Infinity }); return true; })()`,
   royale: `(() => { const c = royale.views[royale.humanIdx].core; c.x = -12; return c.grounded; })()`,
-  bigapple: `(() => { const a = bigApple.round.apples[0]; if (a.y > 1.2) Object.assign(a, { y: 1.2, vy: 0, grounded: false, standingBranch: null }); a.x = -10; return a.grounded && a.y < 1; })()`,
+  bigapple: `(() => { const a = royale.solo.round.apples[0]; if (a.y > 1.2) Object.assign(a, { y: 1.2, vy: 0, grounded: false, standingBranch: null }); a.x = -10; return a.grounded && a.y < 1; })()`,
 };
 
 (async () => {
@@ -151,7 +151,11 @@ const HOME = {
       await t.until("window.royale && royale.state === 'title'", "the title");
       await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
       await t.run(`document.querySelector('#games [data-game="practice"]').click()`);
-      await G.open(t);
+      try {
+        await G.open(t);
+      } catch (error) {
+        throw new Error(`${error.message}${t.errors.length ? `; browser errors: ${t.errors.join(" ; ")}` : ""}`);
+      }
       await t.run(G.hold);
       if (game === "royale") {
         check(await t.run(`(() => {
@@ -241,7 +245,7 @@ const HOME = {
         await t.until("!document.getElementById('tiltReset').hidden", "Reset tilt shown with live tilt");
         await finger(t, await t.middle("#tiltReset"), [{ hold: 60 }]);
         check(await t.run("Tilt.x === 0 && Tilt.y === 0"), "royale: Reset tilt centres both axes");
-        await t.run(`Object.defineProperty(royale, "lobbyTimer", { value: 0, writable: true })`);
+        await t.run(`void Object.defineProperty(royale, "lobbyTimer", { value: 0, writable: true })`);
         await t.until("royale.state === 'playing'", "Branch Climber active match");
         check(await t.run("!royale.menuBtn.hidden"), "royale: Menu stays visible during play");
         await finger(t, await t.middle("#menuBtn"), [{ hold: 60 }]);
