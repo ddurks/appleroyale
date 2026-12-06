@@ -14,7 +14,7 @@
   const { Round, DT, N, GROUND, TOP, LEFT, RIGHT, SIZE, HIT_R, FLAP_V, GRAVITY } = Rules;
   const C = Copter.prototype; // (its builders: the field, the trees behind, the posts)
 
-  const NAME = "copter clash";
+  const NAME = "flap clash";
   const HOW_TO = "last copter flying wins";
   const KEYS = "A/D move · Space to fly";
   const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to fly`; // on a touch screen (arena3d.js Stick)
@@ -105,7 +105,7 @@
       scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
       scene.fogColor = new BABYLON.Color3(SKY.r, SKY.g, SKY.b);
       for (const c of this.clouds.clouds) c.mesh.applyFog = false;
-      this.faces = loadFaces(scene);
+      this.faces = loadFaces(scene, ["rattled", "toothy-grin", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple, tree] = await Promise.all([
@@ -113,7 +113,6 @@
         this.burst.preload(),
       ]);
       C._buildField.call(this, NEAR);
-      lightLeaves(tree);
       C._buildTrees.call(this, tree);
       C._buildPosts.call(this, tree); // (this.posts: each a tree up and a bough down, drawn for a post of the rules')
       this.puffs = new Puffs(scene);
@@ -476,10 +475,11 @@
       v.hurt = (v.hurt || 0) - dt;
       if (a.vy <= 0) v.low = a.y;
       let want = null;
-      if (a.state !== "fly") want = "grimace";
-      else if (r.over && v.i === r.winner) want = "elated";
+      if (a.state !== "fly") want = "wail";
+      else if (r.over && v.i === r.winner) want = "toothy-grin";
       else if (v.enterT < ENTER_TIME) want = "woah";
-      else if (v.hurt > 0 || a.near < FACE_NEAR) want = "grimace";
+      else if (v.hurt > 0) want = "rattled";
+      else if (a.near < FACE_NEAR) want = "grimace";
       else if (a.y - HIT_R - GROUND < FACE_LOW && a.vy < 0) want = "frown";
       else if (a.vy > 0 && a.y - v.low > FACE_RISE) want = "o";
       else if (a.vy < -FACE_FALL) want = "woah";

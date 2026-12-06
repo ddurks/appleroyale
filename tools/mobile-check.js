@@ -68,6 +68,17 @@ const LOOK = (selectors) => `(() => {
         check(l.scrollW <= l.W && l.bodyW <= l.W, `${name}, ${way} (${l.W}x${l.H}): nothing wider than the screen (${l.scrollW} wide${l.wide.length ? `; over its edge: ${l.wide.join(", ")}` : ""})`);
         const bad = l.keys.filter((k) => k.missing || !k.on || !k.hit);
         check(!bad.length, `${name}, ${way}: ${selectors.length} key controls on screen and not covered${bad.length ? `; not: ${bad.map((k) => `${k.sel} ${k.missing ? "missing" : `${k.on ? "" : "off screen "}${k.hit ? "" : "covered "}at ${k.r}`}`).join("; ")}` : ""}`);
+        if (name === "multiplayer") {
+          const [back, pill] = l.keys.slice(-2);
+          check(back.on && pill.on && back.r[1] === pill.r[1] && back.r[3] === pill.r[3],
+            `${name}, ${way}: Back and online pill have the same top and height`);
+        }
+        if (name === "clouds" || name === "match") {
+          const pill = l.keys.find((k) => k.sel === "#netState");
+          const hud = l.keys.find((k) => k.sel === "#hud");
+          check(hud.on && pill.on && hud.r[1] >= pill.r[3] && hud.r[2] === pill.r[2],
+            `${name}, ${way}: status is below the online pill and right-aligned`);
+        }
       }
       await t.screen(PHONE);
       await sleep(400);
@@ -80,7 +91,7 @@ const LOOK = (selectors) => `(() => {
     await tap('#title [data-act="multi"]');
     await t.until("royale.state === 'select'", "the multiplayer screen", 5);
     await t.run(`(() => { const input = document.getElementById("name"); input.value = "Phone"; input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    await screen("multiplayer", ['#online [data-game="online"]', '#rooms [data-game="private"]', '#rooms [data-game="code"]', '#toPractice [data-game="practice"]', "#name"]);
+    await screen("multiplayer", ['#online [data-game="online"]', '#rooms [data-game="private"]', '#rooms [data-game="code"]', '#toPractice [data-game="practice"]', "#name", '#games [data-game="back"]', "#netState"]);
     // Practice, its own screen: each game can be scrolled to, then Back to Multiplayer.
     await t.run(`document.querySelector('#toPractice [data-game="practice"]').scrollIntoView({ block: "center" })`);
     await tap('#toPractice [data-game="practice"]');

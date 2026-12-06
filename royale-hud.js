@@ -143,13 +143,13 @@ Object.assign(Game.prototype, {
     this.labels.hideFrom(this.views.length);
   },
 
-  // One short status line, top left.
+  // One short status line (below the connection pill in online rooms).
   _updateHUD() {
     if (!this.hud) return;
     this._updateBar();
     let text = "";
     if (this.online) {
-      text = this._onlineStatus(this.online.mirror && this.state === "playing" && this.round.apples[this.humanIdx]?.alive ? this._aliveStatus() : "");
+      text = this._onlineStatus(this.online.mirror && this.state === "playing" ? this._aliveStatus() : "");
       this._renderRoom();
     }
     else if (this.state === "lobby") text = `Round starts in ${Math.max(0, Math.ceil(this.lobbyTimer))}`;
@@ -161,7 +161,7 @@ Object.assign(Game.prototype, {
     const left = this.round.apples.filter((a) => a.alive).length;
     const you = this.round.apples[this.humanIdx];
     if (this.state === "over") return "";
-    return you && !you.alive ? `You're out · ${left} left` : `${left} apples left`;
+    return !this.online && you && !you.alive ? `You're out · ${left} left` : `${left} apples left`;
   },
 
   // Keep Menu available through the whole online match.

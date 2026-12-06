@@ -94,7 +94,7 @@
       this.camera.fov = FOV;
       this.camera.minZ = 0.5;
       this.camera.maxZ = 400;
-      this.faces = loadFaces(scene);
+      this.faces = loadFaces(scene, ["laugh", "rattled", "smirk", "steam", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const load = (file) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", file, scene);
@@ -148,7 +148,6 @@
     // lobby: its far half without the leaves inside (the canopy's dark
     // skin shows through instead), its near half's leaves mirrored through
     // the cut, and only its bottom and top (not the repeating middle). The
-    // leaves, seen from afar, each in a few triangles (lightLeaves). The
     // trees each side are copies of it (the same meshes over again).
     _buildTree(c) {
       const scene = this.scene;
@@ -181,7 +180,6 @@
       };
       for (const m of leaves(root)) off(m);
       for (const m of root.getChildMeshes(false)) if (m.material && /apple/.test(m.material.name)) off(m); // (and its apples, behind them)
-      lightLeaves({ meshes: leaves(frontRoot) });
       for (const m of column.getChildMeshes(false)) m.isPickable = false;
       this.tree = column;
       // The side trees as it, but lighter: just its trunk and its canopy's
@@ -269,9 +267,8 @@
       this._cull();
     }
 
-    // The trees' leaves drawn only where they're seen: a wide screen sees
-    // no more than their canopies' bottoms (and the side trees', only the
-    // tree's own way). (Babylon's own culling keeps them all.)
+    // Cull foliage beyond the sides of the stage. Leave height culling to
+    // the camera frustum, which follows the pitch through the transitions.
     _cull() {
       const cam = this.camera.position;
       const k0 = (COLUMN_Z - cam.z) / -cam.z;
@@ -281,10 +278,9 @@
           m.setEnabled(true);
           m.computeWorldMatrix(true);
           const bb = m.getBoundingInfo().boundingBox;
-          const seen = (w) => cam.y + (w - cam.y) / k0; // (as at the stage)
           const x0 = bb.minimumWorld.x / k0;
           const x1 = bb.maximumWorld.x / k0;
-          m.setEnabled(seen(bb.minimumWorld.y) < this.viewTop + 0.5 && x1 > -this.viewHalfW - 0.5 && x0 < this.viewHalfW + 0.5);
+          m.setEnabled(x1 > -this.viewHalfW - 0.5 && x0 < this.viewHalfW + 0.5);
         }
       }
     }
@@ -356,7 +352,7 @@
         gait: new AppleGait(rig.inst),
         face: new Face(rig.root, this.faces, `baFace${i}`),
         shadow: Object.assign(this.shadow.createInstance(`baShadow${i}`), { rotation: new V3(Math.PI / 2, 0, 0) }),
-        px: 0, pz: 0, py: 0, hurt: 0, out: false, flat: -1,
+        px: 0, pz: 0, py: 0, hurt: 0, smirkT: 0, out: false, flat: -1,
       };
       if (i === 0) {
         v.cone = youCone(this.scene, v.node);
@@ -460,7 +456,7 @@
       paintOffline(this.apples);
       this.apples.forEach((v) => {
         const a = this.round.apples[v.i];
-        Object.assign(v, { px: a.x, py: a.y, pz: 0, prevX: a.x, prevY: a.y, hurt: 0, out: false, flat: -1 });
+        Object.assign(v, { px: a.x, py: a.y, pz: 0, prevX: a.x, prevY: a.y, hurt: 0, smirkT: 0, out: false, flat: -1 });
         v.node.setEnabled(true);
         v.shadow.setEnabled(true);
         v.face.set(null);
@@ -552,13 +548,14 @@
         const v = this.apples[e.i];
         if (e.type === "stomp") {
           const w = this.apples[e.j];
+          if (v) v.smirkT = 0.35;
           if (w) w.hurt = 0.7;
           if (e.j === 0) navigator.vibrate?.(25);
         } else if (e.type === "crush") {
           // Flattened where it was caught, then into slices.
           v.flat = 0;
-          v.face.set("woah");
-          this.boss.mood = "elated";
+          v.face.set("wail");
+          this.boss.mood = "laugh";
           this.boss.moodT = 0.6;
           if (e.i === 0) {
             this.youOut = true;
@@ -605,12 +602,15 @@
       v.shadow.scaling.setAll(Math.max(0.3, 1 - (y - floor) * 0.15));
       v.shadow.setEnabled(y - floor < 5);
       if (v.cone) v.cone.position.y = 2.2 + 0.15 * Math.sin(this.clock * 4);
-      // Its face: hurt, winning, worried as the Big Apple comes for it, falling fast.
+      // The player's face: winning, hurt, charged, or reacting to danger.
       v.hurt -= dt;
+      v.smirkT -= dt;
       const b = this.bossPose;
       let face = null;
-      if (r.over && v.i === r.winner) face = "elated";
-      else if (v.hurt > 0) face = "grimace";
+      if (r.over && v.i === r.winner) face = "laugh";
+      else if (v.hurt > 0) face = "rattled";
+      else if (a.charging && a.charge >= C.CHARGE_TIME) face = "steam";
+      else if (v.smirkT > 0) face = "smirk";
       else if (b && (b.harm || b.wind > 0.3) && Math.hypot(b.x - x, b.y - y) < CR + 3) face = "o";
       else if (!a.grounded && a.vy < -8) face = "woah";
       v.face.set(face);
@@ -644,14 +644,16 @@
       const floor = S[floorUnder(S, p.x, p.y - BR + 0.05)].top;
       B.shadow.position.set(p.x, floor + 0.04, BOSS_Z);
       B.shadow.scaling.setAll((BR / 0.85) * Math.max(0.3, 1 - (p.y - BR - floor) * 0.08));
-      // Its face: a frown, always; a moment of something else (a grimace
-      // as it starts an attack, glee as it gets someone) and back.
+      // The charge puffs when the telegraph ends. A knockout gets a laugh.
       if (B.at !== at) {
         B.at = at;
         if (at.kind !== "rest") (B.mood = "grimace"), (B.moodT = 0.35);
       }
       B.moodT -= dt;
-      B.face.set(B.moodT > 0 && B.mood ? B.mood : "frown");
+      const sinceCharge = t - at.t0 - at.tele;
+      const charged = p.wind === 1 && sinceCharge >= 0 && sinceCharge < 0.25;
+      const mood = B.moodT > 0 ? B.mood : null;
+      B.face.set(mood === "laugh" ? mood : charged ? "steam" : mood || "frown");
       // Landing: every screen shaken, as hard as it landed.
       if (p.land < 0.2 && !(p.land >= B.land)) {
         const kind = at.kind === "slam" ? "slam" : at.kind === "stomp" ? "stomp" : "roll";
@@ -756,7 +758,7 @@
       // What's seen at the stage (z 0).
       this.viewHalfW = D * tanV * aspect;
       this.viewBottom = mid - D * tanV;
-      const viewTop = (this.viewTop = mid + D * tanV);
+      const viewTop = mid + D * tanV;
       // z back, as much bigger than at the ground's back edge as it is farther.
       const { y, z } = cam.position;
       const far = (zb) => (zb - z) / (BACK - z);

@@ -1,4 +1,4 @@
-"""The leaf's picture (assets/leaf.png): a guide for painting it, and putting
+"""The leaf's picture (assets/leaf.webp): a guide for painting it, and putting
 a painting into the game.
 
 Every leaf (assets/leaf.glb, and each leaf of the trees, copies of it) is
@@ -19,7 +19,7 @@ lighter and darker, not its overall colour.
       leaf-current.png  the leaf's paint, in the same place
 
   python3 tools/leaf/leaf.py install painting.png
-    puts it in the game: assets/leaf.png, 512 px.
+    puts it in the game: assets/leaf.webp, 512 px.
 """
 
 import json
@@ -62,8 +62,8 @@ def install(src):
     light = np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)  # as light, not as screen colours
     rel = np.clip(light / light.reshape(-1, 3).mean(axis=0) / K, 0, 1)
     out = np.where(rel <= 0.0031308, rel * 12.92, 1.055 * rel ** (1 / 2.4) - 0.055)
-    dst = HERE.parent.parent / "assets" / "leaf.png"
-    Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGB").save(dst, optimize=True)
+    dst = HERE.parent.parent / "assets" / "leaf.webp"
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGB").save(dst, quality=90, method=6)
     print(dst)
 
 

@@ -1,4 +1,4 @@
-"""Run's bark texture (assets/bark.png), drawn by hand and made to repeat.
+"""Run's bark texture (assets/bark.webp), drawn by hand and made to repeat.
 
 The game repeats one square tile both ways over every branch: across the
 picture is round the branch, up and down is along it (so grooves run up and
@@ -21,7 +21,7 @@ To draw one that repeats perfectly (Procreate or anything else):
     Writes drawing-offset-preview.png: 3 x 3 tiles, to look for seams.
 
   python3 tools/bark/bark.py install drawing-offset.png
-    Puts it in the game: assets/bark.png, 512 px.
+    Puts it in the game: assets/bark.webp, 512 px.
 """
 
 import sys
@@ -101,8 +101,8 @@ def install(src):
     img = Image.open(src).convert("RGB")
     if img.width != img.height:
         sys.exit(f"{src} is {img.width} x {img.height}: the tile has to be square")
-    out = HERE.parent.parent / "assets" / "bark.png"
-    img.resize((GAME_SIZE, GAME_SIZE), Image.LANCZOS).save(out, optimize=True)
+    out = HERE.parent.parent / "assets" / "bark.webp"
+    img.resize((GAME_SIZE, GAME_SIZE), Image.LANCZOS).save(out, quality=90, method=6)
     print(out)
 
 

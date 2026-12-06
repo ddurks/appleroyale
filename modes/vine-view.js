@@ -386,9 +386,8 @@
       this.arenaWarning.setEnabled(false);
 
       const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
-      lightLeaves(tree); // (each leaf in a few triangles)
-      this.vineBark = new BABYLON.Texture("./assets/bark.png", scene);
-      this.vineBark.level = 2.2; // (bark.png is dark: lightened, so the vines' colours show)
+      this.vineBark = new BABYLON.Texture("./assets/bark.webp", scene);
+      this.vineBark.level = 2.2; // (bark.webp is dark: lightened, so the vines' colours show)
       this._addTrees(tree);
       this.vines = Array.from({ length: N }, (_, i) => new VineView(scene, i, this.vineBark, leaf));
       this._addApples(apple);
@@ -435,7 +434,7 @@
     // colour; yours with the yellow marker over it and the ring at its feet.
     _addApples(container) {
       const scene = this.scene;
-      const textures = loadFaces(scene);
+      const textures = loadFaces(scene, ["toothy-grin", "wail"]);
       const shadow = blobShadow(scene);
       shadow.isVisible = false;
       this.apples = [];
@@ -731,9 +730,9 @@
         // Its face: woah heading into something, o in the air, elated when
         // it's won.
         let face = null;
-        if (winner) face = "elated";
+        if (winner) face = "toothy-grin";
         else if (a.y > 0) face = "o";
-        else if (r.phase === "play" && this._trouble(i)) face = "woah";
+        else if (r.phase === "play" && this._trouble(i)) face = "wail";
         v.face.set(face);
         if (i === 0) {
           this.cone.position.set(x, y + 3.3 + 0.18 * Math.sin(this.time * 4), z);

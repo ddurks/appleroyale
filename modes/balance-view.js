@@ -124,7 +124,7 @@
       this.camera.fov = FOV;
       this.camera.minZ = 0.5;
       this.camera.maxZ = 400;
-      this.faces = loadFaces(scene);
+      this.faces = loadFaces(scene, ["rattled", "toothy-grin", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple, tree, stump] = await Promise.all([
@@ -491,7 +491,7 @@
             navigator.vibrate?.(e.j === 0 ? 30 : 15);
           }
         } else if (e.type === "fall") {
-          v.face.set("woah");
+          v.face.set("wail");
           if (e.i === 0) {
             this.youOut = true;
             this.stick.enable(false);
@@ -632,9 +632,9 @@
       // Its face: what it's doing, and where it is.
       v.hurt -= dt;
       let face = null;
-      if (v.fall) face = "woah";
-      else if (r.over && v.i === r.winner) face = "elated";
-      else if (v.hurt > 0 || stunned) face = "grimace";
+      if (v.fall) face = "wail";
+      else if (r.over && v.i === r.winner) face = "toothy-grin";
+      else if (v.hurt > 0 || stunned) face = "rattled";
       else if (this.state === "play" && Math.hypot(x + a.vx * 0.4, z + a.vz * 0.4) > r.radius - 0.3) face = "o";
       v.face.set(face);
     }

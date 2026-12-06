@@ -177,7 +177,7 @@
       this.camera.fov = FOV;
       this.camera.minZ = 0.5;
       this.camera.maxZ = 400;
-      this.faces = loadFaces(scene);
+      this.faces = loadFaces(scene, ["rattled", "steam", "toothy-grin", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple, tree, stump] = await Promise.all([
@@ -186,7 +186,6 @@
         BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "stump.glb", scene),
         this.burst.preload(),
       ]);
-      lightLeaves(tree); // (each leaf in a few triangles)
       this._buildOrchard(tree);
       this._stumpLook(stump);
       this._buildMarks();
@@ -582,7 +581,7 @@
         } else if (e.type === "bump") {
           this.apples[e.j].tallV -= 3;
         } else if (e.type === "fall") {
-          v.face.set("woah");
+          v.face.set("wail");
           if (e.i === 0) {
             this.youOut = true;
             this.stick.enable(false);
@@ -706,10 +705,10 @@
       // Its face: what it's doing, and where it is.
       v.hurt -= dt;
       let face = null;
-      if (a.state === "fall") face = "woah";
-      else if (r.over && v.i === r.winner) face = "elated";
-      else if (v.hurt > 0) face = "grimace";
-      else if (winding(a) || a.state === "lunge") face = "frown";
+      if (a.state === "fall") face = "wail";
+      else if (r.over && v.i === r.winner) face = "toothy-grin";
+      else if (v.hurt > 0) face = "rattled";
+      else if (winding(a) || a.state === "lunge") face = "steam";
       else if (this.state === "play" && !r.holds(x + a.vx * 0.3, z + a.vz * 0.3)) face = "o";
       v.face.set(face);
     }

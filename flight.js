@@ -357,7 +357,7 @@
       inst.rootNodes[0].parent = this.body;
       inst.rootNodes[0].position.y = -APPLE_R;
       for (const ag of inst.animationGroups) ag.stop();
-      this.face = new Face(this.body, loadFaces(scene));
+      this.face = new Face(this.body, loadFaces(scene, ["rattled", "smirk"]));
       const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
       this.appleH = max.y - min.y; // feet to leaf tips
       const bone = (name) => {
@@ -583,9 +583,8 @@
       return `${!isTouch() ? "Arrows or drag" : Tilt.on ? "Tilt" : "Drag"} to steer\nTap to fly`;
     }
 
-    _msg(text) {
-      const el = document.getElementById("msg");
-      if (el.textContent !== text) el.textContent = text;
+    _msg(text, how = false) {
+      showSoloMessage(text, how ? "Flight" : "");
     }
 
     _best() {
@@ -709,7 +708,7 @@
         this.enterT = Math.min(ENTER_TIME, this.enterT + dt);
         const f = 1 - (1 - this.enterT / ENTER_TIME) ** 3;
         this.y = lerp(FLY_Y + 9, FLY_Y, f) + HOVER * Math.sin(3 * this.clock) * f;
-        this._msg(this.enterT < ENTER_TIME ? "" : this._howTo());
+        this._msg(this.enterT < ENTER_TIME ? "" : this._howTo(), true);
       } else if (this.state === "fly") this._fly(dt);
       else if (this.state === "dead") {
         this._fall(dt);
@@ -749,7 +748,7 @@
       this.shadow.setEnabled(this.holder.isEnabled());
       this.shadow.position.set(this.x, SHADE_Y, this.z);
       this.shadow.scaling.setAll(Math.max(0.4, 1.3 - 0.1 * this.y));
-      this.face.set(knocked ? "grimace" : this.state === "ready" && this.enterT < ENTER_TIME ? "woah" : this.glance > 0 ? (this.happy ? "elated" : "woah") : null);
+      this.face.set(knocked ? "rattled" : this.state === "ready" && this.enterT < ENTER_TIME ? "woah" : this.glance > 0 ? (this.happy ? "smirk" : "woah") : null);
       if (knocked) {
         const a = DAZE * this.clock;
         this.eyes.forEach((e, i) => {

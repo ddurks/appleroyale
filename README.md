@@ -34,6 +34,17 @@ Then run `node tools/release-status.js` again.
 The tree models (`tosstree.glb`, `tosstree_inside.glb`, `treecolumn.glb`)
 are Draco-compressed (Blender's glTF export, Draco on); Babylon fetches the
 Draco decoder from its own CDN the first time one loads.
+Bake lighter foliage from a full-detail export with
+`node tools/leaf/bake.js source.glb output.glb`. Pass `strong` after the
+output path for Branch Climber's tree column.
+
+After rebuilding the 3D title, simplify and quantize its main model with
+glTF Transform 4.5.1:
+
+```sh
+gltf-transform simplify assets/title.glb /tmp/apple-royale-title.glb --ratio .45 --error .0006 --lock-border true
+gltf-transform quantize /tmp/apple-royale-title.glb assets/title.glb --quantize-normal 10 --quantize-position 14
+```
 
 All three games watch their frame rate (`Quality` in `common.js`): when it stays under
 40 a second for a couple of seconds they step down, one step at a time and
@@ -231,7 +242,7 @@ clear of the throw's way, so on a phone only their edges show), under the title 
 clouds. The tree (`assets/tosstree.glb`: a simple trunk under a ball of
 shingled leaves, as one mesh with lighter leaves), the stump
 (`assets/stump.glb`) and the loose leaf (`assets/leaf.glb`) come from the
-**TossTree** scene in `appletree.blend`; the bark is `assets/bark.png`.
+**TossTree** scene in `appletree.blend`; the bark is `assets/bark.webp`.
 The leaves are vertex-painted (the `LeafPaint` colour attribute and the
 `leaf_painted` material: lighter blade, darker edges, a dark crease down the
 midrib and fainter ones along the veins) so their shape shows under plain
@@ -310,7 +321,7 @@ wall, `o` hole, `S` start, `G` basket), then mazes made up as you go
 (`generate`), bigger and with more holes; you carry on at the level you
 reached. Held sideways, the box turns a quarter to fit the screen.
 
-## Apple Copter
+## Flap
 
 `copter.js` (**Copter** under single player): Flappy Bird with a
 helicopter apple. Your apple, in your colour, flies sideways through the
@@ -338,9 +349,9 @@ the model's leaves, which hang off two bones (named for eyebrows), turned
 together about the stem. Behind: the field, a row of Apple Toss's trees
 (`tosstree.glb`) and the clouds, passing slower the farther they are.
 
-## Copter Clash
+## Flap Clash
 
-Apple Copter for ten, one of the multiplayer screen's party games
+Flap for ten, one of the multiplayer screen's party games
 (online too). Every apple is a helicopter apple in
 its colour, its name under it, all flying the same orchard of trees up
 from the grass and boughs down from above, laid from the round's seed. A
@@ -365,7 +376,7 @@ minute or so. The last apple flying wins.
   apple over it, and now and then comes down on one under it; easy looks
   less often, misses beats and misjudges heights more.
 - `modes/copterclash-view.js`: the drawing. The field, its grass, the trees
-  behind and the trees and boughs to fly between are Apple Copter's,
+  behind and the trees and boughs to fly between are Flap's,
   built by `copter.js`'s own methods (`Copter.prototype`); each apple flies
   as Copter's (its leaves the rotor, lean, squash, faces, eyes on the next
   gap). The screen's left edge is the rules' (`LEFT`); a screen held up
@@ -513,7 +524,7 @@ pixels.
 
 The multiplayer screen's online buttons play the games the server runs
 against people (all eight: Branch Climber, stump sumo, timber!, Vine
-Line, Big Apple, Balance, Copter Clash and Keepy Uppy; see "Putting a game online").
+Line, Big Apple, Balance, Flap Clash and Keepy Uppy; see "Putting a game online").
 The screen connects as it opens (not before) and shows, behind its menu,
 the public lobby Play online would join, its players moving on its clouds
 (no public room yet: empty clouds, none made till someone joins one):

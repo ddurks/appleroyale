@@ -274,6 +274,8 @@
       this.facePart = face;
       this.solids = this.parts.map((part, i) => partMesh(`apple${i}`, part, skin, scene));
       this.faceMesh = partMesh("appleFace", face, face.material, scene);
+      this.wailMaterial = face.material.clone("ninjaWail");
+      this.wailMaterial.albedoTexture = loadFaces(scene, ["wail"]).wail;
       for (const m of [...this.solids, this.faceMesh]) m.isVisible = false;
       const ys = solid.pos.filter((_, i) => i % 3 === 1);
       this.appleH = Math.max(...ys) - Math.min(...ys);
@@ -393,8 +395,8 @@
       };
     }
 
-    _msg(text) {
-      document.getElementById("msg").textContent = text;
+    _msg(text, how = false) {
+      showSoloMessage(text, how ? "Ninja" : "");
     }
 
     _best() {
@@ -429,7 +431,7 @@
       this.wave = 0;
       this.next = 0.5;
       this._hud();
-      this._msg(HOW_TO);
+      this._msg(HOW_TO, true);
     }
 
     _over(boom) {
@@ -477,7 +479,8 @@
       } else {
         o.variety = Math.floor(Math.random() * APPLE_COLOURS.length);
         this.solids[o.variety].createInstance("appleSolid").parent = node;
-        this.faceMesh.createInstance("appleFace").parent = node;
+        o.face = this.faceMesh.clone("appleFace", node);
+        o.face.isVisible = true;
       }
       this.things.push(o);
     }
@@ -515,7 +518,7 @@
         node.position.copyFrom(o.node.position);
         node.rotationQuaternion = o.node.rotationQuaternion.clone();
         partMesh("halfSolid", solids[s], this.skin, this.scene).parent = node;
-        if (faces[s].pos.length) partMesh("halfFace", faces[s], this.facePart.material, this.scene).parent = node;
+        if (faces[s].pos.length) partMesh("halfFace", faces[s], o.face.material, this.scene).parent = node;
         this.things.push({
           node,
           kind: "half",
@@ -597,6 +600,7 @@
     _fly(dt) {
       for (const o of this.things.slice()) {
         o.vel.y -= GRAVITY * dt;
+        if (o.face && o.vel.y < 0) o.face.material = this.wailMaterial;
         o.node.position.addInPlace(o.vel.scale(dt));
         o.node.rotate(Z, o.spin * dt, BABYLON.Space.WORLD);
         if (o.axis) o.node.rotate(o.axis, o.turn * dt, BABYLON.Space.WORLD);

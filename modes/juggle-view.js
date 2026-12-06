@@ -84,7 +84,7 @@
       this.camera.minZ = 0.1;
       this._fit();
       this.clouds = new Clouds(scene, { band: () => this._skyBand(), z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED });
-      this.faces = loadFaces(scene);
+      this.faces = loadFaces(scene, ["rattled", "smirk", "toothy-grin", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple] = await Promise.all([BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "apple.glb", scene), this.burst.preload()]);
@@ -495,16 +495,14 @@
       for (const e of v.eyes) gaze.multiplyToRef(e.rot, e.node.rotationQuaternion); // (each bone's own, from the model)
       v.cheer -= dt;
       let face = null;
-      if (r.over && v.i === r.winner) face = "elated";
-      else if (v.cheer > 0) face = "o";
+      if (r.over && v.i === r.winner) face = "toothy-grin";
+      else if (v.cheer > 0) face = "smirk";
       else if (a.vy < -8 && a.y < 5) face = "woah";
       v.face.set(face);
     }
 
-    // A ball's face, from what's happening to it: elated sent up by a good
-    // hit (or having won), "o" rising fast, "woah" falling fast, a frown
-    // coming down low, a grimace knocked (by a ball, or off a wall) and as
-    // it goes out; each kept a moment. Its eyes on its own bumper while
+    // A ball's face responds to good hits, wins, bumps and falls.
+    // Each expression is kept for a moment. Its eyes on its own bumper while
     // that's there and near, else the way it's going; rolling, dizzy, while
     // it spins fast. The face tumbles with the ball (its spin shows).
     _ballFace(v, a, dt, bumper) {
@@ -518,10 +516,10 @@
       v.joy -= dt;
       v.moodHeld += dt;
       let want = null;
-      if (r.over && v.i === r.winner) want = "elated";
-      else if (a.y < FLOOR + R && a.vy < 0) want = "grimace";
-      else if (v.hurt > 0) want = "grimace";
-      else if (v.joy > 0 && a.vy > 0) want = "elated";
+      if (r.over && v.i === r.winner) want = "toothy-grin";
+      else if (a.y < FLOOR + R && a.vy < 0) want = "wail";
+      else if (v.hurt > 0) want = "rattled";
+      else if (v.joy > 0 && a.vy > 0) want = "smirk";
       else if (a.vy > MOOD_RISE) want = "o";
       else if (a.y < MOOD_LOW && a.vy < 0) want = "frown";
       else if (a.vy < -MOOD_FALL) want = "woah";

@@ -17,6 +17,7 @@ const NO_ROOM = {
 // A snapshot's `me` (our apple in full) lists these, in the server's order.
 const ME_FIELDS = APPLE_CORE.APPLE_FIELDS.map(([field]) => field);
 const CORRECTION_DECAY = 12; // 1/s: how fast a prediction correction is eased out
+const SNAP_FULL_CHARGE = 16; // apple snapshot flag, shared by Branch Climber and Big Apple
 // Online, between matches, your apple drops into the clouds from the
 // multiplayer screen or from above when returning from a match.
 const SKY_DROP_TIME = 1.1;
@@ -40,6 +41,7 @@ function setFromSnapshot(a, q, p = q, f = 1) {
   a.grounded = !!(flags & 2);
   a.charging = !!(flags & 4);
   a.pounding = !!(flags & 8);
+  a.charge = flags & SNAP_FULL_CHARGE ? C.CHARGE_TIME : 0;
   a.facing = q[6];
   a.bounceVx = 0;
   a.jumpWindup = 0;
@@ -90,11 +92,11 @@ Object.assign(Game.prototype, {
     let entry;
     if (id === "private") entry = { t: "mk", g: ONLINE_GAMES.includes(this.pick) ? this.pick : "royale" };
     else if (id === "join") {
-      const code = (this.invite || document.getElementById("code").value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const code = (this.invite || document.getElementById("code")?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!code) return;
       entry = { t: "jn", r: code };
     } else entry = { t: "q" };
-    if (btn.tagName === "BUTTON") btn.classList.add("busy");
+    if (btn?.tagName === "BUTTON") btn.classList.add("busy");
     const at = this._pictureAt();
     // (Over the clouds watched, our apple drops in from the top, over its picture.)
     if (at) entry.at = this.sky?.watch ? [at.at[0], CLOUDS.DROP_Y] : at.at;
@@ -181,7 +183,6 @@ Object.assign(Game.prototype, {
     this.online = null;
     o.net.close();
     if (o.btn && o.btn.classList) o.btn.classList.remove("busy");
-    if (!o.view || o.room) this.invite = null; // (tried, or in: not again)
     this._renderRoom();
     this.input.consumeRestart(); // a press from online doesn't restart offline
     const multi = this.selectKind === "multi";
@@ -204,13 +205,16 @@ Object.assign(Game.prototype, {
     if (rm.vo && (!o.room || String(o.room.vo) !== String(rm.vo))) o.myVote = -1; // a new vote
     o.room = rm;
     o.reconnecting = false;
-    if (rm.r === this.invite) {
-      this.invite = null;
-      const url = new URL(location.href);
-      url.searchParams.delete("room");
-      history.replaceState(null, "", url); // (a reload isn't another join)
-    }
+    if (rm.r === this.invite) this._clearInvite();
     this._renderRoom();
+  },
+
+  _clearInvite() {
+    if (!this.invite) return;
+    this.invite = null;
+    const url = new URL(location.href);
+    url.searchParams.delete("room");
+    history.replaceState(null, "", url);
   },
 
   // The server's snapshot of our room's clouds or our match: to the
@@ -240,11 +244,12 @@ Object.assign(Game.prototype, {
   async _onlineView(g, s) {
     const o = this.online;
     if (o.switching) return;
-    if (this._party3d(g) && !this.solos[g]) {
+    const needsColumn = g === "royale" && !this.column;
+    if (needsColumn || (this._party3d(g) && !this.solos[g])) {
       o.switching = true;
       let failed = false;
       try {
-        await this._buildSolo(g);
+        await (needsColumn ? this._columnReady() : this._buildSolo(g));
       } catch (error) {
         console.error("Could not load online game", g, error);
         failed = true;
@@ -483,8 +488,7 @@ Object.assign(Game.prototype, {
   },
 
   // Each frame: the link's pill, top right on Multiplayer's menu and in its
-  // lobbies and games; and, in a match you're out of, how many are left,
-  // mid-screen.
+  // lobbies and games. In a room, the HUD goes below the pill.
   _updateNet() {
     const o = this.online;
     const net = (o || this.watching)?.net;
@@ -492,10 +496,11 @@ Object.assign(Game.prototype, {
     const state = net ? net.state : "offline";
     net?.ping();
     this._netPill(inside || (this.state === "select" && this.selectKind === "multi") ? state : "", net?.pingMs);
-    const r = o?.d3 ? this.solo.round : o?.mirror;
-    const me = o?.d3 ? o.d3.me() : r?.apples[this.humanIdx];
+    const hudParent = document.getElementById(inside ? "topright" : "topleft");
+    if (this.hud.parentElement !== hudParent) hudParent.append(this.hud);
+    const me = o?.d3 ? o.d3.me() : o?.mirror?.apples[this.humanIdx];
     const out = inside && o.view !== "clouds" && o.phase === "playing" && me && !me.alive;
-    const text = out ? `You're out · ${r.apples.filter((a) => a.alive).length} left` : "";
+    const text = out ? "You're out" : "";
     const el = document.getElementById("youout");
     if (el.textContent !== text) el.textContent = text;
   },
@@ -563,7 +568,7 @@ Object.assign(Game.prototype, {
     document.body.classList.add("cloud-lobby");
     this.setBanner("");
     this._updateOrtho();
-    this.column.setEnabled(false);
+    this.column?.setEnabled(false); // an invite can enter the clouds before the tree loads
     this.crown.setEnabled(false);
     this.clouds.show(false);
     this.lobbyClouds.show(false);
@@ -941,8 +946,7 @@ Object.assign(Game.prototype, {
   },
 
   // The status line online, in any game: `alive` is the game's own (how
-  // many are left; you're out, _updateNet says it instead) while a round's
-  // played. The link's the pill beside it.
+  // many are left) while a round's played. The link's pill is above it.
   _onlineStatus(alive) {
     const o = this.online;
     const room = o.room;

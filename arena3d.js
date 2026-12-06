@@ -813,14 +813,18 @@ function bindPartyReplay(mode) {
   const howtoEl = document.getElementById("howto");
   function showBanner(text, how = false) {
     const el = bannerEl;
-    const card = howtoEl;
     const wasWon = won;
     won = !how && /^you win/i.test(text);
     const words = how ? "" : won ? text.replace(/^you win\s*(—\s*)?/i, "") : text;
     if (el.textContent !== words) el.textContent = words;
     if (won !== wasWon) el.classList.toggle("won", won);
     setStyle(el, "display", words ? "block" : "none");
-    const show = how && !!text && text !== howHidden;
+    showHowTo(how && text !== howHidden ? text : "");
+  }
+
+  function showHowTo(text) {
+    const card = howtoEl;
+    const show = !!text;
     if (show && card.dataset.text !== text) {
       const [title, ...lines] = text.split("\n");
       card.dataset.text = text;
@@ -828,6 +832,16 @@ function bindPartyReplay(mode) {
       card.children[1].textContent = lines.join("\n");
     }
     if (card.hidden === show) card.hidden = !show;
+  }
+
+  // The solo games keep scores and results in their own message area.
+  function showSoloMessage(text, title) {
+    if (!document.body.classList.contains("solo") || document.body.classList.contains("solo-3d")) return;
+    const message = document.getElementById("msg");
+    const instructions = title && text;
+    const words = instructions ? "" : text;
+    if (message.textContent !== words) message.textContent = words;
+    showHowTo(instructions ? `${title}\n${text}` : "");
   }
   howtoEl.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -895,6 +909,7 @@ function bindPartyReplay(mode) {
   window.fitRadius = fitRadius;
   window.fitPoints = fitPoints;
   window.showBanner = showBanner;
+  window.showSoloMessage = showSoloMessage;
   window.wonWords = wonWords;
   window.chargeRing = chargeRing;
 })();

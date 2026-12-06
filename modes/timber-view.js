@@ -143,7 +143,6 @@
       const [apple, tree, leaf, stump] = await Promise.all(
         ["apple", "tosstree", "leaf", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
       );
-      lightLeaves(tree); // (each leaf in a few triangles)
       this._addTrees(tree);
       this._addStumps(stump);
       this._addLeaves(leaf);
@@ -262,7 +261,7 @@
       const len = LOG.s1 - LOG.s0;
       const log = BABYLON.MeshBuilder.CreateCylinder("log", { diameter: 2 * LOG.r, height: len, tessellation: 14 }, scene);
       const bark = new BABYLON.StandardMaterial("logBark", scene);
-      const tex = new BABYLON.Texture("./assets/bark.png", scene);
+      const tex = new BABYLON.Texture("./assets/bark.webp", scene);
       tex.uScale = 2 * K;
       tex.vScale = 4 * K;
       bark.diffuseTexture = tex;
@@ -293,7 +292,7 @@
     // colour; yours with the yellow marker over it. Their shadows.
     _addApples(container) {
       const scene = this.scene;
-      const textures = loadFaces(scene);
+      const textures = loadFaces(scene, ["rattled", "toothy-grin", "wail"]);
       const shadow = blobShadow(scene);
       shadow.isVisible = false;
       this.apples = [];
@@ -707,9 +706,9 @@
         this._play(v, moving ? "walk" : "idle");
         v.hurt -= dt;
         let face = null;
-        if (winner) face = "elated";
-        else if (v.hurt > 0 || a.stun > 0) face = "grimace";
-        else if (danger.some((t) => shade(a.x, a.z, t) < UNDER + 0.4) || this._inLogWay(a)) face = "woah";
+        if (winner) face = "toothy-grin";
+        else if (v.hurt > 0 || a.stun > 0) face = "rattled";
+        else if (danger.some((t) => shade(a.x, a.z, t) < UNDER + 0.4) || this._inLogWay(a)) face = "wail";
         else if (!a.grounded) face = "o";
         v.face.set(face);
         if (i === 0) this.cone.position.set(x, y + 3.3 + 0.18 * Math.sin(this.time * 4), z);

@@ -1,5 +1,8 @@
-/* Top left: the Menu button (red, as the title's buttons), then the
-   game status, one short line. */
+:root {
+  --select-inset: 16px;
+  --back-h: 42px;
+}
+/* Top left: Menu and the status for offline practice. */
 #topleft {
   position: absolute;
   top: 12px;
@@ -28,6 +31,26 @@
 }
 #hud:empty {
   display: none;
+}
+#topright {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+#topright #hud {
+  text-align: right;
+}
+body.selecting #topright {
+  top: var(--select-inset);
+}
+body.selecting #netState {
+  height: var(--back-h);
 }
 /* Your name, on the multiplayer screen (shown under your apple to the
    others; hidden for single player: royale.js _openSelect). */
@@ -307,7 +330,7 @@
   user-select: none;
   display: none;
 }
-/* Online, you're out, and how many are left (royale-online.js _updateNet). */
+/* Online, a notice when you're knocked out (royale-online.js _updateNet). */
 #youout {
   position: absolute;
   top: 66.667%;
@@ -369,6 +392,12 @@ body.falling #howto {
 #howto[hidden] {
   display: none;
 }
+body.solo:not(.solo-3d) #howto {
+  pointer-events: none;
+}
+body.solo:not(.solo-3d) #howto i {
+  display: none;
+}
 #howto b {
   display: block;
   font-weight: normal;
@@ -396,7 +425,7 @@ body.falling #howto {
   display: none;
   position: absolute;
   inset: 0;
-  padding: 16px;
+  padding: var(--select-inset) 16px;
   align-items: center;
   justify-content: center;
   user-select: none;
@@ -457,6 +486,9 @@ body.selecting #games {
 }
 /* A phone held sideways: shorter buttons, so they all fit. */
 @media (max-height: 480px) {
+  :root {
+    --select-inset: 8px;
+  }
   #games > div,
   #games .who,
   #games .which {
@@ -495,19 +527,12 @@ body.selecting #games {
     height: 46px;
     margin-bottom: -6px;
   }
-  #games {
-    padding-top: 8px;
-    padding-bottom: 8px;
-  }
   /* Back beside the name, not a row of its own (taking back its height
      and the gap after it; over the rule below). */
   #games > div > .bar {
     grid-row: 1;
     grid-column: 1;
     margin-bottom: -50px;
-  }
-  #games .bar .menu-button[data-game="back"] {
-    height: 42px;
   }
   #games .who {
     grid-row: 1;
@@ -532,7 +557,7 @@ body.selecting #games {
 }
 #games .menu-button[data-game="back"] {
   width: auto;
-  height: auto;
+  height: var(--back-h);
   padding: 6px 24px 4px;
   font-size: clamp(22px, 6vw, 26px);
   border-width: 3px;
@@ -642,10 +667,6 @@ body.arriving #title {
    spinner), green online, yellow unstable, red offline (then a tap tries
    again). */
 #netState {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  z-index: 7;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1004,8 +1025,7 @@ body.solo-toss #dist {
 }
 /* The 3D party games keep Royale's status line and banner. */
 body.solo:not(.solo-3d) #hud,
-body.solo:not(.solo-3d) #banner,
-body.solo:not(.solo-3d) #howto {
+body.solo:not(.solo-3d) #banner {
   display: none;
 }
 #soloHud {

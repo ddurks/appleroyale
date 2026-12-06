@@ -213,8 +213,7 @@ class Game {
     if (games().some((m) => m.id === store.get(MODE_KEY))) this.pick = store.get(MODE_KEY);
     this.mode = "royale"; // the game being played, of games()
     this.online = null; // online state while connected (see _goOnline)
-    // A friend's lobby to join, from an invite (?room=CODE): the multiplayer
-    // screen opens online with a button for it.
+    // A friend's room to join as soon as the page is ready (?room=CODE).
     this.invite = (new URLSearchParams(location.search).get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || null;
     // (?fresh: an out-of-date page's reload, done; not kept in the address.)
     const here = new URL(location.href);
@@ -352,6 +351,7 @@ class Game {
         this._updateOrtho();
         if (this.solo && this.solo.resize) this.solo.resize();
       });
+      if (this.invite) this._pickOnline("join", document.querySelector('#rooms [data-game="join"]'));
     });
   }
 
@@ -473,7 +473,7 @@ class Game {
 
     this.appleContainer = await appleLoad;
     const titleWords = await titleLoad;
-    this.faceTextures = loadFaces(scene);
+    this.faceTextures = loadFaces(scene, ["deadpan", "rattled", "smirk", "steam", "toothy-grin", "wail"]);
     if (slices) {
       this.sliceBurst = slices;
       await slicesLoad;
@@ -505,7 +505,7 @@ class Game {
     this.lobbyClouds = cloudsAt(130, () => ({ ...sides(), bottom: LOBBY_GROUND_Y, top: LOBBY_SKY_TOP }));
     this.lobbyClouds.show(true);
     this.lobbyClouds.scatter();
-    const kind = { "/singleplayer": "single", "/multiplayer": "multi" }[location.pathname];
+    const kind = this.invite ? "multi" : { "/singleplayer": "single", "/multiplayer": "multi" }[location.pathname];
     this._showTitle();
     if (kind) this._openSelect(kind, true); // opened at that choice of game's address
 
@@ -513,7 +513,7 @@ class Game {
     // it): its own model, Draco decoder and bark and leaf pictures. And the
     // platforms' bark (replaced by the tree's own in _buildColumn).
     const bark = new BABYLON.StandardMaterial("barkWood", scene);
-    bark.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
+    bark.diffuseTexture = new BABYLON.Texture("./assets/bark.webp", scene);
     bark.specularColor = BABYLON.Color3.Black();
     this.branchMats = { platform: bark };
     this._columnReady().catch(() => {}); // (failed, the game picked asks again, and says so)

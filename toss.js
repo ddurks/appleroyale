@@ -353,7 +353,6 @@
       const [apple, tree, leaf, stump] = await Promise.all(
         ["apple", "tosstree", "leaf", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
       );
-      lightLeaves(tree); // (each leaf in a few triangles)
       this._addTrees(tree);
       this._addStump(stump);
       this._buildLeaves(leaf);
@@ -389,6 +388,7 @@
 
     leave() {
       this.active = false;
+      showSoloMessage("");
     }
 
     // A frame while leaving (royale.js renders it): the camera swung up, f
@@ -623,7 +623,7 @@
       this.holder.rotationQuaternion = BABYLON.Quaternion.Identity();
       const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
       this.appleH = max.y - min.y; // feet to leaf tips
-      this.face = new Face(this.holder, loadFaces(scene));
+      this.face = new Face(this.holder, loadFaces(scene, ["deadpan", "laugh", "smirk"]));
       for (const ag of inst.animationGroups) ag.stop();
       this.idle = inst.animationGroups.find((ag) => ag.name.toLowerCase().includes("idle"));
       if (this.idle) this.idle.start(true, 2);
@@ -713,6 +713,7 @@
       this.face.set(null);
       this.holder.setEnabled(true);
       this._drop(0); // squashed from its first frame, not drawn one standing
+      if (this.active) showSoloMessage("Flick the apple into the bucket", "Toss");
     }
 
     _bindInput() {
@@ -759,6 +760,7 @@
     // With no wind the apple comes down where the flick's line, carried on up
     // the screen, crosses the bucket's middle at rim height.
     _throw(slope) {
+      showSoloMessage("");
       const d = DISTS[this.distIdx];
       slope = Math.max(-MAX_SLOPE, Math.min(MAX_SLOPE, slope));
       const rim = new V3(0, BUCKET_H, d.z);
@@ -977,13 +979,13 @@
         this.state = "in";
         this.score++;
         if (this.score > this._best()) store.set(`toss.best${this.distIdx}`, this.score);
-        this.face.set("elated");
+        this.face.set(this.score > 1 ? "laugh" : "smirk");
         this._newWind();
       } else {
         this.state = "out";
         if (this.score) this.jolt.start();
         this.score = 0;
-        this.face.set("frown");
+        this.face.set("deadpan");
       }
       this._hud();
     }

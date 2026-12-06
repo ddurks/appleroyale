@@ -407,7 +407,7 @@
       this.clouds = new Clouds(scene, { band: () => this.sky, z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED, margin: 0.1 });
       for (const c of this.clouds.clouds) c.mesh.parent = this.skyFrame;
 
-      const bark = new BABYLON.Texture("./assets/bark.png", scene);
+      const bark = new BABYLON.Texture("./assets/bark.webp", scene);
       this.rimMat = new BABYLON.StandardMaterial("rim", scene);
       this.rimMat.diffuseTexture = bark;
       this.rimMat.specularColor = BABYLON.Color3.Black();
@@ -482,7 +482,7 @@
       this.holder.rotationQuaternion = BABYLON.Quaternion.Identity();
       const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
       this.appleH = max.y - min.y;
-      this.face = new Face(this.holder, loadFaces(this.scene));
+      this.face = new Face(this.holder, loadFaces(this.scene, ["rattled", "toothy-grin", "wail"]));
       this.appleMeshes = this.holder.getChildMeshes(false);
     }
 
@@ -583,8 +583,8 @@
       document.getElementById("soloHud").textContent = `Level ${this.n + 1} · ${this.time.toFixed(1)} s${shown}`;
     }
 
-    _msg(text) {
-      document.getElementById("msg").textContent = text;
+    _msg(text, how = false) {
+      showSoloMessage(text, how ? "Maze" : "");
     }
 
     // ─── Input ─────────────────────────────────────────────────────────
@@ -657,7 +657,7 @@
           this.shadow.setEnabled(true);
           this.drop.start(0); // just the landing's squash
           this.state = "drop";
-          this._msg(isTouch() ? "Tilt to roll the apple\ninto the basket" : "Arrows or drag to roll\nthe apple into the basket");
+          this._msg(isTouch() ? "Tilt to roll the apple\ninto the basket" : "Arrows or drag to roll\nthe apple into the basket", true);
         }
       } else if (this.state === "drop") {
         if (this.drop.update(dt) === "ready") this._play();
@@ -669,7 +669,7 @@
           this._msg("");
         }
         this.hitT -= dt;
-        this.face.set(this.hitT > 0 ? "grimace" : this._nearHole() ? "frown" : Math.hypot(this.vel.x, this.vel.z) > 9 ? "o" : null);
+        this.face.set(this.hitT > 0 ? "rattled" : this._nearHole() ? "frown" : Math.hypot(this.vel.x, this.vel.z) > 9 ? "o" : null);
       } else if (this.state === "fall" || this.state === "won") {
         this._sink(dt);
       }
@@ -741,7 +741,7 @@
       this.state = "fall";
       this.t = 0;
       this.into = { from: { ...this.pos }, to: hole, depth: 2.2 * APPLE_R, size: 0.6 };
-      this.face.set("woah");
+      this.face.set("wail");
       this.shadow.setEnabled(false);
       this.jolt.start(); // the shake, the time flashing red, a buzz
     }
@@ -750,7 +750,7 @@
       this.state = "won";
       this.t = 0;
       this.into = { from: { ...this.pos }, to: this.lv.goal, depth: 0.9 * APPLE_R, size: 0.85 };
-      this.face.set("elated");
+      this.face.set("toothy-grin");
       this.shadow.setEnabled(false);
       navigator.vibrate?.([30, 60, 30]);
       const best = this._best();

@@ -8,7 +8,7 @@
 // read run only once the page is up). Needs common.js and core.js.
 
 // Faces (common.js FACES) swapped on the face decal to match the moment.
-const FACE_HURT_TIME = 0.7; // grimace this long after being stomped
+const FACE_HURT_TIME = 0.7; // rattled this long after being stomped
 const FACE_DANGER = 4; // frown within this of the floor (the bottom of the play)
 const FACE_TOP = 7; // elated within this of the top of the screen
 const FACE_MIN_HOLD = 0.15; // keep a face at least this long (no flicker)
@@ -77,6 +77,7 @@ class AppleView {
     this.face = "default";
     this.faceHeld = 0;
     this.hurt = 0;
+    this.smirkT = 0;
 
     // Previous core step (for interpolation)
     const a = this.core;
@@ -173,18 +174,23 @@ class AppleView {
     this._updateFace(dt);
   }
 
-  // Expression by priority: stomped > pounding > near the bottom of the
-  // screen > rising in a jump > near the top of the screen > default.
+  // A win takes priority, then hits, moves, and the apple's position.
   _updateFace(dt) {
     const a = this.core;
     if (this.hurt > 0) this.hurt -= dt;
+    if (this.smirkT > 0) this.smirkT -= dt;
     this.faceHeld += dt;
     let want = "default";
     const cam = this.game.camera;
-    const playing = this.game.round.phase === "playing";
-    if (this.hurt > 0) want = "grimace";
+    const round = this.game.round;
+    const playing = round.phase === "playing";
+    if (round.phase === "over" && round.winner === this.index) want = "toothy-grin";
+    else if (this.hurt > 0) want = "rattled";
+    else if (a.charging && a.charge >= C.CHARGE_TIME) want = "steam";
     else if (a.pounding) want = "woah";
-    else if (playing && this.y - (cam.position.y - CAMERA_HALF_HEIGHT) < FACE_DANGER) want = "frown";
+    else if (this.smirkT > 0) want = "smirk";
+    else if (round.phase === "countdown" && a.grounded) want = "deadpan";
+    else if (playing && this.y - (cam.position.y - CAMERA_HALF_HEIGHT) < FACE_DANGER) want = !a.grounded && a.vy < -6 ? "wail" : "frown";
     else if (!a.grounded && a.vy > 1) want = "o";
     else if (playing && this.game.ceilingY - this.y < FACE_TOP) want = "elated";
     if (want !== this.face && this.faceHeld >= FACE_MIN_HOLD) this._setFace(want);
@@ -203,7 +209,7 @@ class AppleView {
     if (a.alive && this.gait) this.gait.eyes(dt, a);
   }
 
-  // Stomped on: grimace, and shake the screen if it's you.
+  // Stomped on: rattle the apple, and shake the screen if it's you.
   onStomped(pound) {
     this.hurt = FACE_HURT_TIME;
     if (this.isHuman) this.game.shake(pound ? SHAKE_POUND : SHAKE_STOMP);
@@ -211,6 +217,7 @@ class AppleView {
 
   // Bounced off someone's head: a thump on the screen if it's you.
   onStomper(pound) {
+    this.smirkT = 0.35;
     if (this.isHuman) this.game.shake(pound ? SHAKE_BOUNCE_POUND : SHAKE_BOUNCE, "bounce");
   }
 
@@ -310,7 +317,7 @@ class Trophy extends Overlay {
     gold.specularPower = 20;
 
     const wood = new BABYLON.StandardMaterial("trophyWood", scene);
-    wood.diffuseTexture = new BABYLON.Texture("./assets/bark.png", scene);
+    wood.diffuseTexture = new BABYLON.Texture("./assets/bark.webp", scene);
     wood.diffuseTexture.vScale = TROPHY_BLOCK / 2;
     wood.specularColor = BABYLON.Color3.Black();
     const block = BABYLON.MeshBuilder.CreateBox("trophyBlock", { width: 2, depth: 2, height: TROPHY_BLOCK }, scene);

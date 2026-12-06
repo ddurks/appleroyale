@@ -344,7 +344,6 @@ const play = (steer, swipe) => `(() => {
     const start = () => a.run(`document.querySelector('#room [data-room="go"]').click()`);
     const enter = async (t, url, name, action) => {
       await t.open(url);
-      // (An invite opens at /multiplayer: straight to that screen, no title.)
       await t.until("window.royale && ['title', 'select'].includes(royale.state)", "the title or the multiplayer screen");
       if (RENDER_SCALE) await t.run(`royale.engine.setHardwareScalingLevel(${RENDER_SCALE})`);
       if ((await t.run("royale.state")) === "title") await t.run(`document.querySelector('#title [data-act="multi"]').click()`);
@@ -372,7 +371,14 @@ const play = (steer, swipe) => `(() => {
     );
     const link = pub ? page : await a.run("royale._inviteUrl(royale.online.room.r)");
     log("the room:", link);
-    await enter(b, link, "Bea", pub ? "online" : "join");
+    if (pub) await enter(b, link, "Bea", "online");
+    else {
+      await b.open(page);
+      await b.run('localStorage.setItem("appleRoyale.name", "Bea")');
+      await b.open(link); // opening the invite alone should seat B
+      await b.until("royale.online?.room && !new URLSearchParams(location.search).has('room')", "automatic invite join");
+      if (RENDER_SCALE) await b.run(`royale.engine.setHardwareScalingLevel(${RENDER_SCALE})`);
+    }
     const inClouds = `royale.online?.view === "clouds" && royale.online.phase === "clouds"`;
     for (const t of [a, b]) await t.until(inClouds, `${t.name} in the clouds`);
     await a.until("royale.online.room.p.length === 2", "A hearing of B");
@@ -407,6 +413,7 @@ const play = (steer, swipe) => `(() => {
       const key = (type) => a.run(`window.dispatchEvent(new KeyboardEvent("${type}", { code: "Space" }))`);
       await key("keydown");
       await a.until(`${me}.charge > 0.2 && ${me}.grounded`, "hold Space to charge");
+      await b.until(`royale.views[${la.you}].face === "steam"`, "B seeing A's fully charged face");
       await key("keyup");
       await a.until(`${me}.vy > 0 && !${me}.grounded`, "release Space to jump");
       await b.until(`royale.round.apples[${la.you}].vy > 0`, "B seeing A's jump");

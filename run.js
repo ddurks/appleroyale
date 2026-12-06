@@ -385,7 +385,7 @@
       dome.infiniteDistance = true;
       dome.isPickable = false;
       dome.material = new BABYLON.ShaderMaterial("domeMat", scene, "dome", { attributes: ["position"], uniforms: ["worldViewProjection"], samplers: ["sky"] });
-      const barkTex = new BABYLON.Texture("./assets/bark.png", scene);
+      const barkTex = new BABYLON.Texture("./assets/bark.webp", scene);
       const wood = (name, farFade) => {
         const m = new BABYLON.ShaderMaterial(name, scene, "wood", {
           attributes: ["position", "normal", "uv", "color"],
@@ -396,7 +396,7 @@
         m.setFloat("farFade", farFade);
         return m;
       };
-      const leafTex = new BABYLON.Texture("./assets/leaf.png", scene, false, false); // the right way up for the model's own UVs
+      const leafTex = new BABYLON.Texture("./assets/leaf.webp", scene, false, false); // the right way up for the model's own UVs
       const leafy = (name, farFade) => {
         const m = new BABYLON.ShaderMaterial(name, scene, "leaf", {
           attributes: ["position", "normal", "uv", "color"],
@@ -511,7 +511,7 @@
       inst.rootNodes[0].parent = this.spin;
       inst.rootNodes[0].position.y = -APPLE_R;
       for (const ag of inst.animationGroups) ag.stop();
-      this.face = new Face(this.body, loadFaces(scene));
+      this.face = new Face(this.body, loadFaces(scene, ["wail"]));
       const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
       this.appleH = max.y - min.y; // feet to leaf tips
     }
@@ -581,8 +581,8 @@
       }
     }
 
-    _msg(text) {
-      document.getElementById("msg").textContent = text;
+    _msg(text, how = false) {
+      showSoloMessage(text, how ? "Run" : "");
     }
 
     _best() {
@@ -610,7 +610,7 @@
       this.overT = 0;
       this.spin.rotation.x = 0;
       this._fill();
-      this._msg(this.state === "intro" ? "" : HOW_TO);
+      this._msg(this.state === "intro" ? "" : HOW_TO, true);
       this._hud();
     }
 
@@ -869,7 +869,7 @@
     _landed() {
       this._startDrop(0);
       this.body.setEnabled(true);
-      this._msg(HOW_TO);
+      this._msg(HOW_TO, true);
     }
 
     _roll(dt) {
@@ -969,7 +969,7 @@
       this.state = "dead";
       this.jolt.start();
       this.overT = 1.3;
-      this.face.set(how === "bough" ? "grimace" : "woah");
+      this.face.set(how === "bough" ? "grimace" : "wail");
       const score = Math.floor(this.dist);
       this.newBest = score > this._best();
       if (this.newBest) store.set("run.best", score);

@@ -18,7 +18,7 @@ const SOLOS = [
   { id: "run", name: "Run", best: () => (+store.get("run.best", 0) ? `${store.get("run.best")} m` : "") },
   { id: "ninja", name: "Ninja", best: () => +store.get("ninja.best", 0) || "" },
   { id: "maze", name: "Maze", best: mazeBest },
-  { id: "copter", name: "Copter", best: () => +store.get("copter.best", 0) || "" },
+  { id: "copter", name: "Flap", best: () => +store.get("copter.best", 0) || "" },
   { id: "flight", name: "Flight", best: () => +store.get("flight.best", 0) || "" },
 ];
 // Maze's furthest level done: past the last made one, the deepest; else
@@ -98,7 +98,7 @@ Object.assign(Game.prototype, {
     document.body.classList.remove("arriving", "royale");
     document.body.classList.add("titlescreen");
     this._setPath("/");
-    document.getElementById("titlemsg").textContent = message || (this.invite ? `You're invited to lobby ${this.invite}: Multiplayer to join.` : "");
+    document.getElementById("titlemsg").textContent = message || "";
     this._renderTitleMenu();
     this.setBanner("");
     this._updateHUD();
@@ -302,8 +302,9 @@ Object.assign(Game.prototype, {
     if (this.codeEntry && multi) document.getElementById("code").focus();
     if (practice) document.querySelector(`#games [data-game="${this.pick}"]`)?.classList.add("last");
     // Online as Multiplayer opens: the public lobby behind it (royale-online.js _watch).
-    if (multi) this._watch();
-    else if (!practice) this._stopWatching();
+    if (multi) {
+      if (!this.invite) this._watch();
+    } else if (!practice) this._stopWatching();
     if (this.state === "select") return;
     this.state = "select";
     document.body.classList.remove("titlescreen");
@@ -343,6 +344,7 @@ Object.assign(Game.prototype, {
     }
     this._stopWatching();
     this.codeEntry = false;
+    this._clearInvite();
     this.state = "title";
     this._setPath("/");
     document.body.classList.remove("selecting");

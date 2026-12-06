@@ -3,7 +3,7 @@
 // bent in the vertex shader: a steady lean downwind, gusts rolling across
 // the way the wind blows, each blade's own flutter, and blades pushed aside
 // and trodden down round the apples' feet (Grass.press), springing back
-// when they've gone. Brushed with the leaves' picture (assets/leaf.png),
+// when they've gone. Brushed with the leaves' picture (assets/leaf.webp),
 // dark at the roots (the shade down in the lawn) and paler at the tips, in
 // broad patches of yellower and bluer green. Seen from above (a camera
 // looking steeply down), blades lie back and broaden, so their length
@@ -170,7 +170,7 @@ void main() {
   vec3 c = mix(low, high, smoothstep(0.0, 1.0, vUp));
   c *= 1.0 - 0.16 * abs(2.0 * vAcross - 1.0); // a rounded blade: paler down its middle
   c += vec3(0.10, 0.11, 0.04) * vGust * vUp; // gusts show as paler bands
-  c *= 1.2 * texture2D(picture, vPicture).rgb; // the leaves' brushwork (assets/leaf.png: about 1 / 1.2 on average)
+  c *= 1.2 * texture2D(picture, vPicture).rgb; // the leaves' brushwork (assets/leaf.webp: about 1 / 1.2 on average)
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -221,7 +221,7 @@ class Grass {
       uniforms: ["world", "viewProjection", "time", "wind", "gustAt", "eye", "press", "pressGive", "pressAxes", "soil", "bare", "bareOval"],
       samplers: ["picture"],
     });
-    this.picture = new BABYLON.Texture("./assets/leaf.png", scene);
+    this.picture = new BABYLON.Texture("./assets/leaf.webp", scene);
     this.mat.setTexture("picture", this.picture);
     this.mat.setColor3("soil", BABYLON.Color3.FromArray(GRASS_SOIL_SEEN));
     this.mat.backFaceCulling = false;
@@ -421,7 +421,7 @@ class Grass {
       uniforms: ["world", "viewProjection", "soil", "bare", "bareOval"],
       samplers: ["picture"],
     });
-    const picture = new BABYLON.Texture("./assets/leaf.png", scene);
+    const picture = new BABYLON.Texture("./assets/leaf.webp", scene);
     mat.setTexture("picture", picture);
     mat.setColor3("soil", BABYLON.Color3.FromArray(GRASS_SOIL_SEEN));
     mat.setVector4("bare", BABYLON.Vector4.Zero());

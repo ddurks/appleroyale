@@ -5,7 +5,7 @@
   "use strict";
 
   const { Rules, Mode, NAME } = BigApple;
-  const { ME, KINDS, ATTACK, DT, cap } = Rules;
+  const { ME, KINDS, ATTACK, DT, cap, CORE } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
@@ -81,6 +81,7 @@
         a.grounded = !!(flags & 2);
         a.charging = !!(flags & 4);
         a.pounding = !!(flags & 8);
+        a.charge = flags & SNAP_FULL_CHARGE ? CORE.C.CHARGE_TIME : 0;
         a.facing = q[6];
       });
       r.left = r.apples.filter((a) => a.alive).length;

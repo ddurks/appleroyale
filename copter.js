@@ -173,7 +173,6 @@
       const [apple, tree] = await Promise.all(["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
       this._addApple(apple);
       this._buildField();
-      lightLeaves(tree); // (each leaf in a few triangles)
       this._buildTrees(tree);
       this._buildPosts(tree);
       this.sliceBurst = new window.AppleSliceBurstEffect(scene);
@@ -259,7 +258,7 @@
       inst.rootNodes[0].parent = this.body;
       inst.rootNodes[0].position.y = -APPLE_R;
       for (const ag of inst.animationGroups) ag.stop();
-      this.face = new Face(this.body, loadFaces(scene));
+      this.face = new Face(this.body, loadFaces(scene, ["smirk", "wail"]));
       this.faceName = null;
       this.faceHeld = 0;
       const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
@@ -399,8 +398,8 @@
       this.tiltV += WOBBLE;
     }
 
-    _msg(text) {
-      document.getElementById("msg").textContent = text;
+    _msg(text, how = false) {
+      showSoloMessage(text, how ? "Flap" : "");
     }
 
     _best() {
@@ -439,12 +438,12 @@
       this._clear();
       this.enterT = 0;
       this.state = "ready";
-      this._msg(HOW_TO);
+      this._msg(HOW_TO, true);
     }
 
     _landed() {
       this.state = "ready";
-      this._msg(HOW_TO);
+      this._msg(HOW_TO, true);
     }
 
     // The next post along, its gap a step up or down from the last.
@@ -642,10 +641,10 @@
       this.faceHeld += dt;
       this.happy = Math.max(0, this.happy - dt);
       let want = null;
-      if (this.state === "dead" || this.state === "over") want = "grimace";
+      if (this.state === "dead" || this.state === "over") want = "wail";
       else if (this.state === "ready") want = this.enterT < ENTER_TIME ? "woah" : null;
       else if (this.state === "fly") {
-        if (this.happy > 0) want = "elated";
+        if (this.happy > 0) want = "smirk";
         else if (this.near < FACE_NEAR) want = "grimace";
         else if (this.y - HIT_R - this.groundY < FACE_LOW && this.vy < 0) want = "frown";
         else if (this.vy > 0 && this.y - this.low > FACE_RISE) want = "o";

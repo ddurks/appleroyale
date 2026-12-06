@@ -376,13 +376,13 @@
       showBanner(text, how);
     }
 
-    // The status line (top left): royale.js's online one.
+    // The status line below the connection pill: royale.js's online one.
     status() {
       const r = this.mode.round;
       if (!this.snaps.length || !r) return this.game._onlineStatus("");
       if (this.part.status) return this.game._onlineStatus(this.part.status(this));
       const left = r.apples.filter((a) => a.alive).length;
-      return this.game._onlineStatus(this.me()?.alive ? `${left} apples left` : "");
+      return this.game._onlineStatus(`${left} apples left`);
     }
   }
 
