@@ -5,7 +5,9 @@
 # Use AppleRoyaleTitle.ttf from the sibling apple-royale-font repository.
 import math
 import sys
+import bmesh
 import bpy
+from mathutils.kdtree import KDTree
 
 args = sys.argv[sys.argv.index("--") + 1 :]
 font_path, out_path = args[:2]
@@ -68,13 +70,39 @@ def text_mesh(name, extrude, bevel, offset, y):
     return ob
 
 
-front = text_mesh("TitleText", 0.04, 0.065, -0.058, 0)
+extrude = 0.035
+bevel = 0.024
+front = text_mesh("TitleText", extrude, bevel, -bevel, 0)
+mesh = bmesh.new()
+mesh.from_mesh(front.data)
+face_z = max(v.co.z for v in mesh.verts)
+cap = {f for f in mesh.faces if all(abs(v.co.z - face_z) < 1e-5 for v in f.verts)}
+edges = {edge for face in cap for edge in face.edges}
+boundary = [edge for edge in edges if sum(f in cap for f in edge.link_faces) == 1]
+samples = []
+for edge in boundary:
+    a, b = (v.co for v in edge.verts)
+    count = max(1, math.ceil((a - b).length / 0.003))
+    samples.extend(a.lerp(b, i / count) for i in range(count + 1))
+rim = KDTree(len(samples))
+for i, point in enumerate(samples):
+    rim.insert(point, i)
+rim.balance()
+bmesh.ops.subdivide_edges(mesh, edges=list(edges), cuts=3, use_grid_fill=True)
+for vertex in mesh.verts:
+    # Dome the face toward the camera. The rim and all XY coordinates stay put.
+    if abs(vertex.co.z - face_z) < 1e-5:
+        distance = rim.find(vertex.co)[2]
+        vertex.co.z += 0.48 * max(0, distance - 0.0015)
+    vertex.co.z += max(0, vertex.co.z - extrude)
+mesh.to_mesh(front.data)
+mesh.free()
 front.data.materials.append(material("TitleRed", lin("d8262b"), 0.32))
 # Smooth the bevel into the face for a continuous highlight across the letters.
 for face in front.data.polygons:
     face.use_smooth = True
 
-back = text_mesh("TitleOutline", 0.035, 0.0, 0.018, 0.075)
+back = text_mesh("TitleOutline", 0.035, 0.0, 0.008, 0.065)
 back.data.materials.append(material("TitleOutlineMat", lin("2a1208"), 0.8))
 
 bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True)
