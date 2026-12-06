@@ -7,6 +7,7 @@ import math
 import sys
 import bmesh
 import bpy
+from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 args = sys.argv[sys.argv.index("--") + 1 :]
@@ -54,9 +55,9 @@ def text_mesh(name, extrude, bevel, offset, y):
     cu.space_line = 1.04
     cu.extrude = extrude
     cu.bevel_depth = bevel
-    cu.bevel_resolution = 5
+    cu.bevel_resolution = 7
     cu.offset = offset
-    cu.resolution_u = 6
+    cu.resolution_u = 8
     ob = bpy.data.objects.new(name, cu)
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob
@@ -72,7 +73,8 @@ def text_mesh(name, extrude, bevel, offset, y):
 
 extrude = 0.035
 bevel = 0.024
-front = text_mesh("TitleText", extrude, bevel, -bevel, 0)
+stroke_expansion = 0.012
+front = text_mesh("TitleText", extrude, bevel, stroke_expansion - bevel, 0)
 mesh = bmesh.new()
 mesh.from_mesh(front.data)
 face_z = max(v.co.z for v in mesh.verts)
@@ -89,20 +91,28 @@ for i, point in enumerate(samples):
     rim.insert(point, i)
 rim.balance()
 bmesh.ops.subdivide_edges(mesh, edges=list(edges), cuts=3, use_grid_fill=True)
+sample_offsets = [Vector((0.012 * math.cos(i * math.tau / 8),
+                          0.012 * math.sin(i * math.tau / 8), 0))
+                  for i in range(8)]
 for vertex in mesh.verts:
     # Dome the face toward the camera. The rim and all XY coordinates stay put.
     if abs(vertex.co.z - face_z) < 1e-5:
         distance = rim.find(vertex.co)[2]
-        vertex.co.z += 0.48 * max(0, distance - 0.0015)
+        if distance > 0.0015:
+            # Average across the ridge while tapering to the original rim.
+            mean = sum(rim.find(vertex.co + offset)[2] for offset in sample_offsets) / len(sample_offsets)
+            blend = min(1, (distance - 0.0015) / 0.024)
+            crown = distance + (mean - distance) * blend
+            vertex.co.z += 0.48 * (crown - 0.0015)
     vertex.co.z += max(0, vertex.co.z - extrude)
 mesh.to_mesh(front.data)
 mesh.free()
-front.data.materials.append(material("TitleRed", lin("d8262b"), 0.32))
+front.data.materials.append(material("TitleRed", lin("d8262b"), 0.42))
 # Smooth the bevel into the face for a continuous highlight across the letters.
 for face in front.data.polygons:
     face.use_smooth = True
 
-back = text_mesh("TitleOutline", 0.035, 0.0, 0.008, 0.065)
+back = text_mesh("TitleOutline", 0.035, 0.0, stroke_expansion + 0.008, 0.065)
 back.data.materials.append(material("TitleOutlineMat", lin("2a1208"), 0.8))
 
 bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True)
