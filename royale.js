@@ -18,12 +18,15 @@
 // This file holds the shared constants, InputManager, and Game's
 // constructor, init, lobby, round, main loop and camera. The rest of Game
 // is split over classic scripts that share this top-level scope:
-//   royale-views.js   (before this file) RoyaleBranch, AppleView, Trophy, ColumnDepth
+//   royale-views.js   (before this file) RoyaleBranch, AppleView, Trophy
 //   royale-menu.js    title, menus, the fall and rise, solo games
 //   royale-online.js  rooms, the clouds, Branch Climber's snapshots and prediction
-//   royale-hud.js     shake, charge ring, colours, names, labels, status, tree column
-// The last three add their methods with Object.assign(Game.prototype, ...).
-// A top-level name may be declared in only one of these files.
+//   royale-hud.js     shake, charge ring, colours, names, labels, status
+//   royale-tree.js    the tree column, ColumnDepth, a tall screen's fog and grass
+// The last four add their methods with Object.assign(Game.prototype, ...).
+// A top-level name may be declared in only one of these files (checked by
+// tools/royale-scope-check.js).
+"use strict";
 
 const { C, Round } = APPLE_CORE;
 const {
@@ -34,6 +37,11 @@ const {
 // ─── Tuning Constants (presentation; the rules live in core.js) ──────
 
 const LOBBY_TIME = 8; // seconds to mill about before the round starts
+// The screens (Game.state): loading, title, select (a choice of game),
+// ascent (back up to the title), solo (a solo or 3D game), clouds (our
+// room's, online), and Branch Climber's lobby, transition, countdown,
+// playing and over. ROYALE_STATES: Branch Climber's world on screen.
+const ROYALE_STATES = ["lobby", "transition", "countdown", "playing", "over", "clouds"];
 const GO_BANNER_TIME = 0.6; // "GO!" stays up this long after the countdown
 
 // The server's message format (its engine.ts PROTOCOL): checked along with
@@ -70,41 +78,10 @@ const LOBBY_GRASS_MOST = 40000;
 const LOBBY_GRASS_BEHIND = 44; // blades to a unit along the row behind the apples
 const APPLE_BODY = 1.7; // how tall an apple stands, without its stem
 const LOBBY_GRASS_REACH = 32; // at most this far either side of the middle
-// A tall screen's room over and under the play (_buildTall).
-const TALL_STATES = ["lobby", "transition", "countdown", "playing", "over"];
-const TALL_FOG = [0.3, 5]; // fog starts just outside the play and reaches full opacity
-const TALL_FOG_IN = 0.8; // seconds it takes to come in, or go
-const TALL_NEAR_MORE = 1; // the lobby's grass under the play goes on this far past the bottom of the screen (for a shake)
-const TALL_NEAR_Z = -3; // its ground, in front of the apples (one falling out goes behind it)
-const TALL_NEAR_GROW = 2; // its blades at the bottom of the screen this much bigger again than at the top
-// The fog: the sky's colour, none at fade.x up to all at fade.y, times
-// fade.z; and down from low.x to low.y, times low.z.
-BABYLON.Effect.ShadersStore.tallFogVertexShader = `
-precision highp float;
-attribute vec3 position;
-uniform mat4 world;
-uniform mat4 viewProjection;
-varying float vY;
-void main() {
-  vec4 p = world * vec4(position, 1.0);
-  vY = p.y;
-  gl_Position = viewProjection * p;
-}`;
-BABYLON.Effect.ShadersStore.tallFogFragmentShader = `
-precision highp float;
-uniform vec3 sky;
-uniform vec3 fade;
-uniform vec3 low;
-varying float vY;
-void main() {
-  gl_FragColor = vec4(sky, max(fade.z * smoothstep(fade.x, fade.y, vY), low.z * (1.0 - smoothstep(low.y, low.x, vY))));
-}`;
 // Clouds (common.js Clouds) in the sky over the treetop and the lobby's.
 const CLOUD_W = [2.5, 9]; // world-unit widths, farthest (lowest) to nearest (highest)
 const CLOUD_SPEED = [0.35, 1.5]; // units/s, likewise
 const NAME_KEY = "appleRoyale.name";
-const TOUCH_QUERY = matchMedia("(hover: none) and (pointer: coarse)"); // (it keeps itself up to date: asked once, not each frame)
-const isTouch = () => TOUCH_QUERY.matches;
 // What to do, in Royale's lobby: the gestures (arena3d.js Stick), or the keys.
 const HOW_TO = () =>
   isTouch() ? `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to jump, hold to charge` : "A/D move · Space jump, hold to charge";
@@ -212,7 +189,7 @@ class Game {
     this.pick = "random"; // the lobby's choice: "random", or one of games()
     if (games().some((m) => m.id === store.get(MODE_KEY))) this.pick = store.get(MODE_KEY);
     this.mode = "royale"; // the game being played, of games()
-    this.online = null; // online state while connected (see _goOnline)
+    this.conn = null; // the link to the server, while there is one (royale-online.js: online, watching)
     // A friend's room to join as soon as the page is ready (?room=CODE).
     this.invite = (new URLSearchParams(location.search).get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || null;
     // (?fresh: an out-of-date page's reload, done; not kept in the address.)
@@ -220,23 +197,59 @@ class Game {
     if (here.searchParams.has("fresh")) here.searchParams.delete("fresh"), history.replaceState(null, "", here);
     this.solos = {}; // the solo and 3D party games built so far, by id (_buildSolo)
     this.logoIn = null; // how far the logo has faded in (_fadeLogoIn); null once it's all there
-    window.addEventListener("keydown", (e) => {
-      if (typing(e)) return;
-      if (this.state === "title") {
-        if (e.code === "Enter" || e.code === "KeyM") this._openSelect("multi");
-        if (e.code === "KeyS") this._openSelect("single");
-      } else if (this.state === "select") {
-        const m = /^Digit([1-3])$/.exec(e.code);
-        if (m) this._setDifficulty(+m[1] - 1);
-        const main = document.querySelector("#online [data-game]"); // Apple Royale online
-        if (e.code === "Enter" && this.selectKind === "multi" && main && !main.disabled) this._pickGame(main.dataset.game, main);
-        if (e.code === "Escape") this._backSelect();
-        return;
-      } else if (e.code === "Escape") this._menu();
-      // In the clouds: 1, 2 or 3 votes for that game.
-      const m = /^Digit([1-3])$/.exec(e.code);
-      if (m && this.state === "clouds") this._vote(+m[1] - 1);
+    window.addEventListener("keydown", (e) => this._onKey(e));
+
+    // Tilt steers the games steered across on a touch screen; where it
+    // can't, ◀ ▶ (arena3d.js Stick). iOS asks from a tap only: the page's
+    // first, and again as a game is picked (_pickGame), if not yet allowed.
+    Tilt.on = isTouch();
+    if (Tilt.on) window.addEventListener("touchend", () => Tilt.ask(), { once: true });
+
+    this.colour = appleColour(); // your apple's
+    this.playerName = store.get(NAME_KEY, ""); // shown under your apple
+    this._bindMenuDom();
+    this.labels = null; // each apple view's name (arena3d.js NameTags, made with the scene's first)
+
+    window.royale = this; // handy for debugging in the console
+
+    this._init().then(() => {
+      this.fader = new Fader(this.engine);
+      this.trophy = new Trophy(this.engine); // (royale-views.js) over any game you've won
+      this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
+      // One loop for the page: the title and Royale, or the solo game; over
+      // either, the fader.
+      this.engine.runRenderLoop(() => this._frame(this.engine.getDeltaTime() / 1000));
+      window.addEventListener("resize", () => {
+        this.engine.resize();
+        this._updateOrtho();
+        if (this.solo && this.solo.resize) this.solo.resize();
+      });
+      if (this.invite) this._pickOnline("join", document.querySelector('#rooms [data-game="join"]'));
     });
+  }
+
+  // The page's keys: the title's and the menus', and Escape, from a game,
+  // to its menu.
+  _onKey(e) {
+    if (typing(e)) return;
+    if (this.state === "title") {
+      if (e.code === "Enter" || e.code === "KeyM") this._openSelect("multi");
+      if (e.code === "KeyS") this._openSelect("single");
+    } else if (this.state === "select") {
+      const m = /^Digit([1-3])$/.exec(e.code);
+      if (m) this._setDifficulty(+m[1] - 1);
+      const main = document.querySelector("#online [data-game]"); // Apple Royale online
+      if (e.code === "Enter" && this.selectKind === "multi" && main && !main.disabled) this._pickGame(main.dataset.game, main);
+      if (e.code === "Escape") this._backSelect();
+      return;
+    } else if (e.code === "Escape") this._menu();
+    // In the clouds: 1, 2 or 3 votes for that game.
+    const m = /^Digit([1-3])$/.exec(e.code);
+    if (m && this.state === "clouds") this._vote(+m[1] - 1);
+  }
+
+  // The menus' and the HUD's buttons (index.html).
+  _bindMenuDom() {
     // The title menu: Multiplayer or Single player.
     document.getElementById("title").addEventListener("click", (e) => {
       const el = e.target.closest("[data-act]");
@@ -274,24 +287,17 @@ class Game {
       if (e.key === " " || e.key === "Enter") e.stopPropagation();
     });
     this.menuBtn.addEventListener("click", () => this._menu());
-    const tiltReset = document.getElementById("tiltReset");
-    tiltReset.addEventListener("click", () => {
+    this.tiltReset = document.getElementById("tiltReset");
+    this.tiltReset.addEventListener("click", () => {
       Tilt.calibrate();
-      tiltReset.blur();
+      this.tiltReset.blur();
     });
     document.getElementById("netState").addEventListener("click", (e) => {
       e.currentTarget.blur(); // (Space should jump, not press it again)
       this._retryNet();
     });
 
-    // Tilt steers the games steered across on a touch screen; where it
-    // can't, ◀ ▶ (arena3d.js Stick). iOS asks from a tap only: the page's
-    // first, and again as a game is picked (_pickGame), if not yet allowed.
-    Tilt.on = isTouch();
-    if (Tilt.on) window.addEventListener("touchend", () => Tilt.ask(), { once: true });
-
     // Your apple's colour: the arrows either side of it on the multiplayer screen.
-    this.colour = appleColour();
     document.getElementById("me").addEventListener("click", (e) => {
       const el = e.target.closest("[data-step]");
       if (!el || this.state !== "select") return;
@@ -308,8 +314,7 @@ class Game {
       this.logo.poke();
     });
 
-    // Your name: on the multiplayer screen; shown under your apple.
-    this.playerName = store.get(NAME_KEY, "");
+    // Your name: on the multiplayer screen.
     this.nameEl = document.getElementById("name");
     if (this.nameEl) {
       this.nameEl.value = this.playerName;
@@ -318,52 +323,54 @@ class Game {
         if (e.key === "Enter" || e.key === "Escape") this.nameEl.blur();
       });
     }
-    this.labels = null; // each apple view's name (arena3d.js NameTags, made with the scene's first)
+  }
 
-    window.royale = this; // handy for debugging in the console
+  // A frame of the page, `raw` seconds after the last.
+  _frame(raw) {
+    // A 60 Hz frame (give or take the clock's jitter) is one step
+    // exactly: else a game's steps, lined up with the screen's frames
+    // (as they come, starting smoothly), go 0 or 2 a frame by the
+    // jitter, and a quick flick's end is never read.
+    const dt = Math.abs(raw - DT) < 0.002 ? DT : Math.min(raw, 0.05);
+    this.frameTime = raw; // (online inputs keep to the real clock: a slow frame's lost time would lose them)
+    const solo = this.solo;
+    if (!this.columnBuilding) (solo || this).quality.update(raw); // (the tree's arrival isn't the device struggling)
+    this.fader.update(dt);
+    this._updateNet();
+    const over = () => {
+      this.trophy.render(dt, PARTY3D.won);
+      this.fader.render();
+    };
+    // Royale's pad, while it's Royale being played.
+    const steer = !solo && this._royaleShown();
+    if (steer !== this.input.stick.on) this.input.stick.enable(steer);
+    const soloTilt = solo && (solo === this.solos.flight || solo === this.solos.maze || (solo.stick?.on && solo.stick.tilt));
+    const showTiltReset = Tilt.live && (steer || !!soloTilt);
+    if (this.tiltReset.hidden === showTiltReset) this.tiltReset.hidden = !showTiltReset;
+    if (solo) solo.frame(dt, over);
+    else {
+      this._update(dt);
+      this.scene.render();
+      over();
+    }
+  }
 
-    this._init().then(() => {
-      this.fader = new Fader(this.engine);
-      this.trophy = new Trophy(this.engine); // (royale-views.js) over any game you've won
-      this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
-      // One loop for the page: the title and Royale, or the solo game; over
-      // either, the fader.
-      this.engine.runRenderLoop(() => {
-        const raw = this.engine.getDeltaTime() / 1000;
-        // A 60 Hz frame (give or take the clock's jitter) is one step
-        // exactly: else a game's steps, lined up with the screen's frames
-        // (as they come, starting smoothly), go 0 or 2 a frame by the
-        // jitter, and a quick flick's end is never read.
-        const dt = Math.abs(raw - DT) < 0.002 ? DT : Math.min(raw, 0.05);
-        this.frameTime = raw; // (online inputs keep to the real clock: a slow frame's lost time would lose them)
-        const solo = this.solo;
-        if (!this.columnBuilding) (solo || this).quality.update(raw); // (the tree's arrival isn't the device struggling)
-        this.fader.update(dt);
-        this._updateNet();
-        const over = () => {
-          this.trophy.render(dt, PARTY3D.won);
-          this.fader.render();
-        };
-        // Royale's pad, while it's Royale being played.
-        const steer = !solo && document.body.classList.contains("royale");
-        if (steer !== this.input.stick.on) this.input.stick.enable(steer);
-        const soloTilt = solo && (solo === this.solos.flight || solo === this.solos.maze || (solo.stick?.on && solo.stick.tilt));
-        const showTiltReset = Tilt.live && (steer || !!soloTilt);
-        if (tiltReset.hidden === showTiltReset) tiltReset.hidden = !showTiltReset;
-        if (solo) solo.frame(dt, over);
-        else {
-          this._update(dt);
-          this.scene.render();
-          over();
-        }
-      });
-      window.addEventListener("resize", () => {
-        this.engine.resize();
-        this._updateOrtho();
-        if (this.solo && this.solo.resize) this.solo.resize();
-      });
-      if (this.invite) this._pickOnline("join", document.querySelector('#rooms [data-game="join"]'));
-    });
+  // To screen `state` (see ROYALE_STATES), with the page's classes that
+  // follow from it (index.css). The others (falling, cloud-lobby, solo-*,
+  // direct, menu-out) follow the fall, the clouds, the solo game and the
+  // menu: set where those are. None is read back: the state is here.
+  _setState(state) {
+    this.state = state;
+    const c = document.body.classList;
+    c.toggle("titlescreen", state === "title");
+    c.toggle("selecting", state === "select");
+    c.toggle("arriving", state === "ascent");
+    c.toggle("royale", this._royaleShown());
+  }
+
+  // Branch Climber's world on screen: a round of it, or the clouds.
+  _royaleShown() {
+    return ROYALE_STATES.includes(this.state);
   }
 
   _updateOrtho() {
@@ -387,85 +394,6 @@ class Game {
   _fillAhead() {
     return Math.max(VIEW_HEIGHT, CAMERA_HALF_HEIGHT + this.camera.orthoTop) + 6;
   }
-
-  // A tall screen's room over and under the play (_updateOrtho): the
-  // sky's fog, thickening from just over the ceiling (as Apple Copter's
-  // SkyFade), so what's drawn there has no hard ends. Under it: in the
-  // lobby, the lobby's grass on down the screen, nearer and bigger the
-  // lower it is; once the round climbs, that's left behind on the ground
-  // and the fog comes in under the floor too, the play in the sky.
-  _buildTall() {
-    const scene = this.scene;
-    const fog = BABYLON.MeshBuilder.CreatePlane("tallFog", { size: 400 }, scene);
-    const mat = new BABYLON.ShaderMaterial("tallFog", scene, "tallFog", { attributes: ["position"], uniforms: ["world", "viewProjection", "sky", "fade", "low"], needAlphaBlending: true });
-    mat.setColor3("sky", SKY);
-    mat.backFaceCulling = false;
-    mat.disableDepthWrite = true;
-    fog.material = mat;
-    fog.isPickable = false;
-    fog.renderingGroupId = 2;
-    this.tall = { fog, mat, w: 0, lw: 0, fade: new V3(), low: new V3(), near: null, depth: 0 };
-    scene.onBeforeRenderObservable.add(() => this._updateTall(this.engine.getDeltaTime() / 1000));
-  }
-
-  _updateTall(dt) {
-    const t = this.tall;
-    const cam = this.camera;
-    const room = this.state === "clouds" ? 0 : -cam.orthoBottom - CAMERA_HALF_HEIGHT; // over and under the play, each
-    if (room > 0.3 && Math.abs(room + TALL_NEAR_MORE - t.depth) > 0.5) this._sowNear(room + TALL_NEAR_MORE);
-    const steady = { x: cam.position.x - this.shakeOff.x, y: cam.position.y - this.shakeOff.y };
-    // The fog, in Branch Climber (not the title, the clouds or the way up).
-    const on = room > 0.3 && TALL_STATES.includes(this.state) ? 1 : 0;
-    t.w += Math.sign(on - t.w) * Math.min(Math.abs(on - t.w), Math.min(dt, 0.05) / TALL_FOG_IN);
-    const under = on && this.state !== "lobby" ? 1 : 0; // (and under the floor once off the ground)
-    t.lw += Math.sign(under - t.lw) * Math.min(Math.abs(under - t.lw), Math.min(dt, 0.05) / TALL_FOG_IN);
-    t.fog.setEnabled(t.w > 0);
-    const ceil = steady.y + CAMERA_HALF_HEIGHT, floor = steady.y - CAMERA_HALF_HEIGHT;
-    t.fog.position.set(steady.x, steady.y, cam.position.z + 1);
-    t.mat.setVector3("fade", t.fade.set(ceil + TALL_FOG[0], ceil + TALL_FOG[1], t.w));
-    t.mat.setVector3("low", t.low.set(floor - TALL_FOG[0], floor - C.FLOOR_FOG_DEPTH, Math.min(t.w, t.lw)));
-    // The grass, on the lobby's ground (left there as the round climbs).
-    if (!t.near) return;
-    t.near.root.position.set(steady.x, LOBBY_CAM_Y - CAMERA_HALF_HEIGHT, 0);
-    t.near.root.setEnabled(room > 0.3 && this.state !== "clouds");
-    t.near.grass.update(dt, 1.2 + 0.8 * Math.sin(0.3 * this.t));
-  }
-
-  // The grass under the play, `depth` of it down from its top (0 in its
-  // root), with its ground behind (grass.js).
-  _sowNear(depth) {
-    const t = this.tall;
-    if (t.near) {
-      t.near.root.dispose(false, true);
-      t.near.grass.dispose();
-    }
-    const scene = this.scene;
-    const root = new BABYLON.TransformNode("tallNear", scene);
-    const W = 2 * (CAM_FOLLOW_EDGE + 2);
-    const soil = BABYLON.MeshBuilder.CreatePlane("tallSoil", { width: W, height: depth }, scene);
-    soil.material = Grass.soil(scene, "tallSoil");
-    soil.position.set(0, -depth / 2, TALL_NEAR_Z);
-    soil.parent = root;
-    soil.isPickable = false;
-    soil.renderingGroupId = 2;
-    // Blades bigger (nearer) the lower down, as many fewer to a unit.
-    const tries = Math.round(LOBBY_GRASS_PER * W * depth);
-    const blades = new Float32Array(16 * tries);
-    let n = 0;
-    for (let i = 0; i < tries; i++) {
-      const down = Math.random(); // 0 at the top, 1 at the bottom
-      const k = 1 + TALL_NEAR_GROW * down;
-      if (Math.random() * k * k > 1) continue;
-      const tall = (0.6 + 0.6 * Math.random()) * k;
-      Grass.blade(blades, n++, (Math.random() - 0.5) * W, 0.6 * Math.random() - 0.2 - down * depth - tall, TALL_NEAR_Z - 0.2 - 3 * down, (0.14 + 0.1 * Math.random()) * k, tall);
-    }
-    const grass = new Grass(scene, blades.slice(0, 16 * n));
-    grass.mesh.parent = root;
-    grass.mesh.renderingGroupId = 2;
-    t.near = { root, grass };
-    t.depth = depth;
-  }
-
 
   async _init() {
     const scene = this.scene;
@@ -548,6 +476,28 @@ class Game {
     if (this.labels) this.labels.hideFrom(0);
   }
 
+  // An AppleView for each of the round's first n apples, the human's
+  // `humanIdx` (-1: none); `shown` false, hidden till placed.
+  _spawnViews(n, humanIdx, shown = true) {
+    for (let i = 0; i < n; i++) {
+      const v = new AppleView(this, i, i === humanIdx);
+      v.attachModel(this.appleContainer);
+      if (!shown) v.mesh.setEnabled(false);
+      this.views.push(v);
+    }
+  }
+
+  // Off the title's sky into another scene (a game, the clouds): the
+  // treetop and its clouds gone, and (but for `keepMenu`) the choice of
+  // game and the logo.
+  _leaveMenuScene(keepMenu = false) {
+    this.clouds.show(false);
+    this.crown.setEnabled(false);
+    if (keepMenu) return;
+    this.logo.show(false);
+    this.logoOut = null;
+  }
+
   // A local lobby, for Royale.
   _startLobby() {
     this._hideTitle();
@@ -556,7 +506,7 @@ class Game {
     this._queueNext();
 
     this.round = new Round({ seed: (Math.random() * 2 ** 32) >>> 0, fillAhead: this._fillAhead() });
-    this.state = "lobby";
+    this._setState("lobby");
     this.lobbyTimer = LOBBY_TIME;
     this.goTimer = 0;
     this.acc = 0;
@@ -567,11 +517,7 @@ class Game {
     const xs = [];
     for (let i = 0; i < NUM_APPLES; i++) xs.push(-spread + Math.random() * (2 * spread));
     this.round.startLobby(xs);
-    for (let i = 0; i < NUM_APPLES; i++) {
-      const v = new AppleView(this, i, i === this.humanIdx);
-      v.attachModel(this.appleContainer);
-      this.views.push(v);
-    }
+    this._spawnViews(NUM_APPLES, this.humanIdx);
     this.brains = this.views.map((v) => (v.isHuman ? null : lobbyWanderer()));
 
     this.camera.position.set(0, LOBBY_CAM_Y, -18);
@@ -636,7 +582,7 @@ class Game {
   // Lobby over: everyone is carried up into the tree, and every bot gets a
   // fresh brain at the chosen difficulty.
   _beginTransition() {
-    this.state = "transition";
+    this._setState("transition");
     this.round.beginTransition();
     const level = BOT_TIERS[this.difficulty].level;
     this.brains = this.views.map((v) => {
@@ -698,19 +644,34 @@ class Game {
     this._syncBranches(alpha);
     this._updateCameraX(dt);
 
-    // In the lobby, what to do.
-    const how = r.phase === "lobby" && !this.descent ? `${MODES[0].name}\n${HOW_TO()}` : "";
-    if (how !== this.howShown) this.setBanner(how, !!how);
-    if (r.phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(r.countdown))));
+    this._drawBanner(r.phase, r.countdown, dt, r.phase === "lobby" && !this.descent);
+    this._frameTail(dt);
+  }
+
+  // The banner, Branch Climber's (practice and online): in the lobby (`how`),
+  // what to do; then the countdown, and "GO!" for a moment.
+  _drawBanner(phase, countdown, dt, how = phase === "lobby") {
+    const words = how ? `${MODES[0].name}\n${HOW_TO()}` : "";
+    if (words !== this.howShown) this.setBanner(words, how);
+    if (phase === "countdown") this.setBanner(String(Math.max(1, Math.ceil(countdown))));
     else if (this.goTimer > 0) {
       this.goTimer -= dt;
       this.setBanner(this.goTimer > 0 ? "GO!" : "");
     }
+  }
 
+  // The end of a Branch Climber frame (practice and online): the shake,
+  // the tree, the names and the status line.
+  _frameTail(dt) {
     this._updateShake(dt);
     this._updateBgScroll();
     this._updateLabels();
     this._updateHUD();
+  }
+
+  // Who won (an apple's index; -1, nobody), in words.
+  _winsText(i) {
+    return i < 0 ? "Draw" : i === this.humanIdx ? "you win" : `${this._nameOf(i)} wins`;
   }
 
   // One core step: inputs in, events out.
@@ -740,18 +701,17 @@ class Game {
     } else if (e.type === "out") {
       this.views[e.i].eliminate();
     } else if (e.phase === "countdown") {
-      this.state = "countdown";
+      this._setState("countdown");
       this._disposeLobby();
     } else if (e.phase === "playing") {
-      this.state = "playing";
+      this._setState("playing");
       this.goTimer = GO_BANNER_TIME;
     } else if (e.phase === "over") {
-      this.state = "over";
+      this._setState("over");
       this.goTimer = 0; // (its "GO!" running out mustn't clear these words)
       this.input.consumeRestart(); // drop a stale press/tap from mid-round
-      const w = this.views[this.round.winner];
-      const msg = !w ? "Draw" : w.isHuman ? "you win" : `${this._nameOf(w.index)} wins`;
-      this.setBanner(wonWords(msg)); // (yours: the trophy, arena3d.js showBanner)
+      const w = this.round.winner;
+      this.setBanner(wonWords(this._winsText(this.views[w] ? w : -1))); // (yours: the trophy, arena3d.js showBanner)
     }
   }
 

@@ -3,11 +3,15 @@
 > **Status (2026-11-07): not shipped.** blend40 was ported and played in the
 > browser, and it was rejected on looks: the dense brick-stacked THICKET rows
 > read as crowded and ladder-like. royale.js keeps the original random rows
-> (`layouts/rows.js`). A future layout should keep that sparse look.
+> (`bots/layouts/rows.js`). A future layout should keep that sparse look.
+>
+> Archived (2026-12): this report, the three candidate layouts, their
+> exploits, the referee and the judge tools now live under `bots/archive/`;
+> the paths below are the archived ones. `rows.js` stays in `bots/layouts/`.
 
 Three candidates (`patterns`, `setpieces`, `tempo`) and the shipped baseline
 (`rows`) were re-measured on fresh seeds with the fixed referee
-(`bots/layout_arena.js`). Every exploit in `bots/layouts/exploits/` was re-run on
+(`bots/archive/layout_arena.js`). Every exploit in `bots/archive/layouts/exploits/` was re-run on
 every layout, and every reachability checker was re-run too. I also measured two
 blends that I built as measurement-only prototypes.
 
@@ -19,30 +23,30 @@ up to y ≈ 40), then switch to setpieces for the rest of the climb.** I call th
 ## Setup
 
 - Bots: `legacy`, the `legacy:skill=1,legacy:skill=0.55` mix, and the newest blue
-  bot. That is **blue_g2**, frozen at md5 `ced130a7…` as
-  `scratchpad/judge/blue_g2_frozen.js`, because the other team is still editing it.
+  bot. That is **blue_g2**, frozen at md5 `ced130a7…` for the run (a private
+  copy, since the other team was still editing it).
   I ran blue on its own and mixed with legacy (`blue_g2,legacy`).
 - Referee: `stats`, 600 rounds at seed 777. Legacy was repeated at seed 2024, and
   all-blue at seed 31337 (300 rounds).
-- Runner: `sh bots/tools/judge_run.sh <out> <rounds> <seed> <botset>...`. Tables
-  come from `node bots/tools/judge_table.js ref|ex <out>`.
-- Exploits: `sh bots/tools/judge_exploits.sh <out> <rounds> <seed> <vs> [filter]`.
+- Runner: `sh bots/archive/tools/judge_run.sh <out> <rounds> <seed> <botset>...`. Tables
+  come from `node bots/archive/tools/judge_table.js ref|ex <out>`.
+- Exploits: `sh bots/archive/tools/judge_exploits.sh <out> <rounds> <seed> <vs> [filter]`.
   Settings were 500 rounds vs legacy (seed 4242), 400 rounds vs `legacy:skill=1`
   (seed 909) and 100 rounds vs blue_g2.
 - Skill:
   - Low-noise legacy skill: `node bots/tools/skill.js <L> --rounds 2000`.
   - Blue skill (new): blue_g2 vs `blue_g2:level=0.85`, 5v5, 1200 rounds over seeds
     500k, 700k and 800k, using `bots/tools/skill.js` and
-    `bots/tools/judge_skill.js --seed`.
+    `bots/archive/tools/judge_skill.js --seed`.
 - Blend prototypes:
-  - `bots/tools/judge_blend2.js` is tempo below `BLEND_Y0` with setpieces shifted on
+  - `bots/archive/tools/judge_blend2.js` is tempo below `BLEND_Y0` with setpieces shifted on
     top. It runs with `BLEND_Y0=28` and with `BLEND_Y0=40`. It `require`s both
     layouts, so it is a measurement prototype, not a shippable file.
-  - `bots/tools/judge_blend.js` is setpieces with tempo's THICKET added to the bag
+  - `bots/archive/tools/judge_blend.js` is setpieces with tempo's THICKET added to the bag
     as a 4th piece.
   - Load them with `layout_arena.js stats ../tools/judge_blend2`.
-- Raw output is in
-  `/private/tmp/claude-501/-Users-onlinedavid-code-appleroyale/4be0a926-7fec-48d5-ae2a-a027dd72b10b/scratchpad/judge/`.
+- Raw output was kept in a temporary folder and is gone; the tables below
+  are what remains.
 
 ## Ranked comparison
 

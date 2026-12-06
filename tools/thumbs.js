@@ -27,15 +27,11 @@
 // Chrome: the usual place on a Mac, or CHROME=/path/to/chrome.
 
 const fs = require("fs");
-const http = require("http");
-const os = require("os");
 const path = require("path");
-const { spawn } = require("child_process");
-const { tie } = require("./browser"); // (its Chrome gone with it, however it ends)
+const { sleep, serve, chrome, tab: newTab } = require("./browser"); // (its Chrome gone with it, however it ends)
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "assets/thumbs");
-const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const QUALITY = 80; // webp
 // The games' pictures: THUMB_W × THUMB_H (twice their size in the menus),
 // taken from a SHOT_W × SHOT_H window.
@@ -165,98 +161,25 @@ const POSES = {
 };
 const PICKER = 160; // the colour picker's apples, square
 
-// ─── A static server for the game ─────────────────────────────────────
+// ─── The page, served; Chrome (tools/browser.js) ─────────────────────
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".json": "application/json", ".wasm": "application/wasm" };
-
-function serve() {
-  const server = http.createServer((req, res) => {
-    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    fs.readFile(file.endsWith("/") ? path.join(file, "index.html") : file, (err, data) => {
-      if (err) return res.writeHead(404).end();
-      res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
-    });
-  });
-  return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server)));
-}
-
-// ─── Chrome ───────────────────────────────────────────────────────────
-
-async function chrome() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thumbs-"));
-  const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
-  tie(proc, dir);
-  const portFile = path.join(dir, "DevToolsActivePort");
-  for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
-    if (i > 100) throw new Error(`Chrome didn't start (${CHROME})`);
-    await sleep(100);
-  }
-  const [port, wsPath] = fs.readFileSync(portFile, "utf8").split("\n");
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-  await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
-  let next = 0;
-  const waiting = new Map();
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    const w = waiting.get(m.id);
-    if (!w) return;
-    waiting.delete(m.id);
-    if (m.error) w.j(new Error(m.error.message));
-    else w.r(m.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((r, j) => {
-      const id = ++next;
-      waiting.set(id, { r, j });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  return {
-    send,
-    close() {
-      ws.close();
-      proc.kill();
-      setTimeout(() => fs.rmSync(dir, { recursive: true, force: true }), 500);
-    },
-  };
-}
-
-// A fresh tab (its own storage: your colour red, no name) of w × h.
+// A fresh tab (its own storage: your colour red, no name) of w × h, on a
+// clear background.
 async function tab(browser, w, h) {
-  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank", newWindow: true, background: false });
-  const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
-  const send = (method, params) => browser.send(method, params, sessionId);
-  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-  await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
-  const run = async (expression) => {
-    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(`${expression}: ${exceptionDetails.exception?.description || exceptionDetails.text}`);
-    return result.value;
-  };
+  const t = await newTab(browser, "thumbs", { width: w, height: h });
+  await t.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
   return {
-    run,
-    async open(url) {
-      await send("Page.navigate", { url });
-      for (let i = 0; !(await run("document.readyState === 'complete'").catch(() => false)); i++) {
-        if (i > 300) throw new Error(`${url} didn't load`);
-        await sleep(100);
-      }
-    },
-    async until(expression, what) {
-      for (let i = 0; !(await run(expression)); i++) {
-        if (i > 600) throw new Error(`waited too long for ${what}`);
-        await sleep(100);
-      }
-    },
+    run: t.run,
+    open: t.open,
+    until: t.until,
     // The window's [x, y, width, height] as a webp `width` wide.
     async shot([x, y, cw, ch], width) {
-      const { data } = await send("Page.captureScreenshot", { format: "webp", quality: QUALITY, clip: { x, y, width: cw, height: ch, scale: width / cw } });
+      const { data } = await t.send("Page.captureScreenshot", { format: "webp", quality: QUALITY, clip: { x, y, width: cw, height: ch, scale: width / cw } });
       return Buffer.from(data, "base64");
     },
-    close: () => browser.send("Target.closeTarget", { targetId }),
+    close: () => browser.send("Target.closeTarget", { targetId: t.targetId }),
   };
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function save(name, data) {
   fs.writeFileSync(path.join(OUT, `${name}.webp`), data);

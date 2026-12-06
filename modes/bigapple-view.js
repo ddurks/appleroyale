@@ -10,7 +10,7 @@
   "use strict";
 
   const { Rules } = BigApple;
-  const { Round, DT, N, CEIL, BR, CR, Y, WAVE_H, pose, waveX, waveTimes, rollPath, apexOf, floorUnder, CORE } = Rules;
+  const { Round, N, CEIL, BR, CR, Y, WAVE_H, pose, waveX, waveTimes, rollPath, apexOf, floorUnder, CORE, ATTACK } = Rules;
   const { C } = CORE;
   const FOOT = C.APPLE_FOOT;
 
@@ -18,7 +18,6 @@
   const HOW_TO = "don't get squashed";
   const KEYS = "A/D move · Space hop, hold to jump higher";
   const GESTURES = () => `${Tilt.live ? "tilt" : "◀ ▶"} to move · tap to hop, hold to jump higher`; // on a touch screen (arena3d.js Stick)
-  const { GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
   // Seen nearly flat, as Branch Climber is (its camera's orthographic; this
   // one's narrow, so the shared shake and fall-in still work).
   const FOV = 0.4;
@@ -67,25 +66,39 @@
   // The telegraphs: a glow in its own red (its halo's; yellow is your
   // apple's glow), deepening as the moment nears.
   const SHADE = new BABYLON.Color3(1, 0.22, 0.16);
+  const CHARGE_AT = new V3(); // (where your charge ring goes, each frame's)
+  const NONE = []; // (nothing to show: never added to)
 
-  class BigAppleMode {
+  // A telegraph's mesh shown (`on`) this much, or not.
+  function show(mesh, on, alpha) {
+    mesh.setEnabled(on);
+    if (on) mesh.material.alpha = alpha;
+  }
+
+  // A telegraph's shade over the box from (x0, y0) to (x1, y1).
+  function box(mesh, x0, y0, x1, y1) {
+    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, Z_BACK);
+    mesh.scaling.set(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  }
+
+  // The top of the stage's row at `level`.
+  function topOf(S, level) {
+    for (const q of S) if (q.level === level) return q.top;
+  }
+
+  // The round, its coming and going and its status line: arena3d.js
+  // PartyMode's (its lobby the rules' own: their clock, below 0, counting in).
+  class BigAppleMode extends PartyMode {
     static async create(engine, canvas) {
       return initMode(new BigAppleMode(engine, canvas), "bigapple");
     }
 
     constructor(engine, canvas) {
-      this.engine = engine;
-      this.canvas = canvas;
-      Object.assign(this, makeScene(engine));
-      this.state = "lobby"; // lobby (the 3-2-1, everyone falling in) → play → over; left, once you've gone
-      this.camFx = new CamFx();
+      super(engine, canvas, N);
       // As Branch Climber's (royale.js): tilt (or ◀ ▶) to move, a finger
       // anywhere the button.
       this.stick = new Stick(canvas, { arrows: true });
-      this.clock = 0;
-      this.acc = 0;
       this.fallT = 0;
-      this.spots = Array.from({ length: N }, () => new V3());
     }
 
     async _init() {
@@ -400,36 +413,9 @@
 
     // ─── Rounds ──────────────────────────────────────────────────────
 
-    enter() {
-      this.active = true;
-      this.camFx.start();
-      document.getElementById("soloHud").textContent = "";
-      this._newRound();
-    }
-
     leave() {
-      this.active = false;
-      this.state = "left";
-      this.stick.enable(false);
-      showBanner("");
+      super.leave();
       chargeRing(null);
-      this._hud();
-      this.tags.update([]);
-    }
-
-    out(dt, f) {
-      this._update(dt);
-      this.camera.rotation.x -= INTRO_PITCH * fallEase(f);
-    }
-
-    frame(dt, over) {
-      this._update(dt);
-      this.scene.render();
-      over();
-    }
-
-    _again() {
-      if (this.active && this.state === "over" && this.overT > OVER_WAIT) this.onAgain ? this.onAgain() : this._newRound();
     }
 
     // A new round, counting in as everyone falls onto the bottom branch.
@@ -437,20 +423,13 @@
     // What to do, on the card (arena3d.js showBanner): for this screen,
     // and whatever steers it now.
     _how() {
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES() : KEYS}`;
+      return PARTY3D.how(NAME, HOW_TO, KEYS, GESTURES);
     }
 
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
-      const level = +store.get("appleRoyale.difficulty", "1");
-      this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
+      this._freshRound(Round, seed);
       this._buildBranches();
-      this.state = "lobby";
-      this.acc = 0;
       this.fallT = 0;
-      this.goT = 0;
-      this.overT = 0;
-      this.youOut = false;
       this.bossT = this.round.t;
       this.stick.enable(false);
       paintOffline(this.apples);
@@ -469,22 +448,33 @@
       this._hud();
     }
 
-    _hud() {
-      const el = document.getElementById("hud");
-      const left = this.round.left;
-      let text = "";
-      if (!this.active) text = "";
-      else if (this.online) text = this.online.status();
-      else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(-this.round.t))}`;
-      else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
-      if (el.textContent !== text) el.textContent = text;
+    // The lobby's seconds left: the rules' clock, counting up to 0.
+    _lobbyLeft() {
+      return -this.round.t;
     }
+
+    // The lobby's steps: the rules' own, no input till play.
+    _lobbyStep() {
+      this.round.step([]);
+    }
+
+    _start() {}
 
     // ─── A frame ─────────────────────────────────────────────────────
 
-    // Your stick for a step.
+    // Your stick for a step (online3d.js's input too).
     read() {
       return this.stick.read();
+    }
+
+    _input() {
+      const s = this.read();
+      return { x: s.x, z: s.y, button: s.button };
+    }
+
+    // Each apple's place before a step (drawn between steps).
+    _keep() {
+      for (const v of this.apples) (v.prevX = this.round.apples[v.i].x), (v.prevY = this.round.apples[v.i].y);
     }
 
     _update(dt) {
@@ -495,31 +485,16 @@
       const r = this.round;
       if (this.online) this.online.update(dt); // the server's round (online3d.js); it sets each view's px, py
       else if (this.state !== "left") {
-        this.acc += dt;
-        while (this.acc >= DT) {
-          this.acc -= DT;
-          const s = this.read();
-          for (const v of this.apples) (v.prevX = r.apples[v.i].x), (v.prevY = r.apples[v.i].y);
-          r.step(this.state === "play" ? [{ x: s.x, z: s.y, button: s.button }] : []);
-          this._events();
-        }
-        const f = this.acc / DT;
+        // Yours moves once it's down.
+        if (this.state === "lobby" && !this.stick.on && this.active && this._fall(0) === 0 && !this.youOut) this.stick.enable(true);
+        this._round(dt);
+        const f = this.acc / STEP_DT;
         for (const v of this.apples) {
           const a = r.apples[v.i];
           v.px = lerp(v.prevX, a.x, f);
           v.py = lerp(v.prevY, a.y, f) + this._fall(v.i);
         }
-        this.bossT = r.t + f * DT;
-        if (this.state === "lobby") {
-          if (!this.stick.on && this.active && this._fall(0) === 0 && !this.youOut) this.stick.enable(true);
-          if (this.active && !this.online) showBanner(-r.t > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
-          if (r.t >= 0) {
-            this.state = "play";
-            this.goT = GO_T;
-            if (this.active) showBanner("go!");
-          }
-        } else if (this.goT > 0 && (this.goT -= dt) <= 0 && this.active && this.state === "play") showBanner("");
-        if (this.state === "over") this.overT += dt;
+        this.bossT = r.t + f * STEP_DT;
       }
       for (const v of this.apples) this._drawApple(v, dt);
       this._drawBoss(dt);
@@ -527,9 +502,10 @@
       this._aim(dt);
       // Your charge (arena3d.js), round the middle of your apple's body.
       const me = this.apples[0];
-      chargeRing(this.active && !me.out ? r.apples[0] : null, this.camera, new V3(me.node.position.x, me.node.position.y + APPLE_BODY / 2, 0));
+      chargeRing(this.active && !me.out ? r.apples[0] : null, this.camera, CHARGE_AT.set(me.node.position.x, me.node.position.y + APPLE_BODY / 2, 0));
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y + APPLE_R, 0) : null)));
+      for (const v of this.apples) this.shown[v.i] = this.active && !v.out && v.node.position.y < CEIL ? this.spots[v.i].set(v.node.position.x, v.node.position.y + APPLE_R, 0) : null;
+      this.tags.update(this.shown);
     }
 
     // How high over its place apple i is drawn as the round counts in:
@@ -562,12 +538,7 @@
             this.stick.enable(false);
             this.camFx.jolt.start();
           }
-        } else if (e.type === "win") {
-          this.state = "over";
-          this.overT = 0;
-          this.stick.enable(false);
-          if (this.active && !this.online) showBanner(wonWords(e.i === 0 ? "you win" : `${NameTags.nameOf(e.i)} wins`));
-        }
+        } else if (e.type === "win") this._won(e.i);
       }
       r.events.length = 0;
     }
@@ -586,7 +557,7 @@
         v.squash.scaling.set(1.7, 0.15, 1.7);
         v.node.position.set(x, Math.max(floor, Math.min(y, v.node.position.y)), 0);
         if (v.flat > 0.5) {
-          this.burst.burst({ center: new V3(x, Math.max(floor, y) + 0.6, 0), colour: v.colour, ...PARTY3D.BURST });
+          this.burst.burst({ center: new V3(x, Math.max(floor, y) + 0.6, 0), colour: v.colour });
           v.out = true;
           v.node.setEnabled(false);
           v.shadow.setEnabled(false);
@@ -669,34 +640,28 @@
       const S = this.round.S;
       const s = t - at.t0;
       const over = this.round.over;
-      const show = (mesh, on, alpha) => {
-        mesh.setEnabled(on);
-        if (on) mesh.material.alpha = alpha;
-      };
-      // A shade over the box from (x0, y0) to (x1, y1).
-      const box = (mesh, x0, y0, x1, y1) => {
-        mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, Z_BACK);
-        mesh.scaling.set(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-      };
-      const pulse = (u) => (0.25 + 0.35 * u) * (0.8 + 0.2 * Math.sin(this.clock * (10 + 20 * u)));
+      const pulse = 0.25 + 0.35 * p.wind;
+      const pulsing = pulse * (0.8 + 0.2 * Math.sin(this.clock * (10 + 20 * p.wind)));
       // A pounce: a column down onto its mark, from where it hangs.
       const slam = at.kind === "slam" && s < at.tele + Rules.FALL && !over;
-      show(this.column, slam, pulse(p.wind));
-      show(this.mark, slam, 0.25 + 0.35 * p.wind);
+      show(this.column, slam, pulsing);
+      show(this.mark, slam, pulse);
       if (slam) {
         box(this.column, at.x1 - CR, Y(S, at.f1) - CR + 0.3, at.x1 + CR, apexOf(S, at) + BR);
         this.mark.position.set(at.x1, S[at.f1].top + 0.05, 0.4);
         this.mark.scaling.setAll((CR / 0.85) * (0.4 + 0.6 * p.wind));
       }
+      const plan = this._plan(S, at);
       // A roll: its way, along each branch (as high as it is) and down off
       // their ends, what's still to come of it.
-      const path = at.kind === "roll" && !over ? rollPath(S, at) : [];
+      const path = at.kind === "roll" && !over ? plan.path : NONE;
       const r = s - at.tele;
-      const ways = path.filter((q) => q.kind !== "pause" && q.t + q.d > r);
-      this.bands.forEach((mesh, k) => {
-        const q = ways[k];
-        show(mesh, !!q, r < 0 ? 0.1 + pulse(p.wind) : 0.35);
-        if (!q) return;
+      let j = 0;
+      for (const mesh of this.bands) {
+        while (j < path.length && (path[j].kind === "pause" || path[j].t + path[j].d <= r)) j++;
+        const q = path[j++];
+        show(mesh, !!q, r < 0 ? 0.1 + pulsing : 0.35);
+        if (!q) continue;
         if (q.kind === "roll") {
           const dir = Math.sign(q.x1 - q.x0);
           box(mesh, q.x0 - dir * BR, S[q.f].top, q.x1 + dir * BR, S[q.f].top + 2 * BR);
@@ -704,34 +669,45 @@
           const x1 = Math.max(-Rules.EDGE, Math.min(Rules.EDGE, q.x0 + q.vx * q.d));
           box(mesh, Math.min(q.x0, x1) - BR, S[q.f].top, Math.max(q.x0, x1) + BR, q.y0 + BR);
         }
-      });
+      }
       // A stomp: a strip along its row as high as its waves (and the next
       // row down's, through its branch, with the way down).
       const stomp = at.kind === "stomp" && s < at.tele + (at.n - 1) * Rules.STOMP_GAP + Rules.dropTime(S, at) + 0.2 && !over;
-      const rows = stomp ? [...new Set(waveTimes(S, at).map((w) => w.lv))] : [];
-      this.strips.forEach((mesh, k) => {
-        show(mesh, k < rows.length, pulse(p.wind));
-        if (k < rows.length) {
-          const top = S.find((q) => q.level === rows[k]).top;
-          box(mesh, -C.APPLE_X_LIMIT - 1, top - 0.2, C.APPLE_X_LIMIT + 1, top + WAVE_H + 0.5);
-        }
-      });
+      const tops = stomp ? plan.tops : NONE;
+      for (let k = 0; k < this.strips.length; k++) {
+        show(this.strips[k], k < tops.length, pulsing);
+        if (k < tops.length) box(this.strips[k], -C.APPLE_X_LIMIT - 1, tops[k] - 0.2, C.APPLE_X_LIMIT + 1, tops[k] + WAVE_H + 0.5);
+      }
       const through = stomp && at.f1 !== at.f0;
-      show(this.drop, through, pulse(p.wind));
+      show(this.drop, through, pulsing);
       if (through) box(this.drop, at.x0 - CR, Y(S, at.f1) - CR + 0.3, at.x0 + CR, Y(S, at.f0));
       // The waves on their way (at the same time as the Big Apple).
-      const waves = this.round.waves.filter((w) => t >= w.t0 && Math.abs(waveX(w, t)) < Rules.WAVE_END);
+      const waves = this.round.waves;
       const cam = this.camera.position;
-      this.waveMeshes.forEach((mesh, k) => {
-        const w = waves[k];
+      j = 0;
+      for (const mesh of this.waveMeshes) {
+        while (j < waves.length && !(t >= waves[j].t0 && Math.abs(waveX(waves[j], t)) < Rules.WAVE_END)) j++;
+        const w = waves[j++];
         mesh.setEnabled(!!w);
-        if (w) {
-          const z = w.lv ? -0.9 : FRONT - 1.4; // (in front of the apples, and of the grass they stand in, raised as it is)
-          mesh.position.set(waveX(w, t), S.find((q) => q.level === w.lv).top + 0.1 + (w.lv ? 0 : (cam.y * z) / cam.z), z);
-          const grow = Math.min(1, (t - w.t0) / 0.15);
-          mesh.scaling.set(grow, grow, grow);
-        }
-      });
+        if (!w) continue;
+        const z = w.lv ? -0.9 : FRONT - 1.4; // (in front of the apples, and of the grass they stand in, raised as it is)
+        mesh.position.set(waveX(w, t), topOf(S, w.lv) + 0.1 + (w.lv ? 0 : (cam.y * z) / cam.z), z);
+        const grow = Math.min(1, (t - w.t0) / 0.15);
+        mesh.scaling.set(grow, grow, grow);
+      }
+    }
+
+    // What the telegraph draws of attack `at` that stays the same while it
+    // lasts, worked out once (online, the attack is made again each frame:
+    // the same if its fields are): a roll's way, the tops of a stomp's rows.
+    _plan(S, at) {
+      let c = this.plan;
+      let same = !!c && c.S === S;
+      for (let k = 0; same && k < ATTACK.length; k++) same = c.at[ATTACK[k]] === at[ATTACK[k]];
+      if (same) return c;
+      const rows = at.kind === "stomp" ? [...new Set(waveTimes(S, at).map((w) => w.lv))] : [];
+      c = this.plan = { S, at: { ...at }, path: at.kind === "roll" ? rollPath(S, at) : NONE, tops: rows.map((lv) => topOf(S, lv)) };
+      return c;
     }
 
     // The camera: fixed, side on, back far enough to see the whole stage

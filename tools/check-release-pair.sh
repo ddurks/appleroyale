@@ -24,13 +24,15 @@ printf 'Page   %s\nServer %s\n' "$page_rev" "$server_rev"
 compare core.js "$vendor/core.js"
 compare bots/policies/blue_g4.js "$vendor/bot.js"
 compare wire.js worldserver/src/wire/wire.js
-compare modes/digest.js "$vendor/digest.js"
 
-# Use the same set as the server sync script: the rules required by its sims.
-imports=$(git -C "$server" grep -h -o "require('../vendor/[a-z0-9_]*\.js')" "$server_rev" -- 'worldserver/src/games/appleroyale/sims/*.ts')
-files=$(sed -E "s@.*vendor/([a-z0-9_]+\.js).*@\1@" <<< "$imports" | sort -u)
+# vendor/modes/ is the page's modes/ (the server's sync script): every file
+# there, and every one the sims require or the rules share (digest.js,
+# rules-util.js), must be the page's.
+imports=$(git -C "$server" grep -h -o "require('../vendor/modes/[a-z0-9_-]*\.js')" "$server_rev" -- 'worldserver/src/games/appleroyale/sims/*.ts' | sed -E "s@.*vendor/modes/([a-z0-9_-]+\.js).*@\1@")
+vendored=$(git -C "$server" ls-tree --name-only "$server_rev" "$vendor/modes/" | sed "s@.*/@@")
+files=$(printf '%s\n' digest.js rules-util.js $imports $vendored | grep . | sort -u)
 while IFS= read -r file; do
-  compare "modes/$file" "$vendor/$file"
+  compare "modes/$file" "$vendor/modes/$file"
 done <<< "$files"
 
 if ((failed)); then exit 1; fi

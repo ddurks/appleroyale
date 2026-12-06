@@ -13,6 +13,9 @@
 (function () {
   "use strict";
 
+  // Maths alike in every engine, and the dice (rules-util.js).
+  const { hypot, sin, cos, atan2, lerp, clamp, mulberry32 } = typeof module !== "undefined" && module.exports ? require("./rules-util.js") : window.RULES_UTIL;
+
   // ─── The rules ───────────────────────────────────────────────────────
   // The ground is x (right) and z (away from the camera); y is up. Fixed steps
   // of STEP seconds. A heading h is the way (cos h, sin h) in x and z.
@@ -71,9 +74,7 @@
   const GW = Math.ceil((2 * AX) / CELL) + 2;
   const GH = Math.ceil((2 * AZ) / CELL) + 2;
 
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const wrap = (a) => atan2(sin(a), cos(a));
   const QUARTER = Math.PI / 2;
   function heading(x, z) {
     if (Math.abs(x) >= Math.abs(z)) return x < 0 ? Math.PI : 0;
@@ -81,16 +82,6 @@
   }
 
   const smooth = (f) => f * f * (3 - 2 * f);
-
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   // How far p is from the piece a → b, squared.
   function dist2(px, pz, ax, az, bx, bz) {
@@ -127,9 +118,9 @@
       this.apples = [];
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-        const sx = START * AX * Math.cos(a);
-        const sz = START * AZ * Math.sin(a);
-        const h = heading(-Math.sin(a), Math.cos(a));
+        const sx = START * AX * cos(a);
+        const sz = START * AZ * sin(a);
+        const h = heading(-sin(a), cos(a));
         this.apples.push({
           x: sx,
           z: sz,
@@ -239,7 +230,7 @@
           continue;
         }
         const inp = inputs[i] || { x: 0, z: 0 };
-        const k = Math.min(1, Math.hypot(inp.x, inp.z));
+        const k = Math.min(1, hypot(inp.x, inp.z));
         const h = heading(inp.x, inp.z);
         const xAxis = h % Math.PI === 0;
         const wx = k > 0.2 && xAxis ? inp.x * WALK : 0;
@@ -251,7 +242,7 @@
         }
         const ex = wx - a.vx;
         const ez = wz - a.vz;
-        const e = Math.hypot(ex, ez);
+        const e = hypot(ex, ez);
         const acc = WALK_ACCEL * STEP;
         if (e > acc) {
           a.vx += (ex / e) * acc;
@@ -280,7 +271,7 @@
     // it's first steered or hopped), laying nothing, the edge holding it in.
     warmup(i, inp) {
       const a = this.apples[i];
-      if (!a.dist && Math.hypot(inp.x, inp.z) <= 0.3 && !inp.hop) return;
+      if (!a.dist && hypot(inp.x, inp.z) <= 0.3 && !inp.hop) return;
       this._move(i, inp);
       a.laying = false;
       this._keep(a);
@@ -307,7 +298,7 @@
       const a = this.apples[i];
       inp = inp || { x: 0, z: 0, hop: false };
       const v = this.speed;
-      if (Math.hypot(inp.x, inp.z) > 0.3) {
+      if (hypot(inp.x, inp.z) > 0.3) {
         const h = heading(inp.x, inp.z);
         if ((h - a.h) % Math.PI !== 0) {
           // End the current piece at the corner before laying along the new axis.
@@ -323,8 +314,8 @@
       a.held = !!inp.hop;
       if (a.wait > 0) a.wait -= STEP;
       const d = v * STEP;
-      a.vx = a.h % Math.PI === 0 ? Math.cos(a.h) * v : 0;
-      a.vz = a.h % Math.PI === 0 ? 0 : Math.sin(a.h) * v;
+      a.vx = a.h % Math.PI === 0 ? cos(a.h) * v : 0;
+      a.vz = a.h % Math.PI === 0 ? 0 : sin(a.h) * v;
       a.x += a.vx * STEP;
       a.z += a.vz * STEP;
       a.dist += d;
@@ -349,7 +340,7 @@
         a.lz = a.z;
         a.fresh = true; // its next piece starts a new length of vine
       } else if (a.laying) {
-        const len = Math.hypot(a.x - a.lx, a.z - a.lz);
+        const len = hypot(a.x - a.lx, a.z - a.lz);
         if (!lay) {
           if (len > 0.05) this._lay(i);
           a.laying = false;
@@ -455,7 +446,7 @@
           if (j === i || !b.alive || b.hop > 0) continue;
           const dx = b.x - a.x;
           const dz = b.z - a.z;
-          if (dx * dx + dz * dz < MEET * MEET && dx * Math.cos(a.h) + dz * Math.sin(a.h) > 0) {
+          if (dx * dx + dz * dz < MEET * MEET && dx * cos(a.h) + dz * sin(a.h) > 0) {
             outs.push([i, "apple", j]);
             break;
           }
@@ -468,7 +459,7 @@
         a.place = before; // those going out together share a place
         a.cause = cause;
         a.by = by;
-        if (a.laying && Math.hypot(a.x - a.lx, a.z - a.lz) > 0.05) this._lay(i); // its vine up to where it stopped
+        if (a.laying && hypot(a.x - a.lx, a.z - a.lz) > 0.05) this._lay(i); // its vine up to where it stopped
         a.laying = false;
         this.alive--;
         this.events.push({ type: "out", i, cause, by });
@@ -517,7 +508,7 @@
       }
       const hop = this.hop;
       this.hop = false;
-      return { x: Math.cos(this.aim), z: Math.sin(this.aim), hop };
+      return { x: cos(this.aim), z: sin(this.aim), hop };
     }
 
     // Whether (x, z) is somewhere it'd be out, t seconds from now.
@@ -541,8 +532,8 @@
     // How long steering for heading `aim` from (x, z, h) stays clear (up to
     // `ahead`), and where it ends.
     _run(x, z, aim, ahead, v, t0 = 0) {
-      const dx = Math.cos(aim) * v * DT;
-      const dz = Math.sin(aim) * v * DT;
+      const dx = cos(aim) * v * DT;
+      const dz = sin(aim) * v * DT;
       let t = 0;
       while (t < ahead) {
         x += dx;
@@ -590,7 +581,7 @@
         // And away from the others, heading where they are.
         for (const b of r.apples) {
           if (b === a || !b.alive) continue;
-          const d = Math.hypot(b.x + b.vx * lv.ahead - run.x, b.z + b.vz * lv.ahead - run.z);
+          const d = hypot(b.x + b.vx * lv.ahead - run.x, b.z + b.vz * lv.ahead - run.z);
           score -= (lv.crowd * Math.max(0, CROWD - d)) / CROWD;
         }
         if (!best || score > best.score) best = { score, aim, t: run.t };
@@ -598,8 +589,8 @@
       this.aim = best.aim;
       // Boxed in: hop straight over the obstacle if there's room to land.
       if (best.t < 0.45 && a.wait <= 0 && a.hop <= 0 && this.rng() < lv.hop) {
-        const x = a.x + Math.cos(best.aim) * v * (HOP_T + 0.1);
-        const z = a.z + Math.sin(best.aim) * v * (HOP_T + 0.1);
+        const x = a.x + cos(best.aim) * v * (HOP_T + 0.1);
+        const z = a.z + sin(best.aim) * v * (HOP_T + 0.1);
         this.hop = !this._blocked(x, z, HOP_T) && this._run(x, z, best.aim, 0.4, v, HOP_T).t >= 0.4;
       }
     }
@@ -683,7 +674,7 @@
       for (let n = 7, k = k0; n < row.length; n += 2, k++) {
         const [bx, bz] = [x + row[n], z + row[n + 1]];
         // (Each was laid the step its apple had gone that much farther.)
-        const to = arc + Math.hypot(row[n], row[n + 1]) / 100;
+        const to = arc + hypot(row[n], row[n + 1]) / 100;
         while (k > k0 && Math.abs(this.gone(step + 1) - to) < Math.abs(this.gone(step) - to)) step++;
         arc = this.gone(step);
         if (k === this.have[i]) {
@@ -723,7 +714,7 @@
   // What m3 brings of yours, by index: the server's list (vine-online.js).
   const ME = ["x", "z", "y", "vx", "vz", "h", "hop", "wait", "held", "dist", "run", "gap", "laying", "lx", "lz", "fresh"];
 
-  const RULES = { STEP, N, BODY_R, AX, AZ, EDGE, FINAL_SCALE, HIT, VINE_R, SEG, HOP_T, HOP_H, HOP_WAIT, COUNTDOWN, GATHER, Round, Bot, LEVELS, outside, mulberry32, vineLengths, vineRow, Rows, fingerprint, ME };
-  if (typeof module !== "undefined" && module.exports) module.exports = RULES;
-  else window.VineLine = { Rules: RULES };
+  const Rules = { STEP, N, BODY_R, AX, AZ, EDGE, FINAL_SCALE, HIT, VINE_R, SEG, HOP_T, HOP_H, HOP_WAIT, COUNTDOWN, GATHER, Round, Bot, LEVELS, outside, mulberry32, vineLengths, vineRow, Rows, fingerprint, ME };
+  if (typeof module !== "undefined" && module.exports) module.exports = Rules;
+  else window.VineLine = { Rules };
 })();

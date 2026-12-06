@@ -4,8 +4,8 @@
 //   node bots/tools/skill.js <layout>... [--rounds 2000] [--strong legacy:skill=1] [--weak legacy:skill=0.55]
 "use strict";
 const path = require("path");
-const { runRound } = require("../sim");
-const { loadPolicy } = require("../arena");
+const { runRound } = require("../../sim");
+const { loadPolicy } = require("../../arena");
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : d; };
 const names = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--")));
@@ -14,7 +14,8 @@ const SEED0 = +flag("seed", 500000);
 const strong = loadPolicy(flag("strong", "legacy:skill=1"));
 const weak = loadPolicy(flag("weak", "legacy:skill=0.55"));
 for (const name of names) {
-  const layout = require(path.resolve(__dirname, "..", "layouts", name + ".js"));
+  const here = path.resolve(__dirname, "..", "layouts", name + ".js"); // (archived; rows.js is in bots/layouts)
+  const layout = require(require("fs").existsSync(here) ? here : path.resolve(__dirname, "../../layouts", name + ".js"));
   let w = 0, t = 0;
   for (let r = 0; r < N; r++) {
     const swap = r % 2 === 1;

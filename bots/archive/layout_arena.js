@@ -2,19 +2,20 @@
 // Branch-layout referee. Fixed scoring so layout designers can't grade
 // their own homework.
 //
-//   node bots/layout_arena.js stats <layout> [--bots legacy,legacy:skill=1] [--rounds 300] [--seed 1]
+//   node bots/archive/layout_arena.js stats <layout> [--bots legacy,legacy:skill=1] [--rounds 300] [--seed 1]
 //       Plays rounds on bots/layouts/<layout>.js with the 10 seats cycling
 //       through --bots. Reports pacing and interaction metrics plus a
 //       skill-expression check (strong vs weak legacy bots, 5v5).
-//   node bots/layout_arena.js field <layout> <policy> [--vs legacy] [--rounds 300]
+//   node bots/archive/layout_arena.js field <layout> <policy> [--vs legacy] [--rounds 300]
 //       1 policy among 9 --vs on this layout (exploit check; chance = 10%).
-//   node bots/layout_arena.js compare <layoutA> <layoutB> ... [--bots ...]
+//   node bots/archive/layout_arena.js compare <layoutA> <layoutB> ... [--bots ...]
 //       stats for several layouts side by side (compact).
 
 "use strict";
+const fs = require("fs");
 const path = require("path");
-const { runRound, C } = require("./sim");
-const { loadPolicy } = require("./arena");
+const { runRound, C } = require("../sim");
+const { loadPolicy } = require("../arena");
 
 function parseArgs(argv) {
   const pos = [];
@@ -26,8 +27,11 @@ function parseArgs(argv) {
   return { pos, flags };
 }
 
+// (Archived: the rejected layouts are in ./layouts, the shipped rows.js
+// in ../layouts.)
 function loadLayout(name) {
-  const file = path.resolve(__dirname, "layouts", name + ".js");
+  const here = path.resolve(__dirname, "layouts", name + ".js");
+  const file = fs.existsSync(here) ? here : path.resolve(__dirname, "../layouts", name + ".js");
   delete require.cache[file];
   return require(file);
 }

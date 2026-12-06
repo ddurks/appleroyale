@@ -19,21 +19,7 @@
   // about them, and the bump, comes with a snapshot). So yours doesn't roll
   // through an apple before it's put back.
   function touch(r, me) {
-    for (const o of r.apples) {
-      if (o === me || o.state !== "roll") continue;
-      let nx = me.x - o.x, nz = me.z - o.z;
-      const d = Math.hypot(nx, nz);
-      if (d >= 2 * R || d === 0) continue;
-      nx /= d;
-      nz /= d;
-      me.x = o.x + nx * 2 * R;
-      me.z = o.z + nz * 2 * R;
-      const closing = (o.vx - me.vx) * nx + (o.vz - me.vz) * nz;
-      if (closing <= 0) continue;
-      const j = ((1 + BUMP_E) * closing) / 2;
-      me.vx += j * nx;
-      me.vz += j * nz;
-    }
+    for (const o of r.apples) if (o !== me && o.state === "roll") RULES_UTIL.collideOne(me, o, 2 * R, BUMP_E);
   }
 
   const online = {
@@ -58,11 +44,9 @@
     mirror(d, s0, s1, f) {
       const m = d.mode;
       const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
+      d.mirrorRound(s0, s1, f);
       const t0 = s0.pt || s1.pt, t1 = s1.pt;
       if (t1) [r.tilt.x, r.tilt.z, r.tilt.vx, r.tilt.vz] = [0, 1, 2, 3].map((n) => lerp(t0[n], t1[n], f));
-      r.over = s1.ph === "over";
-      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
       const predicting = d.predicting();
       r.apples.forEach((a, L) => {
         const S = d.seat(L);
@@ -82,24 +66,12 @@
         a.alive = a.state === "roll";
       });
       r.left = r.apples.filter((a) => a.alive).length;
-      // The game's state: lobby (online, the round's 3-2-1, everyone
-      // dropping in) → play → over (its win event says over; this, if that
-      // was missed). Its lobby clock only times the drop-in.
-      m.lobbyT -= d.dt;
-      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
-      else if (s1.ph === "over" && m.state !== "over") {
-        m.state = "over";
-        m.overT = 0;
-      }
+      m.lobbyT -= d.dt; // (online, it only times the drop-in)
+      d.mirrorState(s1);
     },
 
-    // The events queued (the server's), shown; and yours moves once it's
-    // dropped in.
-    flush(d) {
-      const m = d.mode;
-      m._events();
-      if (m.active && !m.stick.on && !m.youOut && m.apples[0].drop.landed && d.phase !== "over") m.stick.enable(true);
-    },
+    // Yours rolls once it's dropped in.
+    ready: (d) => d.mode.apples[0].drop.landed,
   };
 
   PARTY3D.add({ id: "balance", name: NAME, Mode, Rules, online });

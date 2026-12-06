@@ -32,11 +32,23 @@
     SIDE_BOUNCE_SPEED: 5.5,
     BOUNCE_DECAY: 6, // exp decay of side-bounce knockback
 
+    // Jumping: a press just after leaving a branch (within COYOTE) still
+    // jumps, held for JUMP_BUFFER; the jump leaves after a JUMP_WINDUP.
+    JUMP_BUFFER: 0.15,
+    COYOTE: 0.1,
+    JUMP_WINDUP: 0.08,
+    // Landing on a branch coming down: feet no more than LAND_SLACK under
+    // its top the step before, and now under LAND_SNAP over it.
+    LAND_SLACK: 0.02,
+    LAND_SNAP: 0.25,
+
     // Ground-pound (press in mid-air): brief hang, then a straight-down slam.
     POUND_HANG: 0.1,
     POUND_SPEED: 18,
     POUND_PUSH_DOWN: 14, // a pound-stomp knocks the victim down harder
     POUND_BOUNCE: 16.5, // ...and springs the pounder higher
+    POUND_STRETCH: -0.3, // stretched tall while slamming (a squish)
+    POUND_LAND_SQUISH: 0.4, // a pound's landing thud
 
     // Squash & stretch: damped spring on the apple's scale (0 = rest, 1 =
     // pancake). It shapes the collision hull, so it's part of the rules.
@@ -217,7 +229,7 @@
           this.charging = true;
           this.charge = 0;
         } else if (this.coyote > 0) {
-          this.jumpBuffer = 0.15;
+          this.jumpBuffer = C.JUMP_BUFFER;
         } else {
           pound = true;
         }
@@ -225,13 +237,13 @@
       if (!live) this.charging = false;
 
       // ── Jump (buffered + coyote + tiny wind-up) ──
-      if (this.grounded) this.coyote = 0.1;
+      if (this.grounded) this.coyote = C.COYOTE;
       else this.coyote -= dt;
       if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
 
       const canJump = this.grounded || this.coyote > 0;
       if (this.jumpBuffer > 0 && canJump && this.jumpWindup <= 0) {
-        this.jumpWindup = 0.08;
+        this.jumpWindup = C.JUMP_WINDUP;
         this.jumpBuffer = 0;
         this.coyote = 0;
         this._pendingJump = C.JUMP_IMPULSE;
@@ -283,7 +295,7 @@
           this.vy = 0;
         } else {
           this.vy = -C.POUND_SPEED;
-          this.squish = -0.3; // stretched tall while slamming
+          this.squish = C.POUND_STRETCH;
           this.squishV = 0;
         }
       }
@@ -313,7 +325,7 @@
         for (const b of round.branches) {
           if (b.dead || b === this.passBranch || nx < b.x - b.w / 2 || nx > b.x + b.w / 2) continue;
           const top = b.y + C.BRANCH_HALF_THICK;
-          if (prevFoot >= top - 0.02 && foot <= top + 0.25) {
+          if (prevFoot >= top - C.LAND_SLACK && foot <= top + C.LAND_SNAP) {
             if (landTop === null || top > landTop) {
               landTop = top;
               this.standingBranch = b;
@@ -337,7 +349,7 @@
         this.grounded = true;
         if (this.pounding) {
           this.pounding = false;
-          this.squash(0.4); // landing thud
+          this.squash(C.POUND_LAND_SQUISH);
         } else if (impact > 1) {
           this.squash(Math.min(C.LAND_SQUISH_MAX, impact * C.LAND_SQUISH_PER_SPEED));
         }
@@ -623,10 +635,9 @@
     // this round's phase, scroll and branches in line with a server snapshot
     // ({ phase, scrollY, scrollSpeed, roundTime, countdown, transT, winner }),
     // making the same structural changes the server made on the way, so
-    // branches (and their ids) match. The caller sets the apples.
+    // branches (and their ids) match. The caller sets the apples. (Its
+    // lobby goes straight to the countdown: no carry-up is built.)
     mirror(s) {
-      if (this.phase === "lobby" && s.phase !== "lobby") this.beginTransition();
-      if (this.phase === "transition" && s.phase !== "transition") this._finishTransition([]);
       this.phase = s.phase;
       this.scrollY = s.scrollY;
       this.scrollSpeed = s.scrollSpeed;

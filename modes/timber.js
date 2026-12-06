@@ -12,6 +12,9 @@
 (function () {
   "use strict";
 
+  // Maths alike in every engine, and the dice (rules-util.js).
+  const { hypot, exp, sin, cos, atan2, acos, lerp, clamp, mulberry32 } = typeof module !== "undefined" && module.exports ? require("./rules-util.js") : window.RULES_UTIL;
+
   // ─── The rules ───────────────────────────────────────────────────────
   // The ground is x (right) and z (away from the camera); y is up. Fixed steps
   // of STEP seconds.
@@ -85,18 +88,6 @@
   const SPAWN_R = 4.5 * K;
   const COUNTDOWN = 3;
 
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   // How far p (x, z) is inside capsule seg along d from foot b (negative:
   // inside), and its distance along.
@@ -104,7 +95,7 @@
     const rx = px - bx;
     const rz = pz - bz;
     const s = clamp(rx * dx + rz * dz, seg.s0, seg.s1);
-    return Math.hypot(rx - s * dx, rz - s * dz) - seg.r;
+    return hypot(rx - s * dx, rz - s * dz) - seg.r;
   }
 
   // How far p is from a fallen tree's shadow (negative: under it).
@@ -128,8 +119,8 @@
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
         this.apples.push({
-          x: SPAWN_R * Math.cos(a),
-          z: SPAWN_R * Math.sin(a),
+          x: SPAWN_R * cos(a),
+          z: SPAWN_R * sin(a),
           y: 0,
           vx: 0,
           vz: 0,
@@ -152,7 +143,7 @@
       for (let i = 0; i < SPOTS; i++) {
         // Round the ring but for the open arc nearest the camera (−z).
         const a = -Math.PI / 2 + OPEN + ((2 * Math.PI - 2 * OPEN) * (i + 0.5)) / SPOTS;
-        this.trees.push({ a, bx: RING_R * Math.cos(a), bz: RING_R * Math.sin(a), state: "stand", t: 0, dx: 0, dz: 0, warn: 0, roll: false });
+        this.trees.push({ a, bx: RING_R * cos(a), bz: RING_R * sin(a), state: "stand", t: 0, dx: 0, dz: 0, warn: 0, roll: false });
       }
       this.logs = [];
       this.next = GRACE; // till the next wave
@@ -202,13 +193,13 @@
         if (a.stun > 0) a.stun -= STEP;
         const can = a.stun <= 0;
         // Steering: towards the wanted speed, slowly in the air.
-        const k = Math.min(1, Math.hypot(inp.x, inp.z));
+        const k = Math.min(1, hypot(inp.x, inp.z));
         const wx = can ? inp.x * SPEED : 0;
         const wz = can ? inp.z * SPEED : 0;
         const acc = (a.grounded ? ACCEL : AIR_ACCEL) * STEP;
         const ex = wx - a.vx;
         const ez = wz - a.vz;
-        const e = Math.hypot(ex, ez);
+        const e = hypot(ex, ez);
         if (e > acc) {
           a.vx += (ex / e) * acc;
           a.vz += (ez / e) * acc;
@@ -241,12 +232,12 @@
             a.grounded = true;
           }
         }
-        const kd = Math.exp(-KNOCK_DECAY * STEP);
+        const kd = exp(-KNOCK_DECAY * STEP);
         a.kx *= kd;
         a.kz *= kd;
         a.x += (a.vx + a.kx) * STEP;
         a.z += (a.vz + a.kz) * STEP;
-        const d = Math.hypot(a.x, a.z);
+        const d = hypot(a.x, a.z);
         const max = CLEAR_R - BODY_R;
         if (d > max) {
           const nx = a.x / d;
@@ -279,7 +270,7 @@
           if (!b.alive) continue;
           const dx = b.x - a.x;
           const dz = b.z - a.z;
-          const d = Math.hypot(dx, dz);
+          const d = hypot(dx, dz);
           if (d >= 2 * BODY_R || d < 1e-6) continue;
           const [top, low] = a.y > b.y ? [a, b] : [b, a];
           if (top.y - low.y > 1.0) {
@@ -375,7 +366,7 @@
           const s = clamp(rx * t.dx + rz * t.dz, seg.s0, seg.s1);
           const ox = rx - s * t.dx;
           const oz = rz - s * t.dz;
-          const d = Math.hypot(ox, oz);
+          const d = hypot(ox, oz);
           const min = seg.r + BODY_R * 0.8;
           if (d < min && d > 1e-6) {
             a.x += (ox / d) * (min - d);
@@ -435,20 +426,20 @@
           const t = this.trees[i];
           const rx = a.x - t.bx;
           const rz = a.z - t.bz;
-          const d = Math.hypot(rx, rz);
-          const off = Math.acos(clamp(-(rx * t.bx + rz * t.bz) / (d * RING_R), -1, 1));
+          const d = hypot(rx, rz);
+          const off = acos(clamp(-(rx * t.bx + rz * t.bz) / (d * RING_R), -1, 1));
           return d < CANOPY.s1 + CANOPY.r * 0.5 && off <= AIM_AT;
         });
         if (!can.length) continue;
         const i = can[Math.floor(this.rng() * can.length)];
         const t = this.trees[i];
-        const ang = Math.atan2(a.z - t.bz, a.x - t.bx) + (this.rng() - 0.5) * 0.3;
-        return { i, dx: Math.cos(ang), dz: Math.sin(ang), target };
+        const ang = atan2(a.z - t.bz, a.x - t.bx) + (this.rng() - 0.5) * 0.3;
+        return { i, dx: cos(ang), dz: sin(ang), target };
       }
       const i = stand[Math.floor(this.rng() * stand.length)];
       const t = this.trees[i];
-      const ang = Math.atan2(-t.bz, -t.bx) + (2 * this.rng() - 1) * aim;
-      return { i, dx: Math.cos(ang), dz: Math.sin(ang), target: -1 };
+      const ang = atan2(-t.bz, -t.bx) + (2 * this.rng() - 1) * aim;
+      return { i, dx: cos(ang), dz: sin(ang), target: -1 };
     }
 
     // Whether, with these trees (and those already shaking) coming down,
@@ -468,7 +459,7 @@
         for (let gx = 0; gx < w; gx++) {
           const x = (gx - m) * CELL;
           const z = (gz - m) * CELL;
-          if (Math.hypot(x, z) > max) continue;
+          if (hypot(x, z) > max) continue;
           const c = gz * w + gx;
           inside[c] = 1;
           if (all.every((t) => shade(x, z, t) >= UNDER + 0.1)) {
@@ -541,7 +532,7 @@
             if (Math.abs(ahead) < LOG.r + LOG.hit && Math.abs(along) < log.half + 0.3) this._out(j, before, "log");
           }
         }
-        if (Math.hypot(log.x, log.z) > CLEAR_R + log.half + 1) {
+        if (hypot(log.x, log.z) > CLEAR_R + log.half + 1) {
           this.logs.splice(this.logs.indexOf(log), 1);
           this.events.push({ type: "logGone", log });
         }
@@ -631,7 +622,7 @@
       }
       let x = this.tx - a.x;
       let z = this.tz - a.z;
-      const d = Math.hypot(x, z);
+      const d = hypot(x, z);
       const k = d < 0.15 * K ? 0 : Math.min(1, d / (0.8 * K)) / d;
       return { x: x * k, z: z * k, jump };
     }
@@ -642,7 +633,7 @@
         if (b === a || !b.alive) continue;
         const ox = a.x - b.x;
         const oz = a.z - b.z;
-        const d = Math.hypot(ox, oz);
+        const d = hypot(ox, oz);
         if (d > 2.4 * K || d < 1e-6) continue;
         if (((b.vx + b.kx) * ox + (b.vz + b.kz) * oz) / d > 0.6 * SPEED) return { x: -ox / d, z: -oz / d };
       }
@@ -657,7 +648,7 @@
         if (b === a || !b.alive || b.y > 0.3) continue;
         const ux = b.x - a.x;
         const uz = b.z - a.z;
-        const d = Math.hypot(ux, uz);
+        const d = hypot(ux, uz);
         if (d > 4 * K || d < 1e-6) continue;
         for (const t of seen) {
           const out = shade(b.x, b.z, t) - UNDER;
@@ -669,14 +660,14 @@
           const e = 0.05 * K;
           let gx = shade(b.x - e, b.z, t) - shade(b.x + e, b.z, t);
           let gz = shade(b.x, b.z - e, t) - shade(b.x, b.z + e, t);
-          const g = Math.hypot(gx, gz);
+          const g = hypot(gx, gz);
           if (g < 1e-6) continue;
           gx /= g;
           gz /= g;
           if ((ux * gx + uz * gz) / d > 0.6) return { x: ux / d, z: uz / d };
           const sx = b.x - gx * 1.6 * K;
           const sz = b.z - gz * 1.6 * K;
-          const to = Math.hypot(sx - a.x, sz - a.z);
+          const to = hypot(sx - a.x, sz - a.z);
           if (to > 1e-6 && safe(sx, sz, 0.6 * K) && to / SPEED < left - 0.4) return { x: (sx - a.x) / to, z: (sz - a.z) / to };
         }
       }
@@ -695,13 +686,13 @@
       if (!this.home || r.t > this.homeT) {
         const ang = this.rng() * 2 * Math.PI;
         const rad = (0.3 + 0.5 * this.rng()) * max;
-        this.home = { x: rad * Math.cos(ang), z: rad * Math.sin(ang) };
+        this.home = { x: rad * cos(ang), z: rad * sin(ang) };
         this.homeT = r.t + lv.roam * (1 + 1.5 * this.rng());
       }
       const danger = (x, z) => {
         let c = 0;
         // Farther from a shadow's edge with another apple by, that could shove it in.
-        const near = lv.wary && r.apples.some((b, j) => j !== this.i && b.alive && Math.hypot(b.x - x, b.z - z) < 2.5 * K);
+        const near = lv.wary && r.apples.some((b, j) => j !== this.i && b.alive && hypot(b.x - x, b.z - z) < 2.5 * K);
         const m = lv.margin + (near ? lv.wary : 0);
         for (const t of seen) {
           const s = shade(x, z, t) - UNDER - m;
@@ -721,7 +712,7 @@
         for (let j = 0; j < r.apples.length; j++) {
           const b = r.apples[j];
           if (j === this.i || !b.alive) continue;
-          c += Math.max(0, (2.5 * K - Math.hypot(b.x - x, b.z - z)) / K);
+          c += Math.max(0, (2.5 * K - hypot(b.x - x, b.z - z)) / K);
         }
         return lv.crowd * c;
       };
@@ -729,14 +720,14 @@
       let best = null;
       let bestC = Infinity;
       const tryAt = (x, z) => {
-        const d = Math.hypot(x, z);
+        const d = hypot(x, z);
         if (d > max) {
           x *= max / d;
           z *= max / d;
         }
-        const travel = Math.hypot(x - a.x, z - a.z) / K;
+        const travel = hypot(x - a.x, z - a.z) / K;
         let c = danger(x, z) + crowd(x, z) + (here > 0 ? 1.5 : 0.25) * travel;
-        if (!here) c += (0.15 * Math.hypot(x - this.home.x, z - this.home.z)) / K;
+        if (!here) c += (0.15 * hypot(x - this.home.x, z - this.home.z)) / K;
         if (c < bestC) {
           bestC = c;
           best = [x, z];
@@ -747,11 +738,27 @@
       for (const rad of [0.8 * K, 1.6 * K, 2.6 * K, 3.8 * K, 5.2 * K]) {
         for (let k = 0; k < 12; k++) {
           const ang = ((k + this.rng()) / 12) * 2 * Math.PI;
-          tryAt(a.x + rad * Math.cos(ang), a.z + rad * Math.sin(ang));
+          tryAt(a.x + rad * cos(ang), a.z + rad * sin(ang));
         }
       }
       [this.tx, this.tz] = best;
     }
+  }
+
+  // The round modes/digest.js plays for this game's rules fingerprint (the
+  // page's and the server's must match to play online): ten apples played
+  // by its made-up pads, moved on a step by press(), each step's outcome
+  // mixed in.
+  function fingerprint({ mix, press, pads }) {
+    const round = new Round(12345, N, 2);
+    for (let k = 0; k < 60 * 30 && round.phase !== "over"; k++) {
+      press();
+      round.step(pads.map((p) => ({ x: p.x, z: p.z, jump: p.b })));
+      for (const a of round.apples) mix(a.x), mix(a.z), mix(a.y), mix(a.alive);
+      for (const t of round.trees) mix(t.state);
+      mix(round.logs.length);
+    }
+    mix(round.winner);
   }
 
   // Online, the server's lists (drawvidverse's games/appleroyale/sims/timber.ts),
@@ -759,7 +766,7 @@
   const TREE_STATES = ["stand", "shake", "fall", "down", "sink", "gone", "grow"];
   const ME = ["x", "z", "y", "vx", "vz", "vy", "kx", "kz", "fx", "fz", "stun", "want", "held", "grounded"];
 
-  const RULES = { STEP, N, BODY_R, CLEAR_R, RING_R, SPOTS, TRUNK, CANOPY, LOG, FALL_T, LIE_T, SINK_T, GROW_T, COUNTDOWN, UNDER, Round, Bot, LEVELS, shade, mulberry32, K, TREE_SCALE, TREE_STATES, ME };
-  if (typeof module !== "undefined" && module.exports) module.exports = RULES;
-  else window.Timber = { Rules: RULES };
+  const Rules = { STEP, N, BODY_R, CLEAR_R, RING_R, SPOTS, TRUNK, CANOPY, LOG, FALL_T, LIE_T, SINK_T, GROW_T, COUNTDOWN, UNDER, Round, Bot, LEVELS, shade, mulberry32, fingerprint, K, TREE_SCALE, TREE_STATES, ME };
+  if (typeof module !== "undefined" && module.exports) module.exports = Rules;
+  else window.Timber = { Rules };
 })();

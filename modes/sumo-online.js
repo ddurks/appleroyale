@@ -85,11 +85,7 @@
       const you = m.apples[0];
       m.apples.forEach((v, L) => {
         if (L === 0 || !r.apples[L].alive) return;
-        const dx = you.px - v.px, dz = you.pz - v.pz;
-        const dist = Math.hypot(dx, dz);
-        if (dist >= 2 * R || dist === 0) return;
-        you.px = v.px + (dx / dist) * 2 * R;
-        you.pz = v.pz + (dz / dist) * 2 * R;
+        if (!RULES_UTIL.collideOne(you, v, 2 * R, null, "px", "pz")) return;
         if (m.lunging && !m.lunging.hit) {
           m.lunging.hit = true;
           m.touched = { j: L, t: performance.now() / 1000 };
@@ -101,10 +97,8 @@
     mirror(d, s0, s1, f) {
       const m = d.mode;
       const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
+      d.mirrorRound(s0, s1, f);
       r._stump(); // its cracks: the server's, by the clock
-      r.over = s1.ph === "over";
-      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
       const predicting = d.predicting();
       r.apples.forEach((a, L) => {
         if (L === 0 && predicting) return;
@@ -125,24 +119,12 @@
         a.alive = a.state !== "fall" && a.state !== "out";
       });
       r.left = r.apples.filter((a) => a.alive).length;
-      // The game's state: lobby (online, the round's 3-2-1, everyone
-      // dropping in) → play → over (its win event says over; this, if that
-      // was missed). Its lobby clock only times the drop-in.
-      m.lobbyT -= d.dt;
-      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
-      else if (s1.ph === "over" && m.state !== "over") {
-        m.state = "over";
-        m.overT = 0;
-      }
+      m.lobbyT -= d.dt; // (online, it only times the drop-in)
+      d.mirrorState(s1);
     },
 
-    // The events queued (the server's, and those of predicting yours), shown;
-    // and yours moves once it's dropped in.
-    flush(d) {
-      const m = d.mode;
-      m._events();
-      if (m.active && !m.stick.on && !m.youOut && m.apples[0].drop.landed && d.phase !== "over") m.stick.enable(true);
-    },
+    // Yours moves once it's dropped in.
+    ready: (d) => d.mode.apples[0].drop.landed,
   };
 
   PARTY3D.add({ id: "stump", name: NAME, Mode: Sumo, Rules, online });

@@ -7,7 +7,7 @@
   "use strict";
 
   const { Rules } = Balance;
-  const { Round, DT, N, R, PLAT_R, GROUND_Y, tiltMaxAt } = Rules;
+  const { Round, N, R, PLAT_R, GROUND_Y, tiltMaxAt } = Rules;
   const TAU = 2 * Math.PI;
 
   // ─── The drawing ─────────────────────────────────────────────────────
@@ -16,7 +16,7 @@
   const HOW_TO = "bump them off the log";
   const KEYS = "WASD to roll";
   const GESTURES = "drag to roll"; // on a touch screen (arena3d.js Stick)
-  const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
+  const { LOBBY_TIME } = PARTY3D.T;
   const PITCH = 0.75; // the camera, looking down this far from level (radians): low enough to see the slice's edge
   const FOV = 0.8;
   const PORTRAIT_FOV = 0.45;
@@ -94,25 +94,18 @@
     return groups;
   }
 
-  class BalanceMode {
+  // The round, its coming and going and its status line: arena3d.js
+  // PartyMode's (the rules running on as you go, for apples still falling).
+  class BalanceMode extends PartyMode {
     static async create(engine, canvas) {
       return initMode(new BalanceMode(engine, canvas), "balance");
     }
 
     constructor(engine, canvas) {
-      this.engine = engine;
-      this.canvas = canvas;
-      Object.assign(this, makeScene(engine));
-      this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.camFx = new CamFx();
+      super(engine, canvas, N, { stepsWhenLeft: true });
       this.stick = new Stick(canvas);
-      this.clock = 0;
-      this.acc = 0;
       this.view = { x: 0, z: 0, r: PLAT_R + 1.2 };
       this.bank = 0;
-      this.lobbyT = LOBBY_TIME;
-      this.goT = 0;
-      this.spots = Array.from({ length: N }, () => new V3());
       this.tiltQ = BABYLON.Quaternion.Identity();
       this.flat = BABYLON.Quaternion.RotationAxis(new V3(1, 0, 0), Math.PI / 2); // a disc lying flat
       this.sliceM = BABYLON.Matrix.Identity();
@@ -131,7 +124,7 @@
         ...["apple", "tosstree", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
         this.burst.preload(),
       ]);
-      this._buildOrchard(tree);
+      this.grass = buildOrchard(scene, tree, GROUND, PLAT_R + 1.5, 2); // (as Stump Sumo's, half its trees, for phones: arena3d.js)
       this._buildSlice(stump);
       this._buildMarks();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));
@@ -141,57 +134,6 @@
       this.quality = new Quality([() => this.grass.thin(0.5), () => this.engine.setHardwareScalingLevel(1.5)]);
       this._newRound();
       await new Promise((r) => scene.executeWhenReady(r));
-    }
-
-    // The orchard, as Stump Sumo's (sumo-view.js _buildOrchard): bare dirt
-    // under the slice, grass beyond (tufts, then a sparser far layer), and
-    // apple trees far enough back that the camera's never in one, one tree
-    // drawn as instances (half sumo's places, for phones).
-    _buildOrchard(tree) {
-      const scene = this.scene;
-      const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 400, height: 400 }, scene);
-      ground.position.y = GROUND;
-      ground.material = Grass.soil(scene);
-      ground.isPickable = false;
-      const bare = PLAT_R + 1.5;
-      this.grass = Grass.field(scene, { y: GROUND, r0: bare - 0.3, r1: 30 });
-      this.grass.bare({ x: 0, z: 0, rx: bare, rz: bare, oval: true }, ground.material);
-      const far = new Float32Array(16 * 15000);
-      for (let i = 0; i < 15000; i++) {
-        const r = Math.sqrt(lerp(30 * 30, 110 * 110, Math.random()));
-        const a = TAU * Math.random();
-        Grass.blade(far, i, r * Math.cos(a), GROUND, r * Math.sin(a), 0.18 + 0.08 * Math.random(), 0.5 + 0.4 * Math.random());
-      }
-      this.grass.addLayer(far, 1);
-      // Where the trees stand: sumo's two rounds, staggered, every other one.
-      const places = [];
-      for (let i = 0; i < 30; i += 2) {
-        const outer = i >= 13;
-        const k = outer ? i - 13 : i;
-        const n = outer ? 17 : 13;
-        const a = ((k + (outer ? 0.5 : 0)) / n) * TAU + 0.15 * Math.sin(i * 7);
-        const r = (outer ? 66 : 48) + 6 * ((i * 0.618) % 1);
-        const size = 1.2 + 0.4 * ((i * 0.37) % 1); // (the tree is 27 high as modelled, an apple 2.5)
-        places.push({ size, yaw: a * 5, at: new V3(r * Math.cos(a), GROUND, r * Math.sin(a)) });
-      }
-      const root = tree.instantiateModelsToScene((n) => `tree_${n}`, false).rootNodes[0];
-      root.computeWorldMatrix(true);
-      for (const m of root.getChildMeshes(false)) {
-        if (!m.getTotalVertices()) continue;
-        m.setParent(null);
-        m.bakeCurrentTransformIntoVertices();
-        m.isPickable = false;
-        m.isVisible = false; // (drawn only as its instances)
-        places.forEach(({ size, yaw, at }, k) => {
-          const inst = m.createInstance(`${m.name}_${k}`);
-          inst.position.copyFrom(at);
-          inst.rotation.y = yaw;
-          inst.scaling.setAll(size);
-          inst.isPickable = false;
-          inst.freezeWorldMatrix(); // (they never move)
-        });
-      }
-      root.dispose();
     }
 
     // The slice (one mesh, a part for each look) and the stump it's on.
@@ -319,77 +261,27 @@
 
     // ─── Rounds ──────────────────────────────────────────────────────
 
-    enter() {
-      this.active = true;
-      this.camFx.start();
-      document.getElementById("soloHud").textContent = "";
-      this._newRound();
-    }
-
-    leave() {
-      this.active = false;
-      this.state = "left";
-      this.stick.enable(false);
-      showBanner("");
-      this._hud();
-      this.tags.update([]);
-    }
-
-    // A frame while leaving (royale.js takes its picture): the camera tipped
-    // up to the sky, f (0 to 1) of the way.
-    out(dt, f) {
-      this._update(dt);
-      this.camera.rotation.x -= INTRO_PITCH * fallEase(f);
-    }
-
-    frame(dt, over) {
-      this._update(dt);
-      this.scene.render();
-      over();
-    }
-
-    _again() {
-      if (this.active && this.state === "over" && this.overT > OVER_WAIT) this.onAgain ? this.onAgain() : this._newRound();
-    }
-
     // A new round, from its lobby: everyone dropping onto the slice, free to
     // roll about (its edge holding them) till it starts.
     // (Online, the server's seed: online3d.js.)
     // What to do, on the card (arena3d.js showBanner): for this screen,
     // and whatever steers it now.
     _how() {
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+      return PARTY3D.how(NAME, HOW_TO, KEYS, GESTURES);
     }
 
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
-      const level = +store.get("appleRoyale.difficulty", "1");
-      this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
-      this.state = "lobby";
-      this.lobbyT = LOBBY_TIME;
-      this.goT = 0;
-      this.acc = 0;
-      this.youOut = false;
+      this._freshRound(Round, seed);
       this.stick.enable(false);
       paintOffline(this.apples);
       this.apples.forEach((v, i) => {
+        this._dropIn(v, i, DROP_GAP);
         const a = this.round.apples[i];
-        v.px = a.x;
-        v.pz = a.z;
         v.py = a.y;
         v.heading = Math.atan2(a.x, a.z); // facing the middle
-        v.tall = 1;
-        v.tallV = v.tilt = v.hurt = 0;
         v.roll.rotationQuaternion.copyFromFloats(0, 0, 0, 1);
         v.fall = null;
         v.hop = undefined;
-        v.node.setEnabled(true);
-        v.shadow.setEnabled(true);
-        v.root.setEnabled(true);
-        v.face.set(null);
-        v.drop.start(DROP_FROM + 3);
-        v.dropAt = DROP_GAP * ((i * 3) % N); // not round in order
-        v.out = false;
       });
       this.view = { x: 0, z: 0, r: PLAT_R + 1.2 };
       this.puffs.hide();
@@ -397,79 +289,51 @@
       this._hud();
     }
 
-    // Royale's status line, top left (royale.js _updateHUD, _aliveStatus).
-    _hud() {
-      const el = document.getElementById("hud");
-      const left = this.round.left;
-      let text = "";
-      if (!this.active) text = "";
-      else if (this.online) text = this.online.status();
-      else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
-      else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
-      if (el.textContent !== text) el.textContent = text;
-    }
-
     // ─── A frame ─────────────────────────────────────────────────────
 
     _update(dt) {
       this.clock += dt;
       this.grass.update(dt, 1 + 0.5 * Math.sin(0.25 * this.clock) + 0.3 * Math.sin(0.61 * this.clock)); // a breeze, rising and falling
-      const r = this.round;
-      const keep = () => {
-        for (const v of this.apples) {
-          const a = r.apples[v.i];
-          v.px = a.x;
-          v.pz = a.z;
-          v.py = a.y;
-        }
-      };
       if (this.online) this.online.update(dt); // the server's round (online3d.js)
-      else if (this.state === "lobby" || this.state === "play") {
-        this.acc += dt;
-        while (this.acc >= DT) {
-          this.acc -= DT;
-          const s = this.stick.read();
-          const you = [{ x: s.x, z: s.y }];
-          keep();
-          if (this.state === "lobby") r.lobby(you);
-          else r.step(you);
-          this._events();
-        }
-        if (this.state === "lobby") {
-          // Yours rolls once it's dropped in; at the end, the round starts
-          // from where everyone stands.
-          if (!this.stick.on && this.apples[0].drop.landed) this.stick.enable(this.active);
-          this.lobbyT -= dt;
-          if (this.active) showBanner(this.lobbyT > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
-          if (this.lobbyT <= 0) {
-            r.start();
-            this.state = "play";
-            this.goT = GO_T;
-            if (this.active) showBanner("go!");
-          }
-        } else if (this.goT > 0 && (this.goT -= dt) <= 0 && this.active && this.state === "play") showBanner("");
-      } else {
-        // Over: the rules run on for apples still falling and the winner
-        // rolling to a stop.
-        if (this.state === "over") this.overT += dt;
-        this.acc += dt;
-        while (this.acc >= DT) {
-          this.acc -= DT;
-          keep();
-          r.step([]);
-          this._events();
-        }
+      else {
+        // (Over, the rules run on for apples still falling and the winner
+        // rolling to a stop.)
+        this._round(dt);
+        // Yours rolls once it's dropped in; at the end, the round starts
+        // from where everyone stands.
+        if (this.state === "lobby" && !this.stick.on && this.apples[0].drop.landed) this.stick.enable(this.active);
       }
-      const alpha = this.acc / DT;
+      const alpha = this.acc / STEP_DT;
       this._drawSlice(dt);
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this.puffs.update(dt);
       this._aim(dt);
       this._hud();
-      // The names under the apples, as Royale's.
-      this.tags.update(this.apples.map((v) => (this.active && !v.out && v.node.position.y < 25 ? this.spots[v.i].copyFrom(v.node.position).addInPlaceFromFloats(0, APPLE_R, 0) : null)));
-      // The grass giving way under an apple come down onto it.
-      this.grass.press(this.apples.map((v) => (!v.out && v.fall && v.node.position.y < GROUND + 1.5 ? { x: v.node.position.x, y: GROUND, z: v.node.position.z, r: 1.2 } : null)));
+      // The names under the apples, as Royale's; the grass giving way under
+      // an apple come down onto it.
+      for (const v of this.apples) {
+        const at = v.node.position;
+        this.shown[v.i] = this.active && !v.out && at.y < 25 ? this.spots[v.i].copyFrom(at).addInPlaceFromFloats(0, APPLE_R, 0) : null;
+        this.pressed[v.i] = !v.out && v.fall && at.y < GROUND + 1.5 ? this._press(v.i, at.x, GROUND, at.z, 1.2) : null;
+      }
+      this.tags.update(this.shown);
+      this.grass.press(this.pressed);
+    }
+
+    // Your input for a step: the stick (no button).
+    _input() {
+      const s = this.stick.read();
+      return { x: s.x, z: s.y };
+    }
+
+    // Each apple's place before a step (drawn between steps).
+    _keep() {
+      for (const v of this.apples) {
+        const a = this.round.apples[v.i];
+        v.px = a.x;
+        v.pz = a.z;
+        v.py = a.y;
+      }
     }
 
     _events() {
@@ -497,12 +361,7 @@
             this.stick.enable(false);
             this.camFx.jolt.start();
           }
-        } else if (e.type === "win") {
-          this.state = "over";
-          this.overT = 0;
-          this.stick.enable(false);
-          if (this.active) showBanner(wonWords(e.i === 0 ? "you win" : `${NameTags.nameOf(e.i)} wins`));
-        }
+        } else if (e.type === "win") this._won(e.i);
       }
       r.events.length = 0;
     }
@@ -556,7 +415,7 @@
           // Down on the grass: a puff of dust, and it bursts; a knock if it's
           // yours, or near.
           this.puffs.puff(f.x, GROUND + 0.05, f.z, 0.4, 3, 0.8);
-          this.burst.burst({ center: new V3(f.x, GROUND + 0.6, f.z), colour: v.colour, ...PARTY3D.BURST });
+          this.burst.burst({ center: new V3(f.x, GROUND + 0.6, f.z), colour: v.colour });
           if (v.i === 0) navigator.vibrate?.(30);
           if (v.i === 0 || Math.hypot(f.x - this.view.x, f.z - this.view.z) < this.view.r + 4) this.camFx.kick(v.i === 0 ? 0.03 : 0.012);
           return this._gone(v);

@@ -9,6 +9,9 @@
   const HAND_SPIN_MIN = 0.3; // rad/s; most pieces barely turn, a few tumble
   const HAND_SPIN_MORE = 4.4;
   const HAND_SPIN_DAMPING = 0.15; // per second
+  // How a burst goes, unless told otherwise: an apple knocked out of a
+  // party game (the other games give their own).
+  const BURST = { lifetimeMs: 1800, radialMin: 0.6, radialMax: 1.6, upMin: 3.5, upMax: 5.5, gravity: -26, mass: 0.18, planarJitter: 0.35 };
 
   class AppleSliceBurstEffect {
     constructor(scene, options = {}) {
@@ -18,10 +21,11 @@
 
       this.templateRoot = null;
       this._loadPromise = null;
+      this._failed = false; // (the model wouldn't load: not tried again)
     }
 
     async preload() {
-      if (this.templateRoot) return this.templateRoot;
+      if (this.templateRoot || this._failed) return this.templateRoot;
       if (this._loadPromise) return this._loadPromise;
 
       this._loadPromise = BABYLON.SceneLoader.ImportMeshAsync(
@@ -41,6 +45,7 @@
         })
         .catch((err) => {
           console.warn("Could not load appleslices.glb", err);
+          this._failed = true;
           return null;
         })
         .finally(() => {
@@ -84,6 +89,7 @@
     // Knock the apple apart at `center`: each piece flies on its own arc and
     // tumbles; nothing collides.
     burst(options = {}) {
+      options = { ...BURST, ...options };
       if (!this.templateRoot) {
         void this.preload();
         return null;
@@ -104,14 +110,10 @@
       }
       const meshes = this._selectBurstMeshes(burstRoot);
 
-      const lifetimeMs = options.lifetimeMs ?? 2200;
-      const completeBelowY = options.completeBelowY;
-      const mass = options.mass ?? 0.18;
-      const gravity = options.gravity ?? -20;
+      const { lifetimeMs, completeBelowY, mass, gravity, planarJitter } = options;
       const lerp = BABYLON.Scalar.Lerp;
       const planarDir = options.planarDir || null;
-      const planarJitter = options.planarJitter ?? 0.35;
-      const up = (lerp(options.upMin ?? 2.7, options.upMax ?? 4.1, Math.random()) / mass) * HAND_UP;
+      const up = (lerp(options.upMin, options.upMax, Math.random()) / mass) * HAND_UP;
 
       const pieces = meshes.map((mesh) => {
         mesh.isVisible = true;
@@ -128,7 +130,7 @@
           outward.y = 0;
         }
         if (outward.lengthSquared() < 0.0001) outward.set(Math.random() - 0.5, 0, Math.random() - 0.5);
-        const out = (lerp(options.radialMin ?? 1.4, options.radialMax ?? 2.9, Math.random()) / mass) * HAND_OUT;
+        const out = (lerp(options.radialMin, options.radialMax, Math.random()) / mass) * HAND_OUT;
         const vel = outward.normalize().scale(out);
         vel.y = up + (Math.random() - 0.5) * 2 * HAND_UP_SPREAD;
         const axis = new BABYLON.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();

@@ -1,0 +1,22 @@
+# The checks that need no browser and no server: the rules' fingerprints
+# (fingerprints.json), alike in V8 and JavaScriptCore (engines-check, hence
+# macOS: its jsc is Safari's engine), and lint. The rest is
+# tools/quick-check.sh, run locally (README "Checks").
+name: checks
+on:
+  push:
+  pull_request:
+jobs:
+  checks:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node bots/tools/core_check.js
+      - run: node tools/fingerprints-check.js
+      - run: node tools/engines-check.js
+      - run: npm run lint

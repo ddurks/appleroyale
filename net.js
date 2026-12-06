@@ -89,15 +89,22 @@
       if (this.closed) return "offline";
       if (!this.codec) return quiet > OFFLINE_MS ? "offline" : "connecting";
       if (quiet > OFFLINE_MS || this.tries > 2) return "offline";
-      if (this.ws.readyState !== WebSocket.OPEN || quiet > STALL_MS) this.shakyAt = now;
-      return now - this.shakyAt < SHAKY_MS ? "unstable" : "online";
+      return this._shaky(now) || now - this.shakyAt < SHAKY_MS ? "unstable" : "online";
     }
 
-    // Called each frame: the server pinged once a second (it answers at
-    // once), how long it takes kept as pingMs: smoothed, and as long as one
-    // not answered yet has been (a stall). None before the first answer.
+    // Whether the link's stalled or down right now (lately: shakyAt, kept
+    // by ping()).
+    _shaky(now) {
+      return this.ws.readyState !== WebSocket.OPEN || now - this.heardAt > STALL_MS;
+    }
+
+    // Called each frame: when the link was last shaky kept (for `state`);
+    // the server pinged once a second (it answers at once), how long it
+    // takes kept as pingMs: smoothed, and as long as one not answered yet
+    // has been (a stall). None before the first answer.
     ping() {
       const now = performance.now();
+      if (this.codec && this._shaky(now)) this.shakyAt = now;
       if (this.pingAt) {
         if (this.pingMs !== undefined && now - this.pingAt > PING_MS) this.pingMs = Math.max(this.pingMs, now - this.pingAt);
         return;
@@ -227,6 +234,20 @@
 
   window.AppleNet = Net;
 
+  // A snapshot apple's flags ([x, y, vx, vy, squish, flags, facing]: Branch
+  // Climber's, and Big Apple's): alive 1, grounded 2, charging 4, pounding
+  // 8, fully charged SNAP_FULL_CHARGE. Onto core apple `a` (core.js Apple;
+  // its APPLE_FIELDS are the full state, `me`, instead); alive returned.
+  const SNAP_FULL_CHARGE = 16;
+  window.SNAP_FULL_CHARGE = SNAP_FULL_CHARGE;
+  window.decodeSnapFlags = (a, flags) => {
+    a.grounded = !!(flags & 2);
+    a.charging = !!(flags & 4);
+    a.pounding = !!(flags & 8);
+    a.charge = flags & SNAP_FULL_CHARGE ? APPLE_CORE.C.CHARGE_TIME : 0;
+    return !!(flags & 1);
+  };
+
   // The snapshot clock the online views share (royale-online.js: the clouds
   // and Branch Climber; online3d.js: the 3D games). `c` holds `snaps`, the
   // recent snapshots oldest first, and `renderK`, the (fractional) server
@@ -234,7 +255,6 @@
   // two snapshot gaps), so there's always one to blend toward. Prediction
   // and reconciliation stay with each caller.
   const INTERP = 4;
-  const DT = 1 / 60; // one server step (core.js C.DT)
   window.SnapClock = {
     // Start again (a new match, or the clouds) from step k's snapshot.
     reset(c, k) {
@@ -255,7 +275,7 @@
       const snaps = c.snaps;
       const newest = snaps[snaps.length - 1];
       const target = newest.k - INTERP;
-      c.renderK += dt / DT;
+      c.renderK += dt / STEP_DT;
       if (Math.abs(target - c.renderK) > 30) c.renderK = target;
       else c.renderK += (target - c.renderK) * 0.05;
       let s0 = snaps[0];

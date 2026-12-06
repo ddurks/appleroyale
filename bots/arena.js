@@ -49,7 +49,7 @@ function fmt(x, d = 3) {
 function match(aSpec, bSpec, rounds, seed0) {
   const A = loadPolicy(aSpec);
   const B = loadPolicy(bSpec);
-  let aWins = 0, bWins = 0, aPlace = 0, bPlace = 0, timeouts = 0, games = 0;
+  let aWins = 0, aPlace = 0, bPlace = 0, timeouts = 0, games = 0;
   const errors = new Set();
   for (let r = 0; r < rounds; r++) {
     const seed = seed0 + Math.floor(r / 2);
@@ -66,7 +66,6 @@ function match(aSpec, bSpec, rounds, seed0) {
     if (res.timedOut) timeouts++;
     res.errors.forEach((e) => errors.add(e));
     if (sides[res.winner]) aWins++;
-    else bWins++;
     for (let i = 0; i < 10; i++) {
       if (sides[i]) aPlace += res.placement[i];
       else bPlace += res.placement[i];

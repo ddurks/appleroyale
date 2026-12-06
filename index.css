@@ -146,6 +146,26 @@ body.selecting #netState {
 #room .game {
   font-size: 1.2em;
 }
+#room .acts {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+#room .acts button,
+#room .acts a {
+  font: inherit;
+  color: #fff;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.15);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+#room .acts .on {
+  background: #d8262b;
+  font-weight: 700;
+}
 /* A public room's vote, in its clouds (royale.js _renderVote), at the
    top, clear of the apples: three cards, each a game's picture, name
    and a dot in each voter's colour; yours outlined; then the game
@@ -164,6 +184,9 @@ body.selecting #netState {
   z-index: 5;
   animation: gamesIn 0.4s ease-out both;
 }
+#vote[hidden] {
+  display: none;
+}
 /* On a phone the lobby's panels start below Menu and the status line
    (stacked there: #topleft). */
 @media (max-width: 600px) {
@@ -177,9 +200,6 @@ body.selecting #netState {
   body.royale #vote {
     top: calc(12px + var(--menu-h) + 34px);
   }
-}
-#vote[hidden] {
-  display: none;
 }
 #vote .head {
   margin: 0 0 8px;
@@ -281,26 +301,6 @@ body.selecting #netState {
 }
 #vote button:disabled {
   cursor: default;
-}
-#room .acts {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-}
-#room .acts button,
-#room .acts a {
-  font: inherit;
-  color: #fff;
-  text-decoration: none;
-  background: rgba(255, 255, 255, 0.15);
-  border: 0;
-  border-radius: 6px;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-#room .acts .on {
-  background: #d8262b;
-  font-weight: 700;
 }
 /* Online on the multiplayer screen: a lobby code to type in. */
 #games #code {
@@ -488,20 +488,6 @@ body.selecting #games {
     justify-self: center;
   }
 }
-/* A phone held sideways: shorter buttons, so they all fit. */
-@media (max-height: 480px) {
-  :root {
-    --select-inset: 8px;
-  }
-  #games > div,
-  #games .who,
-  #games .which {
-    gap: 8px;
-  }
-  #games #gamelist {
-    gap: 8px;
-  }
-}
 #games > div::-webkit-scrollbar {
   display: none;
 }
@@ -524,24 +510,6 @@ body.selecting #games {
   max-width: 100%;
   margin: 0 auto -4px;
   object-fit: contain;
-}
-/* A phone held sideways: a smaller name, and less room kept for Back. */
-@media (max-height: 480px) {
-  #gamesTitle {
-    height: 46px;
-    margin-bottom: -6px;
-  }
-  /* Back beside the name, not a row of its own (taking back its height
-     and the gap after it; over the rule below). */
-  #games > div > .bar {
-    grid-row: 1;
-    grid-column: 1;
-    margin-bottom: -50px;
-  }
-  #games .who {
-    grid-row: 1;
-    grid-column: 1;
-  }
 }
 /* Back, at the top of the column, on its left, and the link's state on
    its right, staying there as the column scrolls: a full button, as the
@@ -793,15 +761,6 @@ body.menu-out #games {
   --row-pad: 6px;
   --row-h: calc(var(--pic-w) * 3 / 4 + 2 * var(--row-pad) + 6px); /* and the borders */
 }
-@media (max-height: 480px) {
-  :root {
-    --pic-w: 68px;
-    --row-pad: 3px;
-  }
-  #games[data-kind="multi"] {
-    --pic-w: 56px;
-  }
-}
 #title .play button,
 #games .play button {
   flex: 1;
@@ -956,7 +915,40 @@ body.menu-out #games {
     animation: none;
   }
 }
+/* A phone held sideways (or any screen this short): the choice of game
+   tighter, so it all fits. */
 @media (max-height: 480px) {
+  :root {
+    --select-inset: 8px;
+    --pic-w: 68px;
+    --row-pad: 3px;
+  }
+  #games[data-kind="multi"] {
+    --pic-w: 56px;
+  }
+  #games > div,
+  #games .who,
+  #games .which,
+  #games #gamelist {
+    gap: 8px;
+  }
+  /* A smaller name, and less room kept for Back: Back beside the name,
+     not a row of its own (taking back its height and the gap after it;
+     over #games .bar). */
+  #gamesTitle {
+    height: 46px;
+    margin-bottom: -6px;
+  }
+  #games > div > .bar {
+    grid-row: 1;
+    grid-column: 1;
+    margin-bottom: -50px;
+  }
+  #games .who {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  /* Shorter buttons. */
   #games .play button {
     font-size: 22px;
   }
@@ -1031,6 +1023,17 @@ body.solo-flight #msg {
 body.solo-toss #dist {
   display: flex;
   pointer-events: auto;
+}
+/* Run's what to do / how it went, mid-screen. */
+#msg {
+  position: absolute;
+  top: 30%;
+  left: 16px;
+  right: 16px;
+  text-align: center;
+  font-size: clamp(22px, 6.5vw, 34px);
+  line-height: 1.3;
+  white-space: pre-line;
 }
 /* The 3D party games keep Royale's status line and banner. */
 body.solo:not(.solo-3d) #hud,
@@ -1212,17 +1215,6 @@ body.solo-toss #soloHud {
   top: 12px;
   transform: translateX(-50%);
   width: min(360px, calc(100vw - 32px));
-}
-/* Run's what to do / how it went, mid-screen. */
-#msg {
-  position: absolute;
-  top: 30%;
-  left: 16px;
-  right: 16px;
-  text-align: center;
-  font-size: clamp(22px, 6.5vw, 34px);
-  line-height: 1.3;
-  white-space: pre-line;
 }
 /* ?debug: the sizes the browser is really using (phone layout checks). */
 #debug {

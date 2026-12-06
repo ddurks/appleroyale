@@ -5,6 +5,8 @@
 // errors kept, and real mouse and touch input sent through Chrome.
 //
 // Chrome: the usual place on a Mac, or CHROME=/path/to/chrome.
+// chrome({ flags }) adds Chrome switches; tab(browser, name, screen) sizes
+// the tab (screen() below), and its `targetId` closes it.
 
 const fs = require("fs");
 const http = require("http");
@@ -53,9 +55,10 @@ function tie(proc, dir) {
   spawn("sh", ["-c", `while kill -0 ${process.pid} 2>/dev/null; do sleep 2; done; pkill -f -- '--user-data-dir=${dir}'`], { stdio: "ignore", detached: true }).unref();
 }
 
-async function chrome() {
+async function chrome({ flags: extra = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "browser-check-"));
-  const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
+  // (Every window to keep drawing: none is to be slowed as hidden.)
+  const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...extra];
   const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", ...flags, "about:blank"], { stdio: "ignore" });
   tie(proc, dir);
   const portFile = path.join(dir, "DevToolsActivePort");
@@ -118,12 +121,16 @@ async function tab(browser, name, screen = {}) {
   };
   const t = {
     name,
+    targetId,
     errors,
     send,
     run,
     on: (fn) => handlers.push(fn),
     async screen({ width = 900, height = 700, scale = 1, mobile = false, touch = false } = {}) {
-      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile, screenOrientation: { type: width > height ? "landscapePrimary" : "portraitPrimary", angle: width > height ? 90 : 0 } });
+      // (An orientation only for a phone: a desktop window that has one reads
+      // as a phone turned sideways.)
+      const screenOrientation = mobile ? { type: width > height ? "landscapePrimary" : "portraitPrimary", angle: width > height ? 90 : 0 } : undefined;
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile, screenOrientation });
       await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
     },
     async open(url) {

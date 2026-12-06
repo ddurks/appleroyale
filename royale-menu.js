@@ -82,7 +82,7 @@ Object.assign(Game.prototype, {
   _showTitle(message) {
     this._clearRound();
     this.round = null;
-    this.state = "title";
+    this._setState("title");
     this.column?.setEnabled(true); // (gone while in the clouds; not yet there as the page opens)
     this.descent = null;
     document.body.classList.remove("falling");
@@ -95,8 +95,6 @@ Object.assign(Game.prototype, {
     this.ascent = null;
     this.clouds.show(true);
     this.logo.show(true);
-    document.body.classList.remove("arriving", "royale");
-    document.body.classList.add("titlescreen");
     this._setPath("/");
     document.getElementById("titlemsg").textContent = message || "";
     this._renderTitleMenu();
@@ -115,7 +113,6 @@ Object.assign(Game.prototype, {
     this.logoIn = null;
     this.logo.fade(1);
     this.logo.show(false);
-    document.body.classList.remove("titlescreen");
   },
 
   // The treetop: where the tree's dome stands during the title and the
@@ -187,7 +184,7 @@ Object.assign(Game.prototype, {
     const menu = !message && this.selectKind;
     const cam = this.camera;
     if (this.state === "clouds") {
-      this.state = "ascent";
+      this._setState("ascent");
       this._updateOrtho(); // (the clouds' view is its own)
     }
     let from = { x: cam.position.x - this.shakeOff.x, y: cam.position.y - this.shakeOff.y };
@@ -204,8 +201,7 @@ Object.assign(Game.prototype, {
     this._updateBgScroll();
     // The menu laid out, unseen, for the logo to fit over (_logoBand).
     document.getElementById("titlemsg").textContent = message || "";
-    document.body.classList.remove("royale");
-    document.body.classList.add("arriving");
+    this._setState("ascent");
     this.logo.show(!menu);
     this.logo.fade(0);
     this.logoIn = menu ? null : 0;
@@ -214,7 +210,6 @@ Object.assign(Game.prototype, {
     const you = this.views[this.humanIdx];
     if (you) you.mesh.setEnabled(true);
     this.ascent = { t: 0, from, to, message, solo, menu };
-    this.state = "ascent";
     if (solo) this.fader.from(solo.scene, solo.camera);
     this._clearLabels();
     this.setBanner("");
@@ -290,10 +285,8 @@ Object.assign(Game.prototype, {
           const best = m.best();
           return `<button data-solo="${m.id}">${thumb(m.id)}<span>${m.name}</span>${best ? `<b class="best"><small>Best:</small>${best}</b>` : ""}</button>`;
         }).join("");
-    // The trophy turning (assets/thumbs/trophy-spin.webp, tools/trophy-sprite.js).
-    document.getElementById("online").innerHTML = button("online", "Apple Royale online", "", '<span class="trophy" aria-hidden="true"><i></i></span>');
-    document.getElementById("random").innerHTML = button("random", "Random", "", thumb("random"));
-    document.getElementById("toPractice").innerHTML = button("practice", "Practice", "");
+    // (index.html's own buttons: as new.)
+    for (const el of document.querySelectorAll("#online button, #random button, #toPractice button")) el.classList.remove("busy", "last");
     // Private: a lobby of your own (to invite friends to), or a friend's by its code.
     const rooms = document.getElementById("rooms");
     if (this.invite) rooms.innerHTML = button("join", `Join ${this.invite}`, "", JOIN_ICON) + button("private", "Invite", "", INVITE_ICON);
@@ -306,9 +299,7 @@ Object.assign(Game.prototype, {
       if (!this.invite) this._watch();
     } else if (!practice) this._stopWatching();
     if (this.state === "select") return;
-    this.state = "select";
-    document.body.classList.remove("titlescreen");
-    document.body.classList.add("selecting");
+    this._setState("select");
     document.body.classList.toggle("direct", !!direct);
     this.logoIn = null;
     this.logoOut = direct ? null : 0;
@@ -340,15 +331,13 @@ Object.assign(Game.prototype, {
     if (this.online && !this.online.view) {
       // (Still connecting: never mind.)
       this.online.net.close();
-      this.online = null;
+      this.conn = null;
     }
     this._stopWatching();
     this.codeEntry = false;
     this._clearInvite();
-    this.state = "title";
+    this._setState("title");
     this._setPath("/");
-    document.body.classList.remove("selecting");
-    document.body.classList.add("titlescreen");
     this.logo.show(true);
     this.logoIn = this.logoOut === null ? 0 : 1 - this.logoOut;
     this.logoOut = null;
@@ -377,20 +366,15 @@ Object.assign(Game.prototype, {
     if (!this.solos[game] && (!(await this._buildBusy(game, btn)) || this.state !== "select")) return;
     this.fader.from(this.scene, this.camera, [this.logo.root]);
     this._stopWatching();
-    document.body.classList.remove("selecting");
-    this.logo.show(false);
-    this.logoOut = null;
-    this.clouds.show(false);
+    this._leaveMenuScene();
     this._enter3d(game);
   },
 
   // Into the tree with `game` (of games()), vs bots: its lobby.
   _play(game) {
     this.mode = game;
-    document.body.classList.remove("selecting");
     this.logoOut = null;
     this.input.sample(); // drop taps made on the title
-    document.body.classList.add("royale");
     const fromY = this.camera.position.y;
     this._startLobby();
     this._beginDescent(fromY);
@@ -405,14 +389,11 @@ Object.assign(Game.prototype, {
     if (!this.solos[kind] && (!(await this._buildBusy(kind, btn)) || this.state !== "select")) return;
     const band = this._logoBand();
     this.fader.from(this.scene, this.camera, [this.logo.root]);
-    document.body.classList.remove("selecting");
-    this.logoOut = null;
+    this._leaveMenuScene();
     this._hideTitle();
-    this.clouds.show(false);
-    this.state = "solo";
+    this._setState("solo");
     this.solo = this.solos[kind];
-    document.body.classList.add("solo", `solo-${kind}`);
-    if (this._party3d(kind)) document.body.classList.add("solo-3d"); // (from the console: the title has no 3D games)
+    this._soloClasses(kind); // (a 3D one only from the console: the title has none)
     this.solo.enter(band);
     this._updateBar();
   },
@@ -467,12 +448,11 @@ Object.assign(Game.prototype, {
       this.round = null;
     }
     this.setBanner("");
-    document.body.classList.remove("royale");
     this.mode = kind;
-    this.state = "solo";
+    this._setState("solo");
     this.solo = this.solos[kind];
     this.solo.onAgain = () => this._again();
-    document.body.classList.add("solo", `solo-${kind}`, "solo-3d");
+    this._soloClasses(kind);
     this.solo.enter();
     this._updateBar();
     this._queueNext();
@@ -508,7 +488,6 @@ Object.assign(Game.prototype, {
       this._endSolo();
     } else this.fader.from(this.scene, this.camera);
     if (this._party3d(game)) return this._enter3d(game);
-    document.body.classList.add("royale");
     this.mode = game;
     this._startLobby();
   },
@@ -519,7 +498,16 @@ Object.assign(Game.prototype, {
     this.solo.online = null;
     if (this.online) this.online.d3 = null;
     this.solo = null;
-    document.body.classList.remove("solo", ...[...document.body.classList].filter((c) => c.startsWith("solo-")));
+    this._soloClasses(null);
+  },
+
+  // The page's classes for the solo or 3D game `kind` being played
+  // (index.css), in place of the last one's; null, none.
+  _soloClasses(kind) {
+    const c = document.body.classList;
+    if (this.soloKind) c.remove("solo", `solo-${this.soloKind}`, "solo-3d");
+    this.soloKind = kind;
+    if (kind) c.add("solo", `solo-${kind}`, ...(this._party3d(kind) ? ["solo-3d"] : []));
   },
 
   // Out of a solo game, back up to the title (_beginAscent), with a message.
@@ -534,6 +522,6 @@ Object.assign(Game.prototype, {
     this.againing = null; // the next game, if it's still being built, isn't wanted
     if (this.online) this._goOffline();
     else if (this.solo) this._leaveSolo();
-    else if (document.body.classList.contains("royale")) this._beginAscent();
+    else if (this._royaleShown()) this._beginAscent();
   },
 });

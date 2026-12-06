@@ -1,5 +1,7 @@
 // Private-room controls and public vote cards. Game owns room and network
 // state and passes a view of it into render().
+"use strict";
+
 class RoomPanels {
   constructor({ games, colour, inviteUrl, onPick, onStart, onInvite, onVote }) {
     this.games = games;
@@ -24,9 +26,22 @@ class RoomPanels {
     });
   }
 
-  render({ room, copied, voteVisible, myVote, secondsLeft }) {
+  // Drawn when what it shows changes (Game._renderRoom), and again as a
+  // new vote's apple stops being new.
+  render(view) {
+    const { room, copied, voteVisible, myVote, secondsLeft } = (this.view = view);
+    clearTimeout(this.newTimer);
     this._update(this.room, this._privateHtml(room, copied), "roomHtml");
     this._update(this.vote, this._voteHtml(room, voteVisible, myVote, secondsLeft), "voteHtml");
+  }
+
+  // When each vote in our room was cast (its apple pops in, new): from
+  // each of the room's changes.
+  trackVotes(room) {
+    if (!room.vo) return;
+    const now = performance.now();
+    const was = this.voted || [];
+    this.voted = room.p.map((x, k) => (was[k]?.v === x.v ? was[k] : { v: x.v, at: now }));
   }
 
   _update(el, html, cache) {
@@ -68,14 +83,16 @@ class RoomPanels {
         const won = room.won ?? -1;
         const mine = won < 0 && myVote >= 0 ? myVote : room.p[room.i]?.v ?? -1;
         const name = (id) => this.games.find((m) => m.id === id).name;
-        // When each vote was cast (its apple pops in).
+        // A vote new for 400 ms (its apple pops in): drawn again as the
+        // first of them isn't.
         const now = performance.now();
-        const was = this.voted || [];
-        this.voted = room.p.map((x, k) => (was[k]?.v === x.v ? was[k] : { v: x.v, at: now }));
+        const age = (k) => now - (this.voted?.[k]?.at ?? -Infinity);
+        const young = room.p.map((x, k) => age(k)).filter((a) => a < 400);
+        if (young.length) this.newTimer = setTimeout(() => this.render(this.view), 400 - Math.max(...young));
         const cards = room.vo
           .map((id, i) => {
             const voters = room.p
-              .map((x, k) => (x.v === i && !x.a ? `<i${now - this.voted[k].at < 400 ? ' class="new"' : ""}><img src="assets/thumbs/apple-${APPLE_COLOURS[x.c] ? x.c : 0}.webp" alt=""></i>` : ""))
+              .map((x, k) => (x.v === i && !x.a ? `<i${age(k) < 400 ? ' class="new"' : ""}><img src="assets/thumbs/apple-${APPLE_COLOURS[x.c] ? x.c : 0}.webp" alt=""></i>` : ""))
               .join("");
             const cls = won < 0 ? (i === mine ? "mine" : "") : i === won ? "won" : "out";
             return `<button data-vote="${i}" class="${cls}"${won >= 0 ? " disabled" : ""}><div class="pic"><img src="assets/thumbs/${id}.webp" alt=""><div class="voters">${voters}</div></div><span>${name(id)}</span></button>`;

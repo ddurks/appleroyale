@@ -126,7 +126,7 @@ const SHOTS = process.env.SHOTS;
         const game = Object.create(Game.prototype);
         let handlers, finish;
         const shown = [];
-        game.watching = { hello: true, net: { enter(h) { handlers = h; } } };
+        game.conn = { hello: true, net: { enter(h) { handlers = h; } } }; // (watching: royale-online.js newConn)
         game._onlineError = () => {};
         game._rules = () => "";
         game._party3d = () => true;
@@ -136,7 +136,7 @@ const SHOTS = process.env.SHOTS;
         game._goOnline({ t: "q" });
         game.online.latest = { k: 10, g: "stump" };
         const loading = game._onlineView("stump", game.online.latest);
-        if (disconnect) game.online = null;
+        if (disconnect) game.conn = null;
         else {
           handlers.onReconnecting();
           if (fresh) game.online.latest = { k: 12, g: "stump" };

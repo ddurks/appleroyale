@@ -65,7 +65,12 @@
   const LEAF_DEEP = "0.55"; // how dark the backdrop's leaves are (GLSL: a float), as Royale's tree's deep inside
   const AHEAD = FADE_FAR + 40; // how far ahead the branch is kept built, past where it's faded out
 
-  const dirOf = (h) => new V3(Math.round(Math.sin((h * Math.PI) / 2)), 0, Math.round(Math.cos((h * Math.PI) / 2)));
+  const dirOf = (h, out = new V3()) => out.copyFromFloats(Math.round(Math.sin((h * Math.PI) / 2)), 0, Math.round(Math.cos((h * Math.PI) / 2)));
+  // Scratch for each frame's drawing (_draw, _bendDip), so it makes no garbage.
+  const GROUND = new V3();
+  const AT = new V3();
+  const FWD = new V3();
+  const TMP = new V3();
 
 
   // ─── Inside the tree ─────────────────────────────────────────────────
@@ -507,13 +512,9 @@
       this.body = keepSquashShading(new BABYLON.TransformNode("apple", scene));
       this.spin = new BABYLON.TransformNode("appleSpin", scene);
       this.spin.parent = this.body;
-      const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
-      inst.rootNodes[0].parent = this.spin;
-      inst.rootNodes[0].position.y = -APPLE_R;
-      for (const ag of inst.animationGroups) ag.stop();
-      this.face = new Face(this.body, loadFaces(scene, ["wail"]));
-      const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
-      this.appleH = max.y - min.y; // feet to leaf tips
+      const { face, appleH } = soloApple(scene, container, this.spin, ["wail"]);
+      this.face = face;
+      this.appleH = appleH; // feet to leaf tips
     }
 
     // The leaf (assets/leaf.glb: 3.7 long, tip up +y, face along z).
@@ -918,9 +919,29 @@
       this._fill();
     }
 
+    // The branch laid out to AHEAD. A straight takes a slow phone ~10 ms
+    // to build, so the next is built ahead, hidden, when there's time
+    // (_spareLater), and only shown here; built now if it isn't ready.
     _fill() {
       if (!this.segs.length) this._addSeg();
       while (this.segs.reduce((n, seg) => n + seg.len, 0) - this.s < AHEAD) this._addSeg();
+      for (const seg of this.segs) {
+        if (!seg.spare) continue;
+        seg.spare = false;
+        for (const m of seg.meshes) m.setEnabled(true);
+      }
+      this._spareLater();
+    }
+
+    _spareLater() {
+      const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 50)); // (Safari has none)
+      idle(() => {
+        if (!this.active || !this.segs || this.segs.some((seg) => seg.spare)) return;
+        this._addSeg();
+        const seg = this.segs[this.segs.length - 1];
+        seg.spare = true;
+        for (const m of seg.meshes) m.setEnabled(false);
+      }, { timeout: 500 });
     }
 
     _dropSegLater(seg) {
@@ -935,7 +956,7 @@
       for (const seg of [this.segs[0], this.behind]) {
         if (!seg || !seg.bend) continue;
         const { centre, d, next } = seg.bend;
-        const v = new V3(q.x - centre.x, 0, q.z - centre.z);
+        const v = TMP.copyFromFloats(q.x - centre.x, 0, q.z - centre.z);
         if (V3.Dot(v, d) < 0 || V3.Dot(v, next) > 0) continue; // not over this bend
         const off = Math.abs(v.length() - BEND_R);
         dip = Math.max(dip, BRANCH_R - Math.sqrt(Math.max(0, BRANCH_R * BRANCH_R - off * off)));
@@ -943,9 +964,9 @@
       return dip;
     }
 
-    _pos() {
+    _pos(out = new V3()) {
       const seg = this.segs[0];
-      return seg.p.add(dirOf(seg.h).scale(this.s));
+      return dirOf(seg.h, out).scaleInPlace(this.s).addInPlace(seg.p);
     }
 
     _die(how, side = 0) {
@@ -986,7 +1007,7 @@
     _tumble(dt) {
       const f = this.fall;
       f.v.y -= GRAVITY * dt;
-      f.p.addInPlace(f.v.scale(dt));
+      f.v.scaleAndAddToRef(dt, f.p);
       this.spin.rotation.x += 6 * dt;
       if (this.body.isEnabled()) {
         if (f.wall) {
@@ -1008,18 +1029,18 @@
       this.yaw += (this.yawTo - this.yaw) * k;
       this.slip.scaleInPlace(1 - k);
       let sy;
-      const ground = this._pos().add(this.slip);
+      const ground = this._pos(GROUND).addInPlace(this.slip);
       ground.y -= this._bendDip(ground);
       let p;
       if (this.state === "drop" || this.state === "intro") {
         sy = this.drop.tall;
         this.body.scaling.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-        p = ground.add(new V3(0, this.drop.y + APPLE_R * sy, 0));
+        p = AT.copyFromFloats(ground.x, ground.y + (this.drop.y + APPLE_R * sy), ground.z);
       } else {
         const squash = this.duck > 0 && this.y === 0 ? DUCK_SCALE : 1 + JUMP_STRETCH * Math.max(0, this.vy / JUMP_V);
         sy = this.body.scaling.y + (squash - this.body.scaling.y) * Math.min(1, 25 * dt);
         this.body.scaling.set(1 + 0.5 * (1 - sy), sy, 1 + 0.5 * (1 - sy));
-        p = this.fall && this.state !== "ready" ? this.fall.p : ground.add(new V3(0, this.y + APPLE_R * sy, 0));
+        p = this.fall && this.state !== "ready" ? this.fall.p : AT.copyFromFloats(ground.x, ground.y + (this.y + APPLE_R * sy), ground.z);
       }
       this.body.position.copyFrom(p);
       this.body.rotation.y = this.yaw;
@@ -1030,13 +1051,14 @@
       this.shadow.scaling.setAll(Math.max(0.4, 1 - (this.state === "drop" ? this.drop.y : this.y) / 6));
 
       // The camera stays put when you fall.
-      const fwd = new V3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      const fwd = FWD.copyFromFloats(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       const tall = this.engine.getRenderHeight() > this.engine.getRenderWidth();
       const back = tall ? 12 : 9.5;
-      const anchor = this.fall ? this.camAnchor : ground;
-      this.camAnchor = anchor;
-      this.camera.position = anchor.add(fwd.scale(-back)).add(new V3(0, 5.6, 0));
-      this.camera.setTarget(anchor.add(fwd.scale(7)).add(new V3(0, 1, 0)));
+      if (!this.fall) (this.camAnchor = this.camAnchor || new V3()).copyFrom(ground);
+      const anchor = this.camAnchor;
+      anchor.addToRef(fwd.scaleToRef(-back, TMP), this.camera.position).y += 5.6;
+      anchor.addToRef(fwd.scaleToRef(7, TMP), AT).y += 1;
+      this.camera.setTarget(AT);
       this.jolt.update(dt, this.camera);
       if (this.state === "intro") {
         this.intro.update(dt, ground, this.appleH);

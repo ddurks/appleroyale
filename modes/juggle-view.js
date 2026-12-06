@@ -12,13 +12,12 @@
   "use strict";
 
   const { Rules } = Juggle;
-  const { Round, DT, N, LEFT, RIGHT, FLOOR, TOP, R, BR, LIFT, G } = Rules;
+  const { Round, N, LEFT, RIGHT, FLOOR, TOP, R, BR, LIFT, G } = Rules;
 
   const NAME = "keepy uppy";
   const HOW_TO = "keep your apple up";
   const KEYS = "hold the mouse under it, flick up";
   const GESTURES = "hold under it, flick up";
-  const { LOBBY_TIME, GO_T, OVER_WAIT, HOW_GONE } = PARTY3D.T;
 
   // The view, at the balls' depth: the rules' box, MARGIN round it, and
   // under the bottom room for a finger to hold a bumper just over it (and
@@ -58,23 +57,17 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
-  class JuggleMode {
+  // The round, its coming and going and its status line: arena3d.js
+  // PartyMode's. Its controls are its own (_bindInput), not a Stick.
+  class JuggleMode extends PartyMode {
     static async create(engine, canvas) {
       return initMode(new JuggleMode(engine, canvas), "juggle");
     }
 
     constructor(engine, canvas) {
-      this.engine = engine;
-      this.canvas = canvas;
-      Object.assign(this, makeScene(engine));
-      this.state = "lobby"; // lobby → play → over → lobby; left, once you've gone
-      this.camFx = new CamFx();
-      this.clock = 0;
-      this.acc = 0;
-      this.lobbyT = LOBBY_TIME;
+      super(engine, canvas, N);
       this.pointer = null; // the finger (or mouse button) down: { id, px, py, touch }
       this.keys = new Set();
-      this.spots = Array.from({ length: N }, () => new V3());
     }
 
     async _init() {
@@ -185,6 +178,8 @@
     // One finger (or the mouse's left button) down: your bumper there (a
     // finger's, LIFT over it), going where it goes, gone when it lifts.
     // On a keyboard, Space holds it, the arrows (or WASD) move it.
+    // (The one party game not steered by a Stick, on purpose: input.js says
+    // why, and how its place goes out online as a stick's x and y.)
 
     _bindInput() {
       const c = this.canvas;
@@ -228,12 +223,13 @@
       };
     }
 
-    // Your input for a step.
+    // Your input for a step (none once you're out).
     _input() {
+      if (this.youOut) return null;
       const k = this.keys;
       const has = (...codes) => codes.some((c) => k.has(c));
-      this.kx = clamp(this.kx + KEY_SPEED * DT * (has("ArrowRight", "KeyD") - has("ArrowLeft", "KeyA")), LEFT, RIGHT);
-      this.ky = clamp(this.ky + KEY_SPEED * DT * (has("ArrowUp", "KeyW") - has("ArrowDown", "KeyS")), FLOOR - BR, TOP - BR);
+      this.kx = clamp(this.kx + KEY_SPEED * STEP_DT * (has("ArrowRight", "KeyD") - has("ArrowLeft", "KeyA")), LEFT, RIGHT);
+      this.ky = clamp(this.ky + KEY_SPEED * STEP_DT * (has("ArrowUp", "KeyW") - has("ArrowDown", "KeyS")), FLOOR - BR, TOP - BR);
       const p = this.pointer;
       if (p) {
         const w = this._world(p.px, p.py);
@@ -244,57 +240,21 @@
 
     // ─── Rounds ──────────────────────────────────────────────────────
 
-    enter() {
-      this.active = true;
-      this.camFx.start();
-      document.getElementById("soloHud").textContent = "";
-      this._newRound();
-    }
-
     leave() {
-      this.active = false;
-      this.state = "left";
       this.pointer = null;
       this.keys.clear();
-      showBanner("");
-      this._hud();
-      this.tags.update([]);
-    }
-
-    // A frame while leaving (royale.js takes its picture): the camera tipped
-    // up to the sky, f (0 to 1) of the way.
-    out(dt, f) {
-      this._update(dt);
-      this.camera.rotation.x -= INTRO_PITCH * fallEase(f);
-    }
-
-    frame(dt, over) {
-      this._update(dt);
-      this.scene.render();
-      over();
-    }
-
-    _again() {
-      if (this.active && this.state === "over" && this.overT > OVER_WAIT) this.onAgain ? this.onAgain() : this._newRound();
+      super.leave();
     }
 
     // A new round, from its lobby: everyone juggling, nobody out, till it starts.
     // What to do, on the card (arena3d.js showBanner): for this screen,
     // and whatever steers it now.
     _how() {
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+      return PARTY3D.how(NAME, HOW_TO, KEYS, GESTURES);
     }
 
     _newRound(seed = (Math.random() * 2 ** 32) >>> 0) {
-      const level = +store.get("appleRoyale.difficulty", "1");
-      this.round = new Round(seed, Array.from({ length: N }, (_, i) => (i === 0 ? null : level)));
-      this.state = "lobby";
-      this.lobbyT = LOBBY_TIME;
-      this.goT = 0;
-      this.overT = 0;
-      this.acc = 0;
-      this.youOut = false;
+      this._freshRound(Round, seed);
       this.pointer = null;
       this.kx = this.round.apples[0].home;
       this.ky = 3;
@@ -314,18 +274,6 @@
       this.clouds.scatter();
       if (this.active) showBanner(this._how(), true);
       this._hud();
-    }
-
-    // Royale's status line, top left.
-    _hud() {
-      const el = document.getElementById("hud");
-      const left = this.round.left;
-      let text = "";
-      if (!this.active) text = "";
-      else if (this.online) text = this.online.status();
-      else if (this.state === "lobby") text = `round starts in ${Math.max(0, Math.ceil(this.lobbyT))}`;
-      else if (this.state === "play") text = this.youOut ? `you're out · ${left} left` : `${left} apples left`;
-      if (el.textContent !== text) el.textContent = text;
     }
 
     // ─── The view ────────────────────────────────────────────────────
@@ -355,38 +303,9 @@
     _update(dt) {
       this.clock += dt;
       this._fit();
-      const r = this.round;
-      const keep = () => {
-        for (const v of this.apples) {
-          const a = r.apples[v.i];
-          (v.px = a.x), (v.py = a.y), (v.pa = a.a), (v.pbx = a.bx), (v.pby = a.by);
-        }
-      };
       if (this.online) this.online.update(dt);
-      else if (this.state !== "left") {
-        this.acc += dt;
-        while (this.acc >= DT) {
-          this.acc -= DT;
-          keep();
-          const you = [this.state === "over" || this.youOut ? null : this._input()];
-          if (this.state === "lobby") r.lobby(you);
-          else r.step(you);
-          this._events();
-        }
-        if (this.state === "lobby") {
-          this.lobbyT -= dt;
-          if (this.active) showBanner(this.lobbyT > HOW_GONE ? this._how() : "", true); // (put away just before it starts)
-          if (this.lobbyT <= 0) {
-            r.start();
-            keep();
-            this.state = "play";
-            this.goT = GO_T;
-            if (this.active) showBanner("go!");
-          }
-        } else if (this.goT > 0 && (this.goT -= dt) <= 0 && this.active && this.state === "play") showBanner("");
-        if (this.state === "over") this.overT += dt;
-      }
-      const alpha = this.acc / DT;
+      else this._round(dt);
+      const alpha = this.acc / STEP_DT;
       const cam = this.camera;
       cam.position.set(this.camX, this.camY, -this.camD);
       cam.rotation.set(0, 0, 0);
@@ -395,7 +314,22 @@
       for (const v of this.apples) this._drawApple(v, dt, alpha);
       this.puffs.update(dt);
       this._hud();
-      this.tags.update(this.apples.map((v) => (this.active && !v.out ? this.spots[v.i].copyFrom(v.node.position) : null)), R);
+      for (const v of this.apples) this.shown[v.i] = this.active && !v.out ? this.spots[v.i].copyFrom(v.node.position) : null;
+      this.tags.update(this.shown, R);
+    }
+
+    // Each ball's and bumper's place before a step (drawn between steps).
+    _keep() {
+      for (const v of this.apples) {
+        const a = this.round.apples[v.i];
+        (v.px = a.x), (v.py = a.y), (v.pa = a.a), (v.pbx = a.bx), (v.pby = a.by);
+      }
+    }
+
+    // Play begins: everyone's ball back at its spot, drawn there.
+    _start() {
+      this.round.start();
+      this._keep();
     }
 
     _events() {
@@ -424,7 +358,7 @@
           v.out = true;
           v.node.setEnabled(false);
           v.bump.node.setEnabled(false);
-          this.burst.burst({ center: new V3(e.x, FLOOR + 0.2, 0), colour: v.colour, ...PARTY3D.BURST, mass: 0.35, gravity: -G[1] }); // (heavier: not up over the play)
+          this.burst.burst({ center: new V3(e.x, FLOOR + 0.2, 0), colour: v.colour, mass: 0.35, gravity: -G[1] }); // (heavier: not up over the play)
           this.puffs.puff(e.x, FLOOR, -0.3, 0.3, 1.6, 0.5).rotation.x = Math.PI / 2;
           if (e.i === 0) {
             this.youOut = true;
@@ -432,11 +366,7 @@
             this.camFx.jolt.start();
             navigator.vibrate?.([40, 50, 70]);
           }
-        } else if (e.type === "win") {
-          this.state = "over";
-          this.overT = 0;
-          if (this.active) showBanner(wonWords(e.i === 0 ? "you win" : `${NameTags.nameOf(e.i)} wins`));
-        }
+        } else if (e.type === "win") this._won(e.i);
       }
       r.events.length = 0;
     }

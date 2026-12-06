@@ -69,10 +69,7 @@
   const GRASS_FINE = 3; // out to here, blades in 3 pieces
   const DOWNWASH = 2.2; // the rotor's wind flattens the grass, this low over it
 
-  const ROTOR_SIZE = 1.5; // the leaves, scaled up to be a rotor
-  const ROTOR_IDLE = 11; // rad/s
-  const ROTOR_FAST = 38; // just after a beat, easing back
-  const ROTOR_EASE = 2.5; // 1/s
+  // (ROTOR_SIZE, _IDLE, _FAST and _EASE: common.js rigCopter.)
   const LEAN = 0.14; // tipped forward as it flies (radians)…
   const LEAN_V = 0.022; // …back as it rises, forward as it falls (per unit/s)
   const WOBBLE = 3.2; // the kick a beat gives the tilt (rad/s)
@@ -254,22 +251,12 @@
     _addApple(container) {
       const scene = this.scene;
       this.body = keepSquashShading(new BABYLON.TransformNode("apple", scene));
-      const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
-      inst.rootNodes[0].parent = this.body;
-      inst.rootNodes[0].position.y = -APPLE_R;
-      for (const ag of inst.animationGroups) ag.stop();
-      this.face = new Face(this.body, loadFaces(scene, ["smirk", "wail"]));
+      const { inst, face, appleH } = soloApple(scene, container, this.body, ["smirk", "wail"]);
+      this.face = face;
       this.faceName = null;
       this.faceHeld = 0;
-      const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
-      this.appleH = max.y - min.y; // feet to leaf tips
-      const bone = (name) => {
-        const node = inst.skeletons[0].bones.find((b) => b.name === name).getTransformNode();
-        return { node, pos: node.position.clone(), rot: node.rotationQuaternion.clone() };
-      };
-      this.rotor = ["eyebrow1.l", "eyebrow1.r"].map(bone);
-      for (const b of this.rotor) b.node.scaling.setAll(ROTOR_SIZE);
-      this.eyes = ["eyeball.l", "eyeball.r"].map(bone);
+      this.appleH = appleH; // feet to leaf tips
+      Object.assign(this, rigCopter(inst)); // rotor, eyes
       this.rotorA = 0;
       this.rotorV = ROTOR_IDLE;
     }

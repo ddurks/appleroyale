@@ -617,14 +617,10 @@
       const scene = this.scene;
       // holder at the body's centre (it tumbles about it) ← model at its feet
       this.holder = keepSquashShading(new BABYLON.TransformNode("apple", scene));
-      const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
-      inst.rootNodes[0].parent = this.holder;
-      inst.rootNodes[0].position.y = -APPLE_R;
       this.holder.rotationQuaternion = BABYLON.Quaternion.Identity();
-      const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
-      this.appleH = max.y - min.y; // feet to leaf tips
-      this.face = new Face(this.holder, loadFaces(scene, ["deadpan", "laugh", "smirk"]));
-      for (const ag of inst.animationGroups) ag.stop();
+      const { inst, face, appleH } = soloApple(scene, container, this.holder, ["deadpan", "laugh", "smirk"]);
+      this.face = face;
+      this.appleH = appleH; // feet to leaf tips
       this.idle = inst.animationGroups.find((ag) => ag.name.toLowerCase().includes("idle"));
       if (this.idle) this.idle.start(true, 2);
     }

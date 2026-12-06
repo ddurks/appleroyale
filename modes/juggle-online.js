@@ -78,10 +78,8 @@
     mirror(d, s0, s1, f) {
       const m = d.mode;
       const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
-      r.over = s1.ph === "over";
+      d.mirrorRound(s0, s1, f);
       r.g = gravityOf(r.t, r.over);
-      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
       const predicting = d.predicting();
       const span = Math.max(1, s1.k - s0.k) * DT;
       r.apples.forEach((a, L) => {
@@ -106,14 +104,7 @@
         [a.bvx, a.bvy] = [(q[6] - p[6]) / span, (q[7] - p[7]) / span];
       });
       r.left = r.apples.filter((a) => a.alive).length;
-      // The game's state: lobby (online, the round's 3-2-1, the balls held
-      // at their spots) → play → over (its win event says over; this, if
-      // that was missed).
-      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
-      else if (s1.ph === "over" && m.state !== "over") {
-        m.state = "over";
-        m.overT = 0;
-      }
+      d.mirrorState(s1);
     },
 
     // Where the drawing puts each ball and bumper (it draws from each
@@ -131,12 +122,6 @@
         v.py = lerp(p.y, a.y, f) + (mine ? d.err.y : 0);
         [v.pa, v.pbx, v.pby] = [a.a, a.bx, a.by];
       });
-    },
-
-    // The events queued (the server's hits, knocks and win; the outs
-    // mirror found; your own hits), shown.
-    flush(d) {
-      d.mode._events();
     },
   };
 

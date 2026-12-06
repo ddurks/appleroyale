@@ -1,17 +1,28 @@
 // What every game on the page shares. Everything here is global:
 //
 //   V3, SKY, APPLE_R, FACES      the engine's vector; the sky; the apple's size; its faces
+//   STEP_DT                      one fixed step of the rules (and the server's): 1/60 s
+//   isTouch()                    a touch screen (no hover, a coarse pointer)
 //   makeScene, addLights         a scene on the page's engine, lit as the others
+//   sceneInputOptions(scene)     listener options whose listeners go with the scene
+//   initMode(mode, debugName)    a game's _init() run (its scene gone if that fails)
 //   Overlay                      a scene drawn over the others, in render pixels
 //   flatMaterial, blobShadow     plain colour; the shadow under an apple
 //   meshSources                  a model's meshes, hidden, to draw as instances
 //   loadFaces, Face              the face pictures; one apple's face, swapped
 //   APPLE_COLOURS, appleColour,  the colours an apple comes in; yours;
 //   otherColour,                 the bots' (each other apple's) against you;
+//   onlineAppleColour            a seat's, online;
 //   appleSkin, paintApple        a skin in one of them; a model given one
+//   botName                      a seat's name: yours, a player's, or its bot's
+//   keepSquashShading            a squashed node's shaders left as they are
 //   rigApple, youCone, youGlow   a party game's apple, rigged; the gem over yours, the glow behind it
+//   soloApple                    a solo game's apple: its model, face and height
+//   rigCopter, ROTOR_*           an apple's leaves as a rotor (Copter, Flight, Copter Clash)
+//   AppleGait                    how Branch Climber's apples go: their clips and eyes
 //   paintOffline                 a party game's apples, yours and the bots'
 //   DROP_FROM, DropIn            a new apple dropping onto its spot (Toss, Run)
+//   shakeCamera                  a camera turned by a shake (two out-of-step sines)
 //   Jolt                         the shake when you lose what you'd built up (Toss, Run, Ninja)
 //   Clouds                       clouds drifting across a band of sky
 //   Fader                        one scene's picture fading away over the next
@@ -23,6 +34,13 @@ const V3 = BABYLON.Vector3;
 const SKY = new BABYLON.Color3(0.3, 0.47, 0.74);
 const APPLE_R = 0.85; // the apple's body radius; the model's origin is its feet
 const FACES = ["elated", "o", "frown", "grimace", "woah"];
+const STEP_DT = 1 / 60; // (core.js C.DT, and each party game's rules' DT)
+
+// A touch screen, asked of one query kept (it keeps itself up to date), not
+// a new one each time. (A property of the page, not a declaration: one
+// declared again elsewhere would stop the page.)
+const TOUCH_SCREEN = matchMedia("(hover: none) and (pointer: coarse)");
+window.isTouch = () => TOUCH_SCREEN.matches;
 
 // ─── Scenes ──────────────────────────────────────────────────────────
 
@@ -198,6 +216,18 @@ function appleSkin(red, i) {
   return made[i];
 }
 
+// A seat's name: yours (seat `you`: your name, or "You"), a player's
+// (names[seat]), or the bot's in that seat (BOT_NAMES, royale-hud.js); past
+// the bots' names, one of a seat a player has.
+function botName(seat, names = [], you = -1, playerName = "") {
+  if (seat === you) return playerName || "You";
+  if (names[seat]) return names[seat];
+  if (typeof BOT_NAMES === "undefined") return `Apple ${seat}`;
+  if (seat < BOT_NAMES.length) return BOT_NAMES[seat];
+  for (let k = 0; k < BOT_NAMES.length; k++) if (k === you || names[k]) return BOT_NAMES[k];
+  return BOT_NAMES[0];
+}
+
 // An apple model (under `node`) given colour i.
 function paintApple(node, i) {
   const body = node.getChildMeshes(false).find((m) => /body$/.test(m.name));
@@ -238,6 +268,38 @@ function rigApple(scene, container, name, i, { yaw = true, idle = true } = {}) {
   }
   const body = root.getChildMeshes(false).find((m) => /body$/.test(m.name));
   return { node, yaw: turn, lean, squash, root, body, red: body.material, inst };
+}
+
+// A solo game's apple: the model under `parent` (its origin at the feet,
+// so the parent at the body's middle), its animations stopped, a Face with
+// `faces` (loadFaces' extras). → { inst, root, face, appleH (feet to leaf tips) }.
+function soloApple(scene, container, parent, faces) {
+  const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
+  const root = inst.rootNodes[0];
+  root.parent = parent;
+  root.position.y = -APPLE_R;
+  for (const ag of inst.animationGroups) ag.stop();
+  const { min, max } = root.getHierarchyBoundingVectors(true);
+  const face = new Face(parent, loadFaces(scene, faces));
+  return { inst, root, face, appleH: max.y - min.y };
+}
+
+// An apple as a helicopter (Apple Copter, Apple Flight, Copter Clash): its
+// leaves, two bones named for eyebrows, scaled up and turned together about
+// the stem as the rotor. → { rotor, eyes }, each bone { node, pos, rot } at rest.
+const ROTOR_SIZE = 1.5; // the leaves, scaled up to be a rotor
+const ROTOR_IDLE = 11; // rad/s
+const ROTOR_FAST = 38; // just after a beat (or setting off), easing back
+const ROTOR_EASE = 2.5; // 1/s
+
+function rigCopter(inst) {
+  const bone = (name) => {
+    const node = inst.skeletons[0].bones.find((b) => b.name === name).getTransformNode();
+    return { node, pos: node.position.clone(), rot: node.rotationQuaternion.clone() };
+  };
+  const rotor = ["eyebrow1.l", "eyebrow1.r"].map(bone);
+  for (const b of rotor) b.node.scaling.setAll(ROTOR_SIZE);
+  return { rotor, eyes: ["eyeball.l", "eyeball.r"].map(bone) };
 }
 
 // How Branch Climber's apples go (royale-views.js, Big Apple's too), from
@@ -429,6 +491,7 @@ function youGlow(scene, node, size, y = 0, flat = false) {
   else disc.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
   disc.isPickable = false;
   const at = new BABYLON.Vector3(0, y, 0);
+  const back = new BABYLON.Vector3(); // (the camera's way, each frame's)
   const follow = scene.onBeforeRenderObservable.add(() => {
     const on = node.isEnabled();
     disc.setEnabled(on);
@@ -438,7 +501,10 @@ function youGlow(scene, node, size, y = 0, flat = false) {
     const k = size * Math.abs(node.absoluteScaling.y);
     BABYLON.Vector3.TransformCoordinatesToRef(at, m, disc.position);
     if (flat) disc.position.y += 0.03;
-    else disc.position.addInPlace(cam.getDirection(BABYLON.Axis.Z).scaleInPlace(0.5 * k)); // (well behind even a stretched apple)
+    else {
+      cam.getDirectionToRef(BABYLON.Axis.Z, back);
+      disc.position.addInPlace(back.scaleInPlace(0.5 * k)); // (well behind even a stretched apple)
+    }
     disc.scaling.setAll(k);
   });
   disc.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(follow));
@@ -498,15 +564,25 @@ class DropIn {
   }
 }
 
-// ─── Jolt ────────────────────────────────────────────────────────────
-// What you'd built up, lost: the camera shaken, the score flashed red and
-// rattled, and the phone buzzes.
+// ─── Shake and jolt ──────────────────────────────────────────────────
+
+// A camera, aimed for this frame, turned by a shake `amount` (radians) big,
+// `t` seconds in: two out-of-step sines, as Royale's.
+function shakeCamera(camera, amount, t, fx = 47, fy = 61) {
+  camera.rotation.x += amount * Math.cos(fx * t);
+  camera.rotation.y += amount * Math.sin(fy * t);
+}
+
+// What you'd built up, lost: the camera shaken, the score (`hud`: the
+// solo games' by default; null, none) flashed red and rattled, and the
+// phone buzzes.
 
 const JOLT = 0.02; // the camera's first swing, radians
 const JOLT_DECAY = 9; // 1/s, as Royale's shake
 
 class Jolt {
-  constructor() {
+  constructor(hud = document.getElementById("soloHud")) {
+    this.hud = hud;
     this.amp = 0;
     this.t = 0;
   }
@@ -514,7 +590,7 @@ class Jolt {
   start() {
     this.amp = JOLT;
     this.t = 0;
-    document.getElementById("soloHud").animate(
+    this.hud?.animate(
       {
         color: ["#ff3b30", "#ff3b30", "#fff"],
         transform: ["translateX(-7px)", "translateX(7px)", "translateX(-5px)", "translateX(4px)", "translateX(-2px)", "none"],
@@ -525,13 +601,12 @@ class Jolt {
   }
 
   // Once a frame, the camera already aimed for it: turned by what's left of
-  // the shake (two out-of-step sines, as Royale's).
+  // the shake.
   update(dt, camera) {
     if (this.amp < 0.0005) return;
     this.t += dt;
     this.amp *= Math.exp(-JOLT_DECAY * dt);
-    camera.rotation.x += this.amp * Math.cos(47 * this.t);
-    camera.rotation.y += this.amp * Math.sin(61 * this.t);
+    shakeCamera(camera, this.amp, this.t);
   }
 }
 

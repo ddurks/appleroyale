@@ -1,5 +1,10 @@
 # Apple Royale multiplayer: plan
 
+> **Archived (2026-12).** The plan as agreed in 2026-11; phases 1–5 have
+> since shipped, and online play has moved on (binary snapshots, private
+> rooms, reconnects, the party games). What still holds is in
+> [../online.md](../online.md); this is history.
+
 Status: agreed (2026-11-08). Phases 1–4 done; phase 5 (deploy) next. This replaces the August plan, which predates
 the bot lab. Nothing below is built yet.
 

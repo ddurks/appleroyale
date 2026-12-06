@@ -35,15 +35,16 @@
           </div>
           <p class="caption" id="practiceCap">vs. bots</p>
           <p class="caption" id="publicCap">Public servers</p>
-          <div class="play" id="online"></div>
+          <!-- The trophy turning (assets/thumbs/trophy-spin.webp, tools/trophy-sprite.js). -->
+          <div class="play" id="online"><button data-game="online"><span class="trophy" aria-hidden="true"><i></i></span><span>Apple Royale online</span></button></div>
           <p id="onlineErr" role="alert"></p>
           <p class="caption" id="privateCap">Private servers</p>
           <div class="play" id="rooms"></div>
-          <div class="play" id="toPractice"></div>
+          <div class="play" id="toPractice"><button data-game="practice"><span>Practice</span></button></div>
         </div>
         <div class="which">
           <div class="radio" id="tiers" role="radiogroup" aria-label="Bots"></div>
-          <div class="play" id="random"></div>
+          <div class="play" id="random"><button data-game="random"><img src="assets/thumbs/random.webp" alt="" onerror="this.remove()"><span>Random</span></button></div>
           <div class="play solo" id="gamelist"></div>
         </div>
       </div>
@@ -156,8 +157,10 @@
     <script src="maze.js"></script>
     <script src="copter.js"></script>
     <script src="flight.js"></script>
+    <script src="input.js"></script>
     <script src="arena3d.js"></script>
     <!-- The 3D party games, each signing up with PARTY3D (a missing one is just left out). -->
+    <script src="modes/rules-util.js"></script>
     <script src="modes/sumo.js"></script>
     <script src="modes/sumo-view.js"></script>
     <script src="modes/sumo-online.js"></script>
@@ -188,5 +191,6 @@
     <script src="royale-menu.js"></script>
     <script src="royale-online.js"></script>
     <script src="royale-hud.js"></script>
+    <script src="royale-tree.js"></script>
   </body>
 </html>

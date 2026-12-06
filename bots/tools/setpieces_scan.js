@@ -34,8 +34,7 @@ const touchCenter = (b) => Math.abs(b.x) - b.w / 2 < 2.5;
 
 let overlaps = 0, oob11 = 0, oob107 = 0, logs = 0, stuck = 0, centerFull = 0;
 let maxRise = 0, minPlainShare = 1, sumPlainShare = 0;
-const stuckAt = [], arenaY = [], arenaX = [], deadEnds = { n: 0 };
-const firstWide = [];
+const stuckAt = [], arenaY = [], arenaX = [];
 for (let s = 1; s <= SEEDS; s++) {
   const rng = mulberry32(s);
   const world = { branches: [] };

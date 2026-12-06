@@ -9,12 +9,15 @@
 // still up wins.
 //
 // This file is the rules (balls, bumpers, bots): no Babylon, no page, so
-// they run in node (module.exports) and could on the server.
-// juggle-view.js (the drawing) and juggle-online.js (PARTY3D) find them on
-// window.Juggle.
+// they run in node (module.exports) and on the server, which copies it.
+// juggle-view.js (the drawing) and juggle-online.js (online3d.js's part, and
+// PARTY3D) find them on window.Juggle.
 
 (function () {
   "use strict";
+
+  // Maths alike in every engine, and the dice (rules-util.js).
+  const { hypot, exp, sin, cos, lerp, clamp, mulberry32, knockOut } = typeof module !== "undefined" && module.exports ? require("./rules-util.js") : window.RULES_UTIL;
 
   // ─── The rules ───────────────────────────────────────────────────────
   // Side on, the screen's xy: x across, y up. The box is the rules' (the
@@ -51,40 +54,7 @@
   const BUMP_V_MAX = 30;
   const I = 0.4 * R * R; // a ball's moment of inertia (a solid sphere, mass 1)
 
-  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
-  // Maths that comes out the same in every browser and on the server:
-  // Math.hypot, exp, sin and cos may differ in the last digit from engine
-  // to engine (Safari's to Chrome's), and rules mustn't, so only + − × ÷
-  // and sqrt (exact everywhere) here.
-  const hypot = (x, y) => Math.sqrt(x * x + y * y);
-  function exp(x) {
-    const k = Math.round(x / 0.6931471805599453); // e^x = 2^k e^r, |r| ≤ ln 2 / 2
-    const r = x - k * 0.6931471805599453;
-    let term = 1, sum = 1;
-    for (let i = 1; i < 18; i++) sum += term *= r / i;
-    for (let i = Math.abs(k); i > 0; i--) sum *= k < 0 ? 0.5 : 2;
-    return sum;
-  }
-  function sin(x) {
-    x -= Math.round(x / (2 * Math.PI)) * 2 * Math.PI; // (to within ±π)
-    let term = x, sum = x;
-    for (let i = 1; i < 12; i++) sum += term *= (-x * x) / (2 * i * (2 * i + 1));
-    return sum;
-  }
-  const cos = (x) => sin(x + Math.PI / 2);
-  const lerp = (a, b, t) => a + (b - a) * t;
   const gravityAt = (t) => Math.min(G_MAX, lerp(G[0], G[1], Math.max(0, t) / HARD_T));
-
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   // A ball against something that doesn't give (a bumper, a wall), moving
   // at (ux, uy), touching it on the side n points from (n: unit, from it to
@@ -130,11 +100,14 @@
           high: 0.5 * TOP + 0.12 * TOP * (slots[i] % 3),
           x: 0, y: 0, vx: 0, vy: 0, a: 0, w: 0, // the ball: where, how fast, turned, spinning
           on: false, bx: 0, by: 0, bvx: 0, bvy: 0, // the bumper: there, where, how fast
+          bx0: 0, by0: 0, // …and where it was a step ago
+          hitNow: false, // its ball's hit it this step (one hit a step)
           state: "play", // play, out
           alive: true,
           place: 0,
           hits: 0,
           bot: level === null ? null : newBot(level, mulberry32(seed ^ Math.imul(i + 1, 0x9e3779b9))),
+          auto: null, // a winner played by hand, played on after the round (botThink's: its bot stays null)
         };
         this._drop(a);
         return a;
@@ -309,26 +282,14 @@
         for (const a of going) this._drop(a);
         return;
       }
-      if (going.length && going.length >= this.left) {
-        going.sort((p, q) => q.y - p.y);
-        this._drop(going.shift());
-      }
-      const place = this.left;
-      for (const a of going) {
+      const kept = (a) => this._drop(a);
+      knockOut(this, going, (p, q) => q.y - p.y, (a, place) => {
         a.state = "out";
         a.alive = false;
         a.on = false;
         a.place = place;
-        this.left--;
         this.events.push({ type: "out", i: a.i, x: a.x, place });
-      }
-      if (this.left <= 1 && !this.over) {
-        const w = this.apples.find((a) => a.alive);
-        w.place = 1;
-        this.winner = w.i;
-        this.over = true;
-        this.events.push({ type: "win", i: w.i });
-      }
+      }, kept);
     }
   }
 
@@ -437,7 +398,7 @@
 
   // The bot's input for a step. `auto`: the winner, played on.
   function botThink(round, a, auto) {
-    const b = a.bot || (a.bot = newBot(2, mulberry32(a.i + 1)));
+    const b = a.bot || (a.auto ??= newBot(2, mulberry32(a.i + 1)));
     const p = auto ? LEVELS[2] : b.p;
     if (a.hits !== b.hits) (b.hits = a.hits), (b.roll = true);
     // (Once a flick's begun it's seen through: looked at again after.)
@@ -487,8 +448,9 @@
     m(bots.t);
   }
 
-  // What online3d.js would mirror, by index: an apple's states, and what
-  // m3 brings of yours.
+  // The lists online3d.js mirrors (juggle-online.js), the server's too
+  // (sims/juggle.ts), by index: an apple's states, and what m3 brings of
+  // yours.
   const STATES = ["play", "out"];
   const ME = ["x", "y", "vx", "vy", "a", "w"];
 

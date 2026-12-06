@@ -1,6 +1,6 @@
 #!/bin/sh
 # JUDGE: run referee stats for every layout x bot set in parallel.
-# usage: sh bots/tools/judge_run.sh <outdir> <rounds> <seed> <botset>...
+# usage: sh bots/archive/tools/judge_run.sh <outdir> <rounds> <seed> <botset>...
 # each botset is a --bots value; output <outdir>/<layout>__<n>.json
 out=$1; R=$2; seed=$3; shift 3
 mkdir -p "$out"

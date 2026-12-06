@@ -17,7 +17,6 @@
   const HOW_TO = "dodge the trees, jump the logs";
   const KEYS = "WASD move · Space jump";
   const GESTURES = "drag to move · tap to jump"; // on a touch screen (arena3d.js Stick)
-  const LEVEL_KEY = "appleRoyale.difficulty";
   // Milling about in the clearing LOBBY_TIME before the first tree shakes;
   // "GO!" up GO_TIME; DESCEND coming down from the sky as you come in.
   const { LOBBY_TIME, GO_T: GO_TIME, FALL_IN: DESCEND, OVER_WAIT } = PARTY3D.T;
@@ -402,7 +401,7 @@
     // (Online, the server's seed: online3d.js.)
     _newRound(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
       this.round = new Round(seed, N, LOBBY_TIME);
-      const level = clamp(+store.get(LEVEL_KEY, "1") || 0, 0, 2);
+      const level = clamp(PARTY3D.level() || 0, 0, 2);
       this.bots = this.round.apples.map((_, i) => (i ? new Bot(this.round, i, level, seed + 7 * i) : null));
       this.wanders = [];
       this.acc = 0;
@@ -460,19 +459,33 @@
       this._drawApples(dt, alpha);
       this._updateLeaves(dt);
       this.grass.update(dt, 0.6 + 0.35 * Math.sin(0.21 * this.time) + 0.2 * Math.sin(0.53 * this.time + 1)); // a breeze, rising and falling
-      // Blades trodden down round the apples' feet (not in the air, or gone).
-      this.grass.press(this.round.apples.map((a) => (a.alive && a.y < 0.3 ? { x: a.x, y: 0, z: a.z, r: 1.1 } : null)));
+      this._press();
       this._text();
       this._fit(dt);
       this.jolt.update(dt, this.camera);
       if (this.shake > 0.0003) {
-        this.camera.rotation.x += this.shake * Math.cos(53 * this.time);
-        this.camera.rotation.y += this.shake * Math.sin(67 * this.time);
+        shakeCamera(this.camera, this.shake, this.time, 53, 67);
         this.shake *= Math.exp(-10 * dt);
       }
       const descendTime = this.online ? this.online.fallT : this.state === "descend" ? this.t : DESCEND;
       if (descendTime < DESCEND) this.camera.rotation.x -= INTRO_PITCH * (1 - fallEase(descendTime / DESCEND));
       this._names();
+    }
+
+    // Blades trodden down round the apples' feet (not in the air, or gone):
+    // into lists kept, not made anew each frame.
+    _press() {
+      const apples = this.round.apples;
+      const pressed = (this.pressed ||= []);
+      const presses = (this.presses ||= []);
+      for (let i = 0; i < apples.length; i++) {
+        const a = apples[i];
+        const p = (presses[i] ||= { x: 0, y: 0, z: 0, r: 1.1 });
+        p.x = a.x;
+        p.z = a.z;
+        pressed[i] = a.alive && a.y < 0.3 ? p : null;
+      }
+      this.grass.press(pressed);
     }
 
     // Each apple's name under it on the screen; none once
@@ -737,8 +750,7 @@
 
     // What to do, for this screen (online3d.js's too).
     _how() {
-      const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-      return `${NAME}\n${HOW_TO}\n${touch ? GESTURES : KEYS}`;
+      return PARTY3D.how(NAME, HOW_TO, KEYS, GESTURES);
     }
 
     // The banner and status line, as Royale's.
@@ -759,7 +771,7 @@
         if (r.clock < GO_TIME) banner = "GO!";
         status = r.apples[0].alive ? `${left} apples left` : `You're out · ${left} left`;
       } else if (r.phase === "over") {
-        const who = r.winner === 0 ? "You win" : `${NameTags.nameOf(r.winner)} wins`; // there's always one (Round.step)
+        const who = r.winner === 0 ? "You win" : `${this.tags.nameOf(r.winner)} wins`; // there's always one (Round.step)
         banner = this.t > OVER_WAIT ? wonWords(who) : who;
       }
       showBanner(banner, how);

@@ -1,27 +1,11 @@
 // ═══════════════════════════════════════════════════════════════════════
 // Apple Royale's screen: the shake, the charge ring, colours and names,
-// the labels and status line, and the tree column behind it all.
+// the labels and status line.
 // ═══════════════════════════════════════════════════════════════════════
 
 // Methods of royale.js's Game, loaded after it and sharing its top-level
 // scope.
 "use strict";
-
-// The tree: the Apple Toss tree cut down its middle, seen from the front
-// (assets/treecolumn.glb, appletree.blend's RoyaleColumn scene): trunk, the
-// far half of the canopy's bottom, then a leafy wall piece that repeats
-// upward for ever. Scaled so its sides are past the screen's
-// (_updateBgScroll). Sizes are the model's.
-const COLUMN_R = 10; // its wall's radius
-const COLUMN_SCALE_MIN = 1.6;
-const COLUMN_Z = 60; // all of it (the near half too) behind the apples and grass, and in front of the lobby's clouds
-const COLUMN_BASE_H = 16.1; // ground to where the wall starts
-const COLUMN_H = 3 * 2 * Math.PI * 1.3; // one repeat of the wall
-const COLUMN_TILES = 3; // enough to fill the tallest view at its smallest
-const COLUMN_TOP_H = 9.7; // the dome at its top, scallops and all
-const COLUMN_DEEP = 0.34; // how dark its leaves get, deepest inside
-const COLUMN_OPEN_TIME = 1.4; // seconds for the near half to fade away as a round begins
-const COLUMN_IN_TIME = 0.6; // seconds for the tree to fade in as it arrives, after the title's up
 
 // Screen shake. Stomped on: a jittery wobble ("hit"). Stomping: one
 // vertical thump that springs back ("bounce"). Pounds shake harder;
@@ -99,7 +83,7 @@ Object.assign(Game.prototype, {
   // offline, the bots take the other colours in turn, never yours.
   _colourOf(i) {
     if (i === this.humanIdx) return this.colour;
-    const o = this.online || this.watching; // (watching: royale-online.js _watch)
+    const o = this.conn; // (watching too: royale-online.js _watch)
     if (o) return onlineAppleColour(i, o.names, o.colours);
     return otherColour(i - (i > this.humanIdx ? 1 : 0), this.colour);
   },
@@ -115,18 +99,12 @@ Object.assign(Game.prototype, {
   },
 
   _nameOf(i) {
-    if (i === this.humanIdx) return this.playerName || "You";
-    const o = this.online || this.watching;
-    const online = o && o.names && o.names[i];
-    if (online) return online;
-    if (i < BOT_NAMES.length) return BOT_NAMES[i];
-    for (let seat = 0; seat < BOT_NAMES.length; seat++) if (!this._isBot(seat)) return BOT_NAMES[seat];
-    return BOT_NAMES[0];
+    return botName(i, (this.conn && this.conn.names) || [], this.humanIdx, this.playerName);
   },
 
   // Everyone but you offline; online, the seats without a player's name.
   _isBot(i) {
-    const o = this.online || this.watching;
+    const o = this.conn;
     return i !== this.humanIdx && !(o && o.names && o.names[i]);
   },
 
@@ -134,7 +112,7 @@ Object.assign(Game.prototype, {
   // scene, under the apples); none while falling in from the title.
   _updateLabels() {
     if (!this.labels) this.labels = new NameTags(this.scene, this.camera);
-    const falling = document.body.classList.contains("falling");
+    const falling = !!this.descent;
     for (const v of this.views) {
       const kind = v.index === this.humanIdx ? "me" : this._isBot(v.index) ? "bot" : "";
       const at = v.core.alive && !falling ? HUD_SCRATCH.name.set(v.x, v.y - APPLE_FOOT + APPLE_R, 0) : null;
@@ -148,10 +126,7 @@ Object.assign(Game.prototype, {
     if (!this.hud) return;
     this._updateBar();
     let text = "";
-    if (this.online) {
-      text = this._onlineStatus(this.online.mirror && this.state === "playing" ? this._aliveStatus() : "");
-      this._renderRoom();
-    }
+    if (this.online) text = this._onlineStatus(this.online.mirror && this.state === "playing" ? this._aliveStatus() : "");
     else if (this.state === "lobby") text = `Round starts in ${Math.max(0, Math.ceil(this.lobbyTimer))} · ${this.round.apples.length} apples`;
     else if (this.state !== "transition" && this.state !== "title" && this.state !== "ascent") text = this._aliveStatus();
     if (text !== this.hud.textContent) this.hud.textContent = text;
@@ -165,7 +140,7 @@ Object.assign(Game.prototype, {
 
   // Keep Menu available through the whole match.
   _updateBar() {
-    const menu = !!this.online?.view || !!this.solo || document.body.classList.contains("royale");
+    const menu = !!this.online?.view || !!this.solo || this._royaleShown();
     if (this.menuBtn.hidden === menu) this.menuBtn.hidden = !menu;
   },
 
@@ -174,152 +149,5 @@ Object.assign(Game.prototype, {
   setBanner(text, how = false) {
     showBanner(text, how);
     this.howShown = how ? text : ""; // (_update)
-  },
-
-  // The tree, fetched and built once (begun by _init once the title's up;
-  // what needs it waits for it: _pickGame). Failed, the next ask tries
-  // again. The frame rate isn't measured meanwhile (columnBuilding).
-  _columnReady() {
-    if (!this.columnBuild) {
-      this.columnBuilding = true;
-      this.columnBuild = this._buildColumn(BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "treecolumn.glb", this.scene)).then(
-        () => {
-          this.columnBuilding = false;
-          const quality = (this.solo || this).quality;
-          if (quality) quality.settle = Math.max(quality.settle, 1); // (and its shaders' building)
-        },
-        (error) => {
-          this.columnBuilding = false;
-          this.columnBuild = null;
-          throw error;
-        },
-      );
-    }
-    return this.columnBuild;
-  },
-
-  // The tree, standing on the lobby's ground, with copies of its repeating
-  // piece kept round the view by _updateBgScroll. `load`: treecolumn.glb's
-  // container, being fetched.
-  async _buildColumn(load) {
-    const scene = this.scene;
-    const c = await load;
-    c.addAllToScene();
-    const column = new BABYLON.TransformNode("column", scene);
-    column.position.set(0, LOBBY_GROUND_Y, COLUMN_Z);
-    column.rotation.y = Math.PI; // its open side to the camera
-    const root = c.rootNodes[0];
-    root.parent = column;
-    for (const m of c.materials) {
-      m.backFaceCulling = false; // the leaves are seen from both sides
-      m.twoSidedLighting = true;
-    }
-    const parts = (node, name) => node.getChildren().filter((n) => n.name.endsWith(name)); // a copy's are "<copy>.name"
-    const tile = parts(root, "column_tile")[0];
-    for (let i = 1; i < COLUMN_TILES; i++) tile.clone("column_tile", tile.parent);
-    this.column = column;
-
-    // The near half, making the tree whole until a round begins, when it
-    // fades away: the model's column_front_* pieces (leaves facing out),
-    // mirrored through the cut, on materials of their own to fade.
-    const front = new BABYLON.TransformNode("columnFront", scene);
-    front.parent = column;
-    front.scaling.z = -1;
-    const frontRoot = new BABYLON.TransformNode("columnFrontRoot", scene); // placed as the model's root is
-    frontRoot.parent = front;
-    frontRoot.scaling.copyFrom(root.scaling);
-    frontRoot.rotationQuaternion = root.rotationQuaternion && root.rotationQuaternion.clone();
-    for (const n of root.getChildren().filter((n) => n.name.startsWith("column_front_"))) n.parent = frontRoot;
-    const frontTile = parts(frontRoot, "column_front_tile")[0];
-    for (let i = 1; i < COLUMN_TILES; i++) frontTile.clone("column_front_tile", frontRoot);
-    this.columnFront = front;
-    this.columnFrontMats = new Map();
-    for (const m of frontRoot.getChildMeshes(false)) {
-      if (!m.material) continue;
-      if (!this.columnFrontMats.has(m.material)) {
-        const mat = m.material.clone(`${m.material.name}_front`);
-        mat.needDepthPrePass = false; // on while it fades (_updateColumn): then it fades as one skin, not leaf through leaf
-        mat.forceDepthWrite = true; // whole, it's drawn once, nearest leaves in front
-        mat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
-        this.columnFrontMats.set(m.material, mat);
-      }
-      m.material = this.columnFrontMats.get(m.material);
-      m.renderingGroupId = 1; // over the branches, trunk and far half, under the apples
-    }
-    this.columnOpen = 0; // 0 whole … 1 the near half gone
-    // The inside's leaves, not drawn while the near half covers them (the
-    // dark skin shows through the near leaves instead); once they're drawn
-    // the skin goes, so the sky shows between them.
-    this.columnBack = root.getChildMeshes(false).filter((m) => m.material && /leaf/.test(m.material.name));
-    for (const m of this.columnBack) m.setEnabled(false);
-    this.columnSkin = root.getChildMeshes(false).filter((m) => m.material && /canopy/.test(m.material.name));
-
-    this.branchMats.platform = c.materials.find((m) => /bark/.test(m.name)) || this.branchMats.platform;
-
-    // Inside, the leaves darken with how deep into the tree they are (how
-    // far behind the cut), to none at its edges.
-    for (const m of c.materials) new ColumnDepth(m, this);
-    // Readied now, while hidden, so a round's start doesn't stall on it.
-    for (const m of this.columnBack) m.material.forceCompilation(m);
-
-    // The pieces of each half: the wall's repeats, and the treetop dome
-    // (seen on the title and the fall from it).
-    this.columnHalves = [[root, "column"], [frontRoot, "column_front"]].map(([r, name]) => ({
-      tiles: parts(r, `${name}_tile`),
-      top: parts(r, `${name}_top`)[0],
-    }));
-    for (const m of column.getChildMeshes(false)) m.isPickable = false;
-    this._updateBgScroll(); // (placed for the view it arrives in)
-    // Faded in (_updateColumn), not snapped.
-    this.columnMeshes = column.getChildMeshes(false);
-    this.columnIn = 0;
-    for (const m of this.columnMeshes) m.visibility = 0;
-    if (this.sky) column.setEnabled(false); // (arriving behind the clouds watched: no tree there)
-  },
-
-  // The near half is there in the title and the lobbies, and fades out as a
-  // round begins (and back for the next lobby).
-  _updateColumn(dt) {
-    if (!this.columnFront) return;
-    if (this.columnIn < 1) {
-      this.columnIn = Math.min(1, this.columnIn + dt / COLUMN_IN_TIME);
-      for (const m of this.columnMeshes) m.visibility = this.columnIn;
-    }
-    const whole = this.state === "lobby" || this.state === "title" || this.state === "loading" || this.state === "ascent";
-    const to = whole ? 0 : 1;
-    if (this.columnOpen === to) return;
-    this.columnOpen = Math.max(0, Math.min(1, this.columnOpen + ((to ? 1 : -1) * dt) / COLUMN_OPEN_TIME));
-    this.columnFront.setEnabled(this.columnOpen < 1);
-    for (const m of this.columnBack) m.setEnabled(this.columnOpen > 0);
-    for (const m of this.columnSkin) m.setEnabled(this.columnOpen === 0);
-    for (const mat of this.columnFrontMats.values()) {
-      mat.alpha = 1 - this.columnOpen;
-      mat.needDepthPrePass = this.columnOpen > 0; // whole, it needn't be drawn twice
-    }
-  },
-
-  // Hop the tree's repeats up by whole pieces to keep them round the view:
-  // the picture is unchanged, but it never ends.
-  _updateBgScroll() {
-    if (this.columnHalves) {
-      // Wide enough for the view, whatever its shape, with room to spare.
-      const scale = Math.max(COLUMN_SCALE_MIN, (this.camera.orthoRight + 3) / COLUMN_R);
-      this.column.scaling.setAll(scale);
-      const wall = LOBBY_GROUND_Y + COLUMN_BASE_H * scale; // where the repeats start
-      let first = Math.max(0, Math.floor((this.camera.position.y + this.camera.orthoBottom - wall) / (COLUMN_H * scale)));
-      // While the treetop is there (the title, and the fall from it), only
-      // as many pieces as fit under it; in a round, on up for ever.
-      const top = !!this.crown && this.crown.isEnabled();
-      const fit = top ? Math.max(0, Math.floor((this.crown.position.y - 1 - COLUMN_TOP_H * scale - wall) / (COLUMN_H * scale))) : Infinity;
-      first = Math.min(first, Math.max(0, fit - COLUMN_TILES));
-      for (const half of this.columnHalves) {
-        half.tiles.forEach((t, i) => {
-          t.setEnabled(first + i < fit);
-          t.position.y = COLUMN_BASE_H + (first + i) * COLUMN_H;
-        });
-        half.top.setEnabled(top);
-        if (top) half.top.position.y = COLUMN_BASE_H + fit * COLUMN_H; // its lowest leaves hang over the wall's top ones
-      }
-    }
   },
 });

@@ -475,14 +475,10 @@
       // holder at the body's middle (it rolls about it) ← model at its feet
       this.holder = keepSquashShading(new BABYLON.TransformNode("apple", this.scene));
       this.holder.parent = this.board;
-      const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
-      inst.rootNodes[0].parent = this.holder;
-      inst.rootNodes[0].position.y = -APPLE_R;
-      for (const ag of inst.animationGroups) ag.stop();
       this.holder.rotationQuaternion = BABYLON.Quaternion.Identity();
-      const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
-      this.appleH = max.y - min.y;
-      this.face = new Face(this.holder, loadFaces(this.scene, ["rattled", "toothy-grin", "wail"]));
+      const { face, appleH } = soloApple(this.scene, container, this.holder, ["rattled", "toothy-grin", "wail"]);
+      this.face = face;
+      this.appleH = appleH;
       this.appleMeshes = this.holder.getChildMeshes(false);
     }
 
@@ -599,6 +595,7 @@
         this.keys.add(e.code);
       }, options);
       window.addEventListener("keyup", (e) => this.keys.delete(e.code), options);
+      window.addEventListener("blur", () => this.keys.clear(), options);
       this.canvas.addEventListener("pointerdown", (e) => {
         if (!this.active) return;
         if (this.state === "won") return this._onward();

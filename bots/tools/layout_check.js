@@ -25,8 +25,7 @@ function canJump(v0, dy, dx) {
   return dx <= tLand * C.MOVE_SPEED * 0.8;
 }
 
-let supported = 0, overlaps = 0, oob = 0, total = 0, plainMiss = 0, chargeMiss = 0, maxPlainGap = 0, rowsTot = 0;
-const plainOnlyByCharge = [];
+let supported = 0, overlaps = 0, oob = 0, total = 0, plainMiss = 0, chargeMiss = 0, maxPlainGap = 0;
 for (let s = 1; s <= SEEDS; s++) {
   const world = { branches: [] };
   layout.create(mulberry32(s), C).fill(world, H);

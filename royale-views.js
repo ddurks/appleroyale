@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════════════════
 // Branch Climber's views (royale.js): a branch's bark, an apple's model and
-// face, the lobby bots' wander, the winner's trophy and the tree column's
-// depth shading.
+// face, the lobby bots' wander, and the winner's trophy.
 // ═══════════════════════════════════════════════════════════════════════
 
 // Loaded before royale.js; shares its top-level scope (the constants these
 // read run only once the page is up). Needs common.js and core.js.
+"use strict";
 
 // Faces (common.js FACES) swapped on the face decal to match the moment.
 const FACE_HURT_TIME = 0.7; // rattled this long after being stomped
@@ -436,44 +436,5 @@ class Trophy extends Overlay {
     this.spin.rotation.y = TROPHY_TURN * this.t;
     this.glow.scaling.setAll(1 + 0.06 * Math.sin(2.2 * this.t));
     this.scene.render();
-  }
-}
-
-// The tree's leaves, darker the deeper into the tree they are: a plugin on
-// the far half's materials (the near half's are copies made before it).
-class ColumnDepth extends BABYLON.MaterialPluginBase {
-  constructor(material, game) {
-    super(material, "ColumnDepth", 200, { COLUMNDEPTH: false });
-    this.game = game;
-    this._enable(true);
-  }
-
-  getClassName() {
-    return "ColumnDepth";
-  }
-
-  prepareDefines(defines) {
-    defines.COLUMNDEPTH = true;
-  }
-
-  getUniforms() {
-    return { ubo: [{ name: "columnDepth", size: 2, type: "vec2" }], fragment: "uniform vec2 columnDepth;" };
-  }
-
-  // Where the cut is, and how deep the tree goes behind it.
-  bindForSubMesh(uniformBuffer) {
-    uniformBuffer.updateFloat2("columnDepth", COLUMN_Z, COLUMN_R * this.game.column.scaling.x);
-  }
-
-  getCustomCode(shaderType) {
-    if (shaderType !== "fragment") return null;
-    return {
-      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
-#ifdef COLUMNDEPTH
-        float columnIn = smoothstep(0.0, 1.0, (vPositionW.z - columnDepth.x) / columnDepth.y);
-        finalColor.rgb *= mix(1.0, ${COLUMN_DEEP}, columnIn);
-#endif
-      `,
-    };
   }
 }

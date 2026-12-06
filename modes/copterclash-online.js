@@ -27,21 +27,7 @@
   // the server's, with a snapshot). So yours doesn't fly through an apple
   // before it's put back.
   function touch(r, me) {
-    for (const o of r.apples) {
-      if (o === me || o.state !== "fly") continue;
-      let nx = me.x - o.x, ny = me.y - o.y;
-      const d = Math.hypot(nx, ny);
-      if (d >= 2 * BUMP_R || d === 0) continue;
-      nx /= d;
-      ny /= d;
-      me.x = o.x + nx * 2 * BUMP_R;
-      me.y = o.y + ny * 2 * BUMP_R;
-      const closing = (o.vx - me.vx) * nx + (o.vy - me.vy) * ny;
-      if (closing <= 0) continue;
-      const j = ((1 + BUMP_E) * closing) / 2;
-      me.vx += j * nx;
-      me.vy += j * ny;
-    }
+    for (const o of r.apples) if (o !== me && o.state === "fly") RULES_UTIL.collideOne(me, o, 2 * BUMP_R, BUMP_E, "x", "y");
   }
   const postOf = ([id, x, gapY, gapH, s0, s1]) => ({ id, x, gapY, gapH, sizes: [s0, s1] });
 
@@ -94,14 +80,18 @@
     mirror(d, s0, s1, f) {
       const m = d.mode;
       const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
-      r.over = s1.ph === "over";
+      d.mirrorRound(s0, s1, f);
       r.speed = speedOf(r.t, r.over);
       r.x = lerp(s0.cx ?? s1.cx, s1.cx, f);
       m.px = r.x; // (the screen, as drawn: nothing between steps)
-      const byId = new Map(r.posts.map((p) => [p.id, p]));
-      r.posts = (s1.cp || []).map((row) => byId.get(row[0]) || postOf(row));
-      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
+      // The posts as laid, each the same as last frame's by its id (into
+      // the same list and map each frame: nothing made but a new post).
+      const byId = (d.postsById ||= new Map());
+      byId.clear();
+      for (const p of r.posts) byId.set(p.id, p);
+      const rows = s1.cp || [];
+      r.posts.length = rows.length;
+      for (let i = 0; i < rows.length; i++) r.posts[i] = byId.get(rows[i][0]) || postOf(rows[i]);
       const predicting = d.predicting();
       r.apples.forEach((a, L) => {
         const S = d.seat(L);
@@ -128,24 +118,7 @@
       });
       r.left = r.apples.filter((a) => a.alive).length;
       if (!r.apples[0].alive && m.state !== "lobby") m.youOut = true;
-      // The game's state: lobby (online, the round's 3-2-1, everyone
-      // hovering) → play → over (its win event says over; this, if that
-      // was missed).
-      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
-      else if (s1.ph === "over" && m.state !== "over") {
-        m.state = "over";
-        m.overT = 0;
-        m.stick.enable(false);
-      }
-    },
-
-    // The events queued (the server's, and the bursts mirror found), shown;
-    // and yours flies once the round's on.
-    flush(d) {
-      const m = d.mode;
-      m._events();
-      if (m.active && !m.stick.on && !m.youOut && (d.phase === "playing" || d.phase === "lobby")) m.stick.enable(true);
-      else if (m.youOut && m.stick.on) m.stick.enable(false);
+      d.mirrorState(s1);
     },
   };
 

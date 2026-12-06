@@ -5,7 +5,7 @@
   "use strict";
 
   const { Rules, Mode, NAME } = BigApple;
-  const { ME, KINDS, ATTACK, DT, cap, CORE } = Rules;
+  const { ME, KINDS, ATTACK, DT, cap } = Rules;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ─── Online ──────────────────────────────────────────────────────────
@@ -57,9 +57,7 @@
     mirror(d, s0, s1, f) {
       const m = d.mode;
       const r = m.round;
-      r.t = lerp(s0.rc, s1.rc, f);
-      r.over = s1.ph === "over";
-      r.winner = s1.w >= 0 ? d.local(s1.w) : -1;
+      d.mirrorRound(s0, s1, f);
       const predicting = d.predicting();
       r.apples.forEach((a, L) => {
         const S = d.seat(L);
@@ -78,10 +76,7 @@
         [a.x, a.y, a.vx, a.vy, a.squish] = [g(0), g(1), g(2), g(3), g(4)];
         const flags = (f < 0.5 ? p : q)[5];
         a.alive = true;
-        a.grounded = !!(flags & 2);
-        a.charging = !!(flags & 4);
-        a.pounding = !!(flags & 8);
-        a.charge = flags & SNAP_FULL_CHARGE ? CORE.C.CHARGE_TIME : 0;
+        decodeSnapFlags(a, flags); // (net.js)
         a.facing = q[6];
       });
       r.left = r.apples.filter((a) => a.alive).length;
@@ -94,20 +89,7 @@
       if (rows.length) r.attack = rows.reduce((x, y) => (y.t0 > x.t0 ? y : x));
       r.waves = wavesOf(from.jw);
       m.bossT = tb;
-      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
-      else if (s1.ph === "over" && m.state !== "over") {
-        m.state = "over";
-        m.overT = 0;
-        m.stick.enable(false);
-      }
-    },
-
-    // The events queued (stomps; the crushes mirror found), shown; and yours
-    // moves once the round's on.
-    flush(d) {
-      const m = d.mode;
-      m._events();
-      if (m.active && !m.stick.on && !m.youOut && (d.phase === "lobby" || d.phase === "playing")) m.stick.enable(true);
+      d.mirrorState(s1);
     },
   };
 

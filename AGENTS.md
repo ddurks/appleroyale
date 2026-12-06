@@ -88,11 +88,13 @@ by side (about 30–60 s); add `--release` before a deploy. Run a single
 check from the table above only to dig into one failure. The local server
 at 7781 should be started with `APPLEROYALE_ROOMS_PER_ADDRESS=1000`.
 
-`README.md` sections “Online” and “Putting a game online” cover the matching
-server, sync script, and browser runner. Rules and wire changes need both repos.
+`docs/online.md` and `docs/adding-a-game.md` cover the matching server, sync
+script, browser runner, and every place a game is registered. Rules and wire
+changes need both repos.
 
 Skip unless the task is about them: `bots.js` (generated from
 `bots/policies/blue_g4.js`), the other `bots/policies/*` generations, and
-`node_modules/`. Releases and rollback: README "Releasing" and
-`ENGINEERING_CHECKLIST.md`. The current rules fingerprints are in README
-"Putting a game online"; `node tools/release-status.js` checks them live.
+`node_modules/`. Releases and rollback: `docs/releasing.md` and
+`ENGINEERING_CHECKLIST.md`. The current rules fingerprints are in
+`fingerprints.json` (`node tools/fingerprints-check.js`);
+`node tools/release-status.js` checks them live.

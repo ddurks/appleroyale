@@ -9,12 +9,15 @@
 // on. The last apple flying wins.
 //
 // This file is the rules (apples, the orchard, bots): no Babylon, no page,
-// so they run in node (module.exports) and could on the server.
-// copterclash-view.js (the drawing) and copterclash-online.js (PARTY3D) find
-// them on window.CopterClash.
+// so they run in node (module.exports) and on the server, which copies it.
+// copterclash-view.js (the drawing) and copterclash-online.js (online3d.js's
+// part, and PARTY3D) find them on window.CopterClash.
 
 (function () {
   "use strict";
+
+  // Maths alike in every engine, and the dice (rules-util.js).
+  const { hypot, exp, lerp, clamp, mulberry32, knockOut } = typeof module !== "undefined" && module.exports ? require("./rules-util.js") : window.RULES_UTIL;
 
   // ─── The rules ───────────────────────────────────────────────────────
   // Side on: x along (the way the orchard is flown), y up. The ground is
@@ -73,35 +76,9 @@
   const CROWN_LEAST = 0.45;
   const CROWN_TOP = TOP + 2;
 
-  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
-  // Maths that comes out the same in every browser and on the server:
-  // Math.hypot, exp, sin and cos may differ in the last digit from engine
-  // to engine (Safari's to Chrome's), and rules mustn't, so only + − × ÷
-  // and sqrt (exact everywhere) here.
-  const hypot = (x, y) => Math.sqrt(x * x + y * y);
-  function exp(x) {
-    const k = Math.round(x / 0.6931471805599453); // e^x = 2^k e^r, |r| ≤ ln 2 / 2
-    const r = x - k * 0.6931471805599453;
-    let term = 1, sum = 1;
-    for (let i = 1; i < 18; i++) sum += term *= r / i;
-    for (let i = Math.abs(k); i > 0; i--) sum *= k < 0 ? 0.5 : 2;
-    return sum;
-  }
-  const lerp = (a, b, t) => a + (b - a) * t;
   const hardness = (t) => Math.max(0, t) / HARD_T;
   const mix = ([a, b], h) => lerp(a, b, h);
   const speedAt = (t) => Math.min(SPEED_MAX, mix(SPEED, hardness(t)));
-
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   // How far a point (x, y) is from touching a post, side on: each crown a
   // circle, the wood beyond it a rectangle (copter.js _clearance).
@@ -152,6 +129,7 @@
           safe: 0, // seconds left it can't be shoved
           near: Infinity, // how close to wood
           bot: level === null ? null : newBot(level, mulberry32(seed ^ Math.imul(i + 1, 0x9e3779b9))),
+          auto: null, // a winner played by hand, flown on after the round (botThink's: its bot stays null)
         };
       });
     }
@@ -293,12 +271,7 @@
         if (this.x + LEFT - a.x > Math.max(0, depth)) (how = "left"), (depth = this.x + LEFT - a.x);
         if (how) going.push({ a, how, depth, by });
       }
-      if (going.length && going.length >= this.left) {
-        going.sort((p, q) => p.depth - q.depth);
-        going.shift(); // stays up, and wins
-      }
-      const place = this.left;
-      for (const { a, how, by } of going) {
+      knockOut(this, going, (p, q) => p.depth - q.depth, ({ a, how, by }, place) => {
         a.state = "fall";
         a.alive = false;
         a.place = place;
@@ -307,16 +280,8 @@
         // off the one over it); off the top, straight down.
         a.vx = -this.speed * 0.6;
         a.vy = how === "top" ? -3 : how === "post" && a.y > by.gapY ? 4 : how === "post" ? -2 : a.vy;
-        this.left--;
         this.events.push({ type: "out", i: a.i, how, place });
-      }
-      if (this.left <= 1 && !this.over) {
-        const w = this.apples.find((a) => a.alive);
-        w.place = 1;
-        this.winner = w.i;
-        this.over = true;
-        this.events.push({ type: "win", i: w.i });
-      }
+      });
     }
 
     // Knocked out: falling (no stick, no rotor), till it hits the ground and bursts.
@@ -381,13 +346,12 @@
       if (!cur || p.x < cur.x) (next = cur), (cur = p);
       else if (!next || p.x < next.x) next = p;
     }
-    if (cur && next && next.x < cur.x) [cur, next] = [next, cur];
     return [cur, next, ext];
   }
 
   // The bot's stick for a step. `auto`: the winner, flown on (no shoves).
   function botThink(round, a, auto) {
-    const b = a.bot || (a.bot = newBot(2, mulberry32(a.i + 1)));
+    const b = a.bot || (a.auto ??= newBot(2, mulberry32(a.i + 1)));
     const p = auto ? LEVELS[2] : b.p;
     b.shoveT -= DT;
     if ((b.next -= DT) <= 0) {
@@ -450,7 +414,7 @@
       if (target) goal = target.y + 2 * BUMP_R - 0.1; // down onto it
       goal += b.err;
       const fallSoon = y + vy * 0.1 - 0.5 * GRAVITY * 0.01;
-      const peak = y + (FLAP_V * FLAP_V) / (2 * GRAVITY);
+      const peak = y + RISE;
       let flap = y < goal - RISE * 0.55 && vy < 2;
       if (peak > hi && fallSoon > lo) flap = false;
       if (sees && fallSoon > lo + 0.5) flap = false;
@@ -509,8 +473,9 @@
     m(bots.t);
   }
 
-  // What online3d.js would mirror, by index: an apple's states, and what
-  // m3 brings of yours.
+  // The lists online3d.js mirrors (copterclash-online.js), the server's too
+  // (sims/copterclash.ts), by index: an apple's states, and what m3 brings
+  // of yours.
   const STATES = ["fly", "fall", "out"];
   const ME = ["x", "y", "vx", "vy"];
 

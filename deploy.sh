@@ -2,9 +2,23 @@
 # Deploy the Apple Royale page (static site) to S3 + CloudFront.
 # Bucket + distribution are provisioned by the drawvidverse CDK stack
 # (appleroyale.drawvid.com). Usage: ./deploy.sh
+#
+# It deploys only a committed tree (FORCE=1 deploys a dirty one, marked
+# -dirty in the page's release), and only once `tools/quick-check.sh
+# --release` passes (SKIP_CHECKS=1 skips it). See docs/releasing.md.
 set -euo pipefail
 
 cd "$(dirname "$0")"
+
+if [ -n "$(git status --porcelain)" ] && [ "${FORCE:-}" != 1 ]; then
+  git status --short >&2
+  echo "!! Uncommitted changes: commit them first (or FORCE=1 ./deploy.sh)." >&2
+  exit 1
+fi
+if [ "${SKIP_CHECKS:-}" != 1 ]; then
+  echo "==> tools/quick-check.sh --release"
+  tools/quick-check.sh --release || { echo "!! Checks failed: not deploying (SKIP_CHECKS=1 to skip them)." >&2; exit 1; }
+fi
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 BUCKET="appleroyale-drawvid-frontend-${ACCOUNT}"
@@ -38,17 +52,24 @@ for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylo
 done
 
 # The page and its scripts: no-cache, so a release shows up on the next load.
+# The scripts and stylesheets are every local one index.html loads (but the
+# engine, above), as tools/stamp-assets.js finds them, and the old
+# addresses' redirect stubs (toss.html, run.html). They go up before the
+# page, so a page from this release never asks for a file older than it.
 # index.html goes up stamped (tools/stamp-assets.js): each script's URL
 # carries its content's hash, and the page its commit.
 RELEASE=$(git rev-parse --short=12 HEAD)$([ -z "$(git status --porcelain)" ] || echo -dirty)
-echo "==> Uploading page + scripts (no-cache), release ${RELEASE}"
+echo "==> Uploading scripts + styles (no-cache), release ${RELEASE}"
+FILES=$(node tools/stamp-assets.js --list index.html | grep -v '^node_modules/')
+[ -n "$FILES" ] || { echo "!! index.html lists no scripts" >&2; exit 1; }
+for f in $FILES toss.html run.html; do
+  aws s3 cp "$f" "s3://${BUCKET}/$f" --only-show-errors --cache-control "no-cache"
+done
+echo "==> Uploading the page (no-cache)"
 # The page at /singleplayer and /multiplayer too (royale-menu.js MENU_PATHS).
 for key in index.html singleplayer multiplayer; do
   node tools/stamp-assets.js index.html "$RELEASE" | aws s3 cp - "s3://${BUCKET}/$key" --only-show-errors \
     --content-type "text/html; charset=utf-8" --cache-control "no-cache"
-done
-for f in common.css index.css royale-views.js royale.js royale-menu.js royale-online.js royale-hud.js core.js wire.js net.js bots.js sliceBurst.js grass.js common.js logo.js toss.html toss.js run.html run.js ninja.js maze.js copter.js flight.js arena3d.js online3d.js room-panels.js modes/*.js; do
-  aws s3 cp "$f" "s3://${BUCKET}/$f" --only-show-errors --cache-control "no-cache"
 done
 
 # Discover the distribution by its alias so no id needs hardcoding.

@@ -10,17 +10,17 @@
 //
 // This file is the rules (the stage, the Big Apple, the bots): no Babylon,
 // no page, so they run in node (module.exports) and on the server, which
-// copies it (as the clouds do, it brings core.js: next to it on the
-// server, a folder up here). bigapple-view.js (the drawing) and
-// bigapple-online.js (online3d.js's part, and PARTY3D) find them on
-// window.BigApple.
+// copies it (it brings core.js, a folder up, here and on the server).
+// bigapple-view.js (the drawing) and bigapple-online.js (online3d.js's
+// part, and PARTY3D) find them on window.BigApple.
 
 (function () {
   "use strict";
 
   const node = typeof module !== "undefined" && module.exports;
-  const CORE = !node ? window.APPLE_CORE : require("fs").existsSync(`${__dirname}/core.js`) ? require("./core.js") : require("../core.js");
+  const CORE = !node ? window.APPLE_CORE : require("../core.js");
   const { C } = CORE;
+  const { hypot, sin, lerp } = node ? require("./rules-util.js") : window.RULES_UTIL; // (maths alike in every engine)
 
   // ─── The rules ───────────────────────────────────────────────────────
   // Core units, side on: x right (an apple keeps within ±C.APPLE_X_LIMIT),
@@ -107,8 +107,8 @@
       const [lo, hi] = span(s);
       const x = Math.round(lerp(Math.max(lo, -XL) + 0.5, Math.min(hi, XL) - 0.5, rng()) * 100) / 100;
       const y = s.top + FOOT;
-      if (f === S.wait || Math.hypot(x - w.x, y - Y(S, S.wait)) < CR + 3) continue;
-      if (out.some((p) => Math.hypot(p.x - x, p.y - y) < apart)) continue;
+      if (f === S.wait || hypot(x - w.x, y - Y(S, S.wait)) < CR + 3) continue;
+      if (out.some((p) => hypot(p.x - x, p.y - y) < apart)) continue;
       out.push({ x, y, f });
     }
     return out;
@@ -164,7 +164,6 @@
   // from it alone (pose), so the page can draw it at the time it likes.
   const ATTACK = ["kind", "t0", "x0", "f0", "x1", "f1", "n", "tele", "rest", "v"];
 
-  const lerp = (a, b, f) => a + (b - a) * f;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   // The highest floor at or under height `top` with x over it.
@@ -264,7 +263,7 @@
       if (s < RISE) {
         const u = Math.max(0, s / RISE);
         p.x = lerp(at.x0, at.x1, u);
-        p.y = lerp(Y(S, at.f0), top, 1 - (1 - u) * (1 - u)) + 2 * Math.sin(Math.PI * u); // (a leap: up and over)
+        p.y = lerp(Y(S, at.f0), top, 1 - (1 - u) * (1 - u)) + 2 * sin(Math.PI * u); // (a leap: up and over)
         p.air = true;
       } else if (s < at.tele + FALL) {
         p.x = at.x1;
@@ -310,7 +309,7 @@
         const k = Math.floor((s - at.tele) / STOMP_GAP);
         const u = (s - at.tele - k * STOMP_GAP) / STOMP_GAP;
         if (k < at.n - 1) {
-          p.y += HOP_H * Math.sin(Math.PI * u);
+          p.y += HOP_H * sin(Math.PI * u);
           p.air = true;
           if (u < 0.15) p.land = u * STOMP_GAP;
         } else {
@@ -469,7 +468,7 @@
         const swept = b.harm && prev.x === b.x && prev.y > b.y;
         const dx = a.x - b.x;
         const dy = a.y - (swept ? clamp(a.y, b.y, prev.y) : b.y);
-        const d = Math.hypot(dx, dy);
+        const d = hypot(dx, dy);
         if (d < CR && b.harm) out.push([a, b.kind]);
         else if (d < CR) {
           const side = dx > 0 || (dx === 0 && a.index % 2) ? 1 : -1;
@@ -552,9 +551,9 @@
       for (const a of this.apples) {
         if (!a.alive) continue;
         const f = floorOf(this.S, a);
-        const d = Math.hypot(a.x - x0, a.y - FOOT - this.S[f0].top);
+        const d = hypot(a.x - x0, a.y - FOOT - this.S[f0].top);
         let score = -0.15 * d + this.rng() * 2.5;
-        for (const o of this.apples) if (o !== a && o.alive && Math.hypot(o.x - a.x, o.y - a.y) < CR + 0.5) score += 0.8;
+        for (const o of this.apples) if (o !== a && o.alive && hypot(o.x - a.x, o.y - a.y) < CR + 0.5) score += 0.8;
         if (score > bestScore) (bestScore = score), (best = { x: a.x, f });
       }
       return best || { x: x0, f: f0 };
@@ -704,7 +703,7 @@
     return p ? Math.max(0, p.t - now) : Infinity;
   }
   function crushBy(tr, now, x, y, pad) {
-    for (const p of tr) if (p.t >= now - 0.05 && Math.hypot(x - p.x, y - p.y) < CR + pad) return p;
+    for (const p of tr) if (p.t >= now - 0.05 && hypot(x - p.x, y - p.y) < CR + pad) return p;
     return null;
   }
 
@@ -714,9 +713,9 @@
     for (let k = 0; k <= 6; k++) {
       const u = k / 6;
       const x = lerp(x0, x1, u);
-      const y = lerp(y0, y1, u) + 1.5 * Math.sin(Math.PI * u);
+      const y = lerp(y0, y1, u) + 1.5 * sin(Math.PI * u);
       const at = now + start + dur * u;
-      for (const p of tr) if (Math.abs(p.t - at) < 0.12 && Math.hypot(x - p.x, y - p.y) < CR + 0.5) return false;
+      for (const p of tr) if (Math.abs(p.t - at) < 0.12 && hypot(x - p.x, y - p.y) < CR + 0.5) return false;
     }
     return true;
   }
@@ -913,13 +912,13 @@
         if (w && crushIn(tr, t, w.air, S[w.to].top + FOOT, 0.4) < 1.5) score += 10;
       }
       // Next, it comes for whoever's nearest where it'll be.
-      const d = Math.hypot(s.x - end.x, (s.y - FOOT + BR - ey) * 1.4);
+      const d = hypot(s.x - end.x, (s.y - FOOT + BR - ey) * 1.4);
       score += 8 * Math.max(0, 1 - d / 11);
       const lv = S[s.f].level;
       if (round.waves.some((w) => w.lv === lv) || ahead.some((w) => w.lv === lv)) score += waveIn(round, lv, s.x, seen, T + 0.6) < Infinity ? 6 : 1.5;
       for (const o of round.apples) {
         if (o === a || !o.alive) continue;
-        const dd = Math.hypot(o.x - s.x, o.y - s.y);
+        const dd = hypot(o.x - s.x, o.y - s.y);
         if (dd < 3) score += (3 - dd) * 0.8;
       }
       if (b.goal && b.goal.f === s.f && Math.abs(b.goal.x - s.x) < 1) score -= 0.8; // (keeping to its mind)

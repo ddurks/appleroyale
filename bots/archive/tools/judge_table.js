@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // JUDGE: summarize judge_run.sh / judge_exploits.sh output dirs as markdown.
-//   node bots/tools/judge_table.js ref <dir>    referee metrics, one table per bot set
-//   node bots/tools/judge_table.js ex <dir>     exploit win rates (% ; mean place)
+//   node bots/archive/tools/judge_table.js ref <dir>    referee metrics, one table per bot set
+//   node bots/archive/tools/judge_table.js ex <dir>     exploit win rates (% ; mean place)
 "use strict";
 const fs = require("fs");
 const path = require("path");

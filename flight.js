@@ -39,7 +39,7 @@
   // it faster and denser; each pair below is [easiest, hardest]. Fairness:
   // no two trees of a row are nearer than GAP (between touchable edges), and
   // rows are far enough apart, for the speed, to get from a gap of one to a
-  // gap of the next (checked headless, see README: change these and recheck).
+  // gap of the next (checked headless, see docs/games.md, Apple Flight: change these and recheck).
   const HARD_AT = 900; // by here it's two thirds of the way to its hardest
   const hardness = (far) => 1 - Math.exp(-far / HARD_AT);
   const SPEED = [14, 30];
@@ -194,11 +194,7 @@
   const GRASS_TALL = [0.5, 1];
   const DOWNWASH = 2.4; // the rotor's wind flattens the grass, this far round under it
 
-  const ROTOR_SIZE = 1.5; // the leaves, scaled up to be a rotor
-  const ROTOR_IDLE = 11; // rad/s
-  const ROTOR_FLY = 24;
-  const ROTOR_FAST = 38; // as it sets off, easing back
-  const ROTOR_EASE = 2.5; // 1/s
+  const ROTOR_FLY = 24; // rad/s (ROTOR_SIZE, _IDLE, _FAST and _EASE: common.js rigCopter)
   const HOVER = 0.25; // up and down while waiting to go
   const ENTER_TIME = 0.55; // a new apple flying down into place
   const AHEAD = -Math.PI / 2; // the model turned to face the way it flies…
@@ -354,20 +350,10 @@
       this.holder = new BABYLON.TransformNode("appleHolder", scene);
       this.body = new BABYLON.TransformNode("apple", scene);
       this.body.parent = this.holder;
-      const inst = container.instantiateModelsToScene((n) => `apple_${n}`, false);
-      inst.rootNodes[0].parent = this.body;
-      inst.rootNodes[0].position.y = -APPLE_R;
-      for (const ag of inst.animationGroups) ag.stop();
-      this.face = new Face(this.body, loadFaces(scene, ["rattled", "smirk"]));
-      const { min, max } = inst.rootNodes[0].getHierarchyBoundingVectors(true);
-      this.appleH = max.y - min.y; // feet to leaf tips
-      const bone = (name) => {
-        const node = inst.skeletons[0].bones.find((b) => b.name === name).getTransformNode();
-        return { node, pos: node.position.clone(), rot: node.rotationQuaternion.clone() };
-      };
-      this.rotor = ["eyebrow1.l", "eyebrow1.r"].map(bone);
-      for (const b of this.rotor) b.node.scaling.setAll(ROTOR_SIZE);
-      this.eyes = ["eyeball.l", "eyeball.r"].map(bone);
+      const { inst, face, appleH } = soloApple(scene, container, this.body, ["rattled", "smirk"]);
+      this.face = face;
+      this.appleH = appleH; // feet to leaf tips
+      Object.assign(this, rigCopter(inst)); // rotor, eyes
       this.rotorA = 0;
       this.rotorV = ROTOR_IDLE;
       this.shadow = blobShadow(scene);

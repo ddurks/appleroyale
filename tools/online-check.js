@@ -9,7 +9,7 @@
 //
 //   game   its id (royale, stump, timber …), or "public" to check voting
 //   lag    ms of delay each way (the page's ?lag=), default 0
-//   SERVER the world server (README, "Putting a game online", says how to
+//   SERVER the world server (docs/adding-a-game.md, "Check it", says how to
 //          start one on a port of your own); default ws://localhost:7781
 //   SHOTS  a folder for pictures of the first page: the lobby, twice in the
 //          round, the end
@@ -29,15 +29,9 @@
 //
 // Chrome: the usual place on a Mac, or CHROME=/path/to/chrome.
 
-const fs = require("fs");
-const http = require("http");
-const os = require("os");
 const path = require("path");
-const { spawn } = require("child_process");
-const { tie } = require("./browser"); // (its Chrome gone with it, however it ends)
+const { serve, chrome: launch, tab: newTab } = require("./browser"); // (its Chrome gone with it, however it ends)
 
-const ROOT = path.join(__dirname, "..");
-const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SERVER = process.env.SERVER || "ws://localhost:7781";
 const SHOTS = process.env.SHOTS;
 const SMOKE_SELECT = process.env.SMOKE === "select";
@@ -151,113 +145,23 @@ const CHECKS = {
   },
 };
 
-// ─── The page, served; Chrome ─────────────────────────────────────────
+// ─── The page, served; Chrome (tools/browser.js) ──────────────────────
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".json": "application/json", ".wasm": "application/wasm" };
-
-const REWRITES = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, "serve.json"), "utf8")).rewrites.map((r) => [r.source, r.destination]));
-
-function serve() {
-  const server = http.createServer((req, res) => {
-    const at = decodeURIComponent(new URL(req.url, "http://x").pathname);
-    const file = path.join(ROOT, REWRITES[at] || at); // (the page's own addresses, as serve.json has them)
-    fs.readFile(file.endsWith("/") ? path.join(file, "index.html") : file, (err, data) => {
-      if (err) return res.writeHead(404).end();
-      res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
-    });
-  });
-  return new Promise((resolve, reject) => {
-    server.once("error", (error) => reject(new Error(`Cannot start the local page server: ${error.message}`)));
-    server.listen(0, "127.0.0.1", () => resolve(server));
-  });
-}
-
-async function chrome() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "online-check-"));
-  // (Two windows, both to keep drawing: neither is to be slowed as hidden.)
-  const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
-  const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--hide-scrollbars", "--enable-unsafe-swiftshader", ...flags, ...(process.env.CHROME_FLAGS || "").split(" ").filter(Boolean), "about:blank"], { stdio: "ignore" });
-  tie(proc, dir);
-  const portFile = path.join(dir, "DevToolsActivePort");
-  for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
-    if (i > 100) throw new Error(`Chrome didn't start (${CHROME})`);
-    await sleep(100);
-  }
-  const [port, wsPath] = fs.readFileSync(portFile, "utf8").split("\n");
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-  await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
-  let next = 0;
-  const waiting = new Map();
-  const listeners = new Map(); // a tab's session → what it does with Chrome's events
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (!m.id) return listeners.get(m.sessionId)?.(m.method, m.params);
-    const w = waiting.get(m.id);
-    if (!w) return;
-    waiting.delete(m.id);
-    if (m.error) w.j(new Error(m.error.message));
-    else w.r(m.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((r, j) => {
-      const id = ++next;
-      waiting.set(id, { r, j });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  return {
-    send,
-    listeners,
-    close() {
-      ws.close();
-      proc.kill();
-      setTimeout(() => fs.rmSync(dir, { recursive: true, force: true }), 500);
-    },
-  };
-}
-
-// A tab, its errors kept (exceptions, console.error, failed loads).
+// Chrome with CHROME_FLAGS added; a tab at the game's screen (900 by 700
+// unless its CHECKS say), its errors kept, its waits stretched by SLOW.
+const chrome = () => launch({ flags: (process.env.CHROME_FLAGS || "").split(" ").filter(Boolean) });
 async function tab(browser, name) {
-  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank", newWindow: true, background: false });
-  const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
-  const send = (method, params) => browser.send(method, params, sessionId);
-  const errors = [];
-  browser.listeners.set(sessionId, (method, p) => {
-    if (method === "Runtime.exceptionThrown") errors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text);
-    else if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "assert")) errors.push(p.args.map((a) => a.value ?? a.description).join(" "));
-    // (But for Chrome's own about a buzz asked for without a real tap.)
-    else if (method === "Log.entryAdded" && p.entry.level === "error" && !/navigator\.vibrate/.test(p.entry.text)) errors.push(`${p.entry.text} ${p.entry.url || ""}`);
-  });
-  for (const domain of ["Runtime", "Log", "Page"]) await send(`${domain}.enable`);
   const [width, height] = (CHECKS[GAME] || {}).screen || [900, 700];
-  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-  if (THROTTLE) await send("Emulation.setCPUThrottlingRate", { rate: THROTTLE }); // (a slow phone)
-  const run = async (expression) => {
-    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(`${name}: ${expression.slice(0, 160)}: ${exceptionDetails.exception?.description || exceptionDetails.text}`);
-    return result.value;
-  };
+  const t = await newTab(browser, name, { width, height });
+  if (THROTTLE) await t.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE }); // (a slow phone)
   return {
     name,
-    errors,
-    run,
-    async open(url) {
-      await send("Page.navigate", { url });
-      for (let i = 0; !(await run("document.readyState === 'complete'").catch(() => false)); i++) {
-        if (i > 300) throw new Error(`${url} didn't load`);
-        await sleep(100);
-      }
-    },
-    async until(expression, what, seconds = 60) {
-      for (let i = 0; !(await run(expression)); i++) {
-        if (i > seconds * 10 * SLOW) throw new Error(`${name}: waited too long for ${what}`);
-        await sleep(100);
-      }
-    },
+    errors: t.errors,
+    run: t.run,
+    open: t.open,
+    until: (expression, what, seconds = 60) => t.until(expression, what, seconds * SLOW),
     async shot(file) {
-      if (!SHOTS) return;
-      fs.mkdirSync(SHOTS, { recursive: true });
-      const { data } = await send("Page.captureScreenshot", { format: "png" });
-      fs.writeFileSync(path.join(SHOTS, `${GAME}-${LAG}-${file}.png`), Buffer.from(data, "base64"));
+      if (SHOTS) await t.shot(path.join(SHOTS, `${GAME}-${LAG}-${file}.png`));
     },
   };
 }
@@ -414,9 +318,12 @@ const play = (steer, swipe) => `(() => {
       await key("keydown");
       await a.until(`${me}.charge > 0.2 && ${me}.grounded`, "hold Space to charge");
       await b.until(`royale.views[${la.you}].face === "steam"`, "B seeing A's fully charged face");
+      // B watches every frame: a jump under a cloud is up for only a moment,
+      // less than a poll from here.
+      await b.run(`(() => { window.__sawJump = false; const look = () => { if (royale.round.apples[${la.you}].vy > 0) window.__sawJump = true; else requestAnimationFrame(look); }; look(); })()`);
       await key("keyup");
       await a.until(`${me}.vy > 0 && !${me}.grounded`, "release Space to jump");
-      await b.until(`royale.round.apples[${la.you}].vy > 0`, "B seeing A's jump");
+      await b.until("window.__sawJump", "B seeing A's jump");
       await start();
     }
 

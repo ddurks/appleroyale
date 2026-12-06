@@ -11,6 +11,9 @@
 (function () {
   "use strict";
 
+  // Maths alike in every engine, and the dice (rules-util.js).
+  const { hypot, exp, sin, cos, atan2, mulberry32, knockOut } = typeof module !== "undefined" && module.exports ? require("./rules-util.js") : window.RULES_UTIL;
+
   // ─── The rules ───────────────────────────────────────────────────────
   // The stump's top is the plane y = 0, x right and z away from the camera.
 
@@ -107,27 +110,16 @@
   const lungeV = (charge) => LUNGE_V[0] + (LUNGE_V[1] - LUNGE_V[0]) * charge;
   const travel = (charge, run = 0) => {
     const v = lungeV(charge) + CARRY * run;
-    const k = Math.exp(-LUNGE_DRAG * LUNGE_T);
+    const k = exp(-LUNGE_DRAG * LUNGE_T);
     return (v / LUNGE_DRAG) * (1 - k) + (v * k) / DRAG_IDLE;
   };
 
   const winding = (a) => a.state === "wind" || a.state === "swipe";
   const offBalance = (a) => winding(a) || (a.state === "recover" && !a.landed);
-  const mass = (a) => (offBalance(a) ? M_OFF : a.state === "free" && !a.pushing && Math.hypot(a.vx, a.vz) < BRACED_V ? M_BRACED : 1) / (1 + BRUISE * a.bruises);
-
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
+  const mass = (a) => (offBalance(a) ? M_OFF : a.state === "free" && !a.pushing && hypot(a.vx, a.vz) < BRACED_V ? M_BRACED : 1) / (1 + BRUISE * a.bruises);
 
   const TAU = 2 * Math.PI;
-  const angleOf = (x, z) => ((Math.atan2(z, x) % TAU) + TAU) % TAU;
+  const angleOf = (x, z) => ((atan2(z, x) % TAU) + TAU) % TAU;
 
   class Round {
     // seed; levels: a bot level (0 easy, 1 normal, 2 hard) for each apple,
@@ -144,7 +136,7 @@
       // The rings' circles, outermost first, the core's last: the outermost
       // round the stump's middle (the origin), the core round the heart.
       const h = this.rng() * TAU;
-      this.heart = { x: PITH * Math.cos(h), z: PITH * Math.sin(h) };
+      this.heart = { x: PITH * cos(h), z: PITH * sin(h) };
       this.circles = [...RINGS.map((ring) => ring.r), CORE_R].map((r, k) => {
         const f = k / RINGS.length;
         return { x: this.heart.x * f, z: this.heart.z * f, r };
@@ -172,12 +164,12 @@
       });
       this.apples = levels.map((level, i) => {
         const a = (-Math.PI / 2) + (i * TAU) / N;
-        const x = SPAWN_R * Math.cos(a);
-        const z = SPAWN_R * Math.sin(a);
+        const x = SPAWN_R * cos(a);
+        const z = SPAWN_R * sin(a);
         return {
           i,
           x, z, vx: 0, vz: 0, y: 0, vy: 0,
-          fx: -x / SPAWN_R, fz: -z / SPAWN_R, // facing: the middle
+          fx: 0 - x / SPAWN_R, fz: 0 - z / SPAWN_R, // facing: the middle (never -0, which JSON turns to 0)
           state: "free", // free, wind, swipe, lunge, recover, stun, fall, out
           st: 0, // seconds in that state
           charge: 0,
@@ -199,7 +191,7 @@
     // Whether the stump holds up whatever's at (x, z).
     holds(x, z) {
       const dx = x - this.heart.x, dz = z - this.heart.z;
-      const r = Math.hypot(dx, dz);
+      const r = hypot(dx, dz);
       if (r <= CORE_R) return r <= this.coreR;
       const p = this.pieceAt(x, z);
       return !!p && p.state !== "gone";
@@ -208,7 +200,7 @@
     // The ring piece at (x, z), if it's over one.
     pieceAt(x, z) {
       const dx = x - this.heart.x, dz = z - this.heart.z;
-      const r = Math.hypot(dx, dz);
+      const r = hypot(dx, dz);
       if (r <= CORE_R) return null;
       const ux = dx / r, uz = dz / r;
       for (let k = RINGS.length - 1; k >= 0; k--) {
@@ -280,7 +272,7 @@
     // The lobby's edge, holding an apple on.
     _hold(a) {
       const edge = RINGS[0].r - R;
-      const d = Math.hypot(a.x, a.z);
+      const d = hypot(a.x, a.z);
       if (d <= edge) return;
       const ux = a.x / d, uz = a.z / d;
       const out = a.vx * ux + a.vz * uz;
@@ -314,7 +306,7 @@
       a.st += DT;
       a.cool = Math.max(0, a.cool - DT);
       if (a.state === "fall") return;
-      const len = Math.hypot(input.x, input.z);
+      const len = hypot(input.x, input.z);
       const swiped = !a.bot && input.button && !a.held && len >= 0.15;
       a.held = !!input.button;
       a.pushing = len > 0.2;
@@ -369,8 +361,8 @@
         // it; across it, it grips.
         const ux = input.x / len, uz = input.z / len;
         const along = a.vx * ux + a.vz * uz;
-        const k = Math.exp(-(along >= 0 ? DRAG_GLIDE : DRAG_BRAKE) * DT);
-        const ks = Math.exp(-DRAG_SIDE * DT);
+        const k = exp(-(along >= 0 ? DRAG_GLIDE : DRAG_BRAKE) * DT);
+        const ks = exp(-DRAG_SIDE * DT);
         a.vx = along * k * ux + (a.vx - along * ux) * ks;
         a.vz = along * k * uz + (a.vz - along * uz) * ks;
         return this._slide(a, 0);
@@ -392,7 +384,7 @@
     }
 
     _slide(a, drag) {
-      const k = Math.exp(-drag * DT);
+      const k = exp(-drag * DT);
       a.vx *= k;
       a.vz *= k;
       a.x += a.vx * DT;
@@ -417,7 +409,7 @@
           const b = list[n];
           let nx = b.x - a.x;
           let nz = b.z - a.z;
-          const d = Math.hypot(nx, nz);
+          const d = hypot(nx, nz);
           if (d >= 2 * R || d === 0) continue;
           nx /= d;
           nz /= d;
@@ -495,12 +487,7 @@
     // the last ones going over together, the one nearest the middle.
     _falls() {
       const going = this.apples.filter((a) => a.alive && !this.holds(a.x, a.z));
-      if (going.length && going.length >= this.left) {
-        going.sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
-        going.shift(); // stays up, and wins
-      }
-      const place = this.left;
-      for (const a of going) {
+      knockOut(this, going, (p, q) => hypot(p.x, p.z) - hypot(q.x, q.z), (a, place) => {
         const piece = this.pieceAt(a.x, a.z);
         const recent = a.by && this.t - a.by.t < 2 ? a.by : null;
         a.cause = recent ? recent.how : a.state === "lunge" || a.state === "recover" ? "own lunge" : piece && this.t - piece.crackAt - WARN < 2 * DT ? "crack" : "walked";
@@ -508,16 +495,8 @@
         this._set(a, "fall");
         a.alive = false;
         a.place = place;
-        this.left--;
         this.events.push({ type: "fall", i: a.i, place });
-      }
-      if (this.left <= 1 && !this.over) {
-        const w = this.apples.find((a) => a.alive);
-        w.place = 1;
-        this.winner = w.i;
-        this.over = true;
-        this.events.push({ type: "win", i: w.i });
-      }
+      });
       for (const a of this.apples) {
         if (a.state !== "fall") continue;
         a.vy -= GRAVITY * DT;
@@ -562,8 +541,8 @@
   function edgeRoom(round, x, z, p) {
     let room = 4;
     for (let k = 0; k < 12; k++) {
-      const ax = Math.cos((k * TAU) / 12);
-      const az = Math.sin((k * TAU) / 12);
+      const ax = cos((k * TAU) / 12);
+      const az = sin((k * TAU) / 12);
       for (let s = 0; s < room; s += 0.35) {
         if (!safe(round, x + ax * s, z + az * s, p)) {
           room = s;
@@ -587,9 +566,9 @@
         const lead = p.lead * 0.25;
         const dx = t.x + t.vx * lead - a.x;
         const dz = t.z + t.vz * lead - a.z;
-        const d = Math.hypot(dx, dz);
+        const d = hypot(dx, dz);
         const err = b.err || 0;
-        const c = Math.cos(err), s = Math.sin(err);
+        const c = cos(err), s = sin(err);
         b.move = { x: ((dx * c - dz * s) / d) * 0.3, z: ((dx * s + dz * c) / d) * 0.3 };
         b.want = Math.min(1, Math.max(b.want, chargeFor(d / p.reach, Math.max(0, (a.vx * dx + a.vz * dz) / d))));
       }
@@ -606,7 +585,7 @@
     // the rings, else the middle of what's left, so neither spot is left to
     // whoever stands there.
     const mid = ((a.i * 0.618) % 1) < p.heart ? round.heart : round.middle();
-    const r = Math.hypot(mid.x - a.x, mid.z - a.z) || 1;
+    const r = hypot(mid.x - a.x, mid.z - a.z) || 1;
     const inward = { x: (mid.x - a.x) / r, z: (mid.z - a.z) / r };
 
     // A lunge coming its way.
@@ -632,7 +611,7 @@
     let best = null, bestScore = Infinity;
     for (const o of round.apples) {
       if (o === a || !o.alive || o.state === "fall") continue;
-      const d = Math.hypot(o.x - a.x, o.z - a.z);
+      const d = hypot(o.x - a.x, o.z - a.z);
       const score = d + p.edgeEye * edgeRoom(round, o.x, o.z, p) - 0.8 * o.bruises - (offBalance(o) ? 3 : 0) + (o.i === b.target ? -1 : 0);
       if (score < bestScore) (bestScore = score), (best = o);
     }
@@ -642,10 +621,10 @@
     }
     b.target = best.i;
     const dx = best.x - a.x, dz = best.z - a.z;
-    const d = Math.hypot(dx, dz);
+    const d = hypot(dx, dz);
     const ux = dx / d, uz = dz / d;
     // Where a knock along a→target would put it, and where a miss would put us.
-    const tr = Math.hypot(best.x - mid.x, best.z - mid.z) || 1;
+    const tr = hypot(best.x - mid.x, best.z - mid.z) || 1;
     const outx = (best.x - mid.x) / tr, outz = (best.z - mid.z) / tr;
     const lined = ux * outx + uz * outz; // 1: pushing it straight out
     const run = Math.max(0, a.vx * ux + a.vz * uz); // its run-up, carried into a lunge
@@ -678,11 +657,11 @@
     let gz = best.z - outz * Math.min(3, reach * 0.6);
     if (p.wary) {
       const hold = 0.3 * round.middle().r;
-      const gm = Math.hypot(gx - mid.x, gz - mid.z);
+      const gm = hypot(gx - mid.x, gz - mid.z);
       if (gm > hold) (gx = mid.x + ((gx - mid.x) * hold) / gm), (gz = mid.z + ((gz - mid.z) * hold) / gm);
     }
     let wx = gx - a.x, wz = gz - a.z;
-    const wl = Math.hypot(wx, wz) || 1;
+    const wl = hypot(wx, wz) || 1;
     wx /= wl;
     wz /= wl;
     // Not through the edge to get there.
@@ -700,10 +679,10 @@
     const still = { x: 0, z: 0, button: false };
     if ((w.wait -= DT) > 0) return still;
     const dx = w.x - a.x, dz = w.z - a.z;
-    const d = Math.hypot(dx, dz);
+    const d = hypot(dx, dz);
     if (d < 0.5) {
       const r = 6 * Math.sqrt(rng()), t = rng() * TAU;
-      Object.assign(w, { x: r * Math.cos(t), z: r * Math.sin(t), wait: 0.5 + 2 * rng() });
+      Object.assign(w, { x: r * cos(t), z: r * sin(t), wait: 0.5 + 2 * rng() });
       return still;
     }
     return { x: (dx / d) * 0.5, z: (dz / d) * 0.5, button: false };
@@ -723,7 +702,7 @@
     const top = ACC / DRAG_GLIDE;
     const ex = (move.x * top - a.vx) / (ACC * ARRIVE_T);
     const ez = (move.z * top - a.vz) / (ACC * ARRIVE_T);
-    const l = Math.max(1, Math.hypot(ex, ez));
+    const l = Math.max(1, hypot(ex, ez));
     return { x: ex / l, z: ez / l, button: false };
   }
 
@@ -740,12 +719,29 @@
     return null;
   }
 
+  // The round modes/digest.js plays for this game's rules fingerprint (the
+  // page's and the server's must match to play online): ten apples played
+  // by its made-up pads, moved on a step by press(), each step's outcome
+  // mixed in.
+  function fingerprint({ mix, press, pads }) {
+    const round = new Round(12345, pads.map(() => null));
+    const inputs = () => pads.map((p) => ({ x: p.x, z: p.z, button: p.b }));
+    for (let k = 0; k < 120; k++) press(), round.lobby(inputs());
+    round.start();
+    for (let k = 0; k < 60 * 30 && !round.over; k++) {
+      press();
+      round.step(inputs());
+      for (const a of round.apples) mix(a.x), mix(a.z), mix(a.y), mix(a.state);
+    }
+    mix(round.winner);
+  }
+
   // The lists online3d.js mirrors (sumo-online.js), the server's too (sims/sumo.ts), by
   // index: an apple's states, and what m3 brings of yours.
   const STATES = ["free", "wind", "lunge", "recover", "stun", "fall", "out", "swipe"];
   const ME = ["x", "z", "vx", "vz", "fx", "fz", "st", "charge", "cool", "lv", "stunT", "landed", "held", "runV"];
 
-  const Rules = { Round, DT, N, R, LEAD, WIND_MIN, RINGS, CORE_R, WARN, GROUND_Y, LEVELS, travel, winding, lungeV, mulberry32, STATES, ME };
+  const Rules = { Round, DT, N, R, LEAD, WIND_MIN, RINGS, CORE_R, WARN, GROUND_Y, LEVELS, travel, winding, lungeV, mulberry32, fingerprint, STATES, ME };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else window.StumpSumo = { Rules };
 })();

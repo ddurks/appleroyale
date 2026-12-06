@@ -52,7 +52,11 @@
 //   amounts                the event types whose second value is an amount
 //                          (v), not another apple (j)
 //   flush(d)               each frame after mirror and the events (the
-//                          game's own handling of what they queued)
+//                          game's own handling of what they queued). None,
+//                          for a PartyMode (arena3d.js): its _events(), and
+//                          your stick on till it's over (d._flush)
+//   ready(d)               (with that) whether yours can move yet: the
+//                          stick waits for it
 //   words(d)               the big words in play, after "go!"
 //   status(d)              the round, for the status line (in place of
 //                          "N apples left")
@@ -71,16 +75,18 @@
 // till play): the apples fall in, and everyone tries its movement out, yours
 // predicted as in play (a game's part can tell it by d.lobby). Then its
 // countdown, the apples going back to their starts (Gather), then play.
+// A PartyMode's mirror starts with d.mirrorRound(s0, s1, f) (the round's
+// clock, over, its winner) and ends with d.mirrorState(s1) (the game's
+// state, lobby → play → over, if its win event was missed).
 //
-// Needs net.js (SnapClock), arena3d.js (showBanner) and the server's
+// Needs common.js (STEP_DT), net.js (SnapClock), arena3d.js (showBanner,
+// PARTY3D.T, PartyMode) and the server's
 // snapshot fields (its games/appleroyale/protocol.ts, and sims/<game>.ts
 // for each game's own).
 
 (function () {
   "use strict";
 
-  const DT = 1 / 60;
-  const GO_T = 0.6; // "go!" up this long as a round starts
   const CORRECTION_DECAY = 12; // 1/s (royale.js's)
   // The fall as a match begins (_fall): from FALL_FROM over its place, each
   // FALL_GAP after the one before (not round in order), out of sight
@@ -100,14 +106,33 @@
   const TURNS = ["a", "h"]; // fields that are angles
   const FIELDS = ["x", "y", "z", ...TURNS];
   class Gather {
+    constructor() {
+      // Each apple's place as the lobby ended, and as last drawn: objects
+      // of their own, made once and filled each frame.
+      this.held = [];
+      this.drawn = [];
+      this.from = null; // (held, while there's a gathering to do)
+      this.last = null; // (drawn, once a frame of it's been)
+    }
+
     // frozen: the index of one to leave where it was last (yours, its
     // prediction over before the others reach the lobby's end), or -1.
     hold(apples, frozen) {
-      const was = this.from || [];
-      this.from = apples.map((a, i) => {
-        if (i === frozen && was[i]) return Object.assign(a, was[i]), was[i];
-        return Object.fromEntries(FIELDS.filter((k) => typeof a[k] === "number").map((k) => [k, a[k]]));
-      });
+      const kept = !!this.from;
+      this.from = this.held;
+      for (let i = 0; i < apples.length; i++) {
+        const a = apples[i];
+        const from = (this.held[i] ||= {});
+        if (i === frozen && kept) {
+          Object.assign(a, from);
+          continue;
+        }
+        for (let j = 0; j < FIELDS.length; j++) {
+          const k = FIELDS[j];
+          if (typeof a[k] === "number") from[k] = a[k];
+          else delete from[k];
+        }
+      }
       this.last = null;
     }
 
@@ -115,19 +140,25 @@
       if (!this.from) return;
       const u = Math.min(1, t / GATHER_T);
       const e = u * u * (3 - 2 * u);
-      const last = this.last || this.from;
-      this.last = apples.map((a, i) => {
+      for (let i = 0; i < apples.length; i++) {
+        const a = apples[i];
         const from = this.from[i];
-        if (!from) return null;
-        for (const k of Object.keys(from)) {
+        if (!from) continue;
+        for (let j = 0; j < FIELDS.length; j++) {
+          const k = FIELDS[j];
+          if (!(k in from)) continue;
           const to = a[k];
           a[k] = TURNS.includes(k) ? to + Math.atan2(Math.sin(from[k] - to), Math.cos(from[k] - to)) * (1 - e) : lerp(from[k], to, e);
         }
         // (Its speed, for how it's drawn going: walking, rolling.)
-        const p = last[i];
-        if (p && dt > 0) for (const k of ["x", "z"]) if (typeof a[`v${k}`] === "number" && k in from) a[`v${k}`] = (a[k] - p[k]) / dt;
-        return { x: a.x, z: a.z };
-      });
+        const p = this.last ? this.last[i] : from;
+        if (dt > 0 && typeof a.vx === "number" && "x" in from) a.vx = (a.x - p.x) / dt;
+        if (dt > 0 && typeof a.vz === "number" && "z" in from) a.vz = (a.z - p.z) / dt;
+        const now = (this.drawn[i] ||= {});
+        now.x = a.x;
+        now.z = a.z;
+      }
+      this.last = this.drawn;
       if (u === 1) this.from = null;
     }
   }
@@ -238,12 +269,7 @@
 
     // Apple L's name: yours, a player's, or the bot's in its seat.
     nameOf(L) {
-      if (L === 0) return this.game.playerName || "You";
-      const S = this.seat(L);
-      if (this.names[S]) return this.names[S];
-      if (S < BOT_NAMES.length) return BOT_NAMES[S];
-      for (let k = 0; k < BOT_NAMES.length; k++) if (this.names[k]) return BOT_NAMES[k];
-      return BOT_NAMES[0];
+      return botName(this.seat(L), this.names, this.you, this.game.playerName);
     }
 
     // Your apple in the game's round.
@@ -262,8 +288,8 @@
 
       // Our inputs: one per step, sent and (while we can move) predicted.
       this.acc = Math.min(this.acc + this.game.frameTime, 0.25); // (the real time, not the frame's clamped dt: one input per server step)
-      while (this.acc >= DT) {
-        this.acc -= DT;
+      while (this.acc >= STEP_DT) {
+        this.acc -= STEP_DT;
         let st = part.input ? part.input(this) : m.stick.read();
         if (part.fall && this._fall(0) > 0) st = { x: 0, y: 0, button: false }; // (falling in)
         const input = { x: st.x, z: st.y, button: st.button };
@@ -296,6 +322,7 @@
       // What happened, as the apples drawn reach it.
       while (this.events.length && this.events[0][1] <= this.renderK) this._event(this.events.shift());
       if (part.flush) part.flush(this);
+      else if (m instanceof PartyMode) this._flush();
 
       // Where the game draws each apple: its step's place (with nothing
       // between steps: the game's own acc stays 0), ours eased from where
@@ -304,7 +331,7 @@
       this.err.x *= k;
       this.err.y *= k;
       this.err.z *= k;
-      const a = this.acc / DT;
+      const a = this.acc / STEP_DT;
       if (part.place) part.place(this, a);
       else {
         const r = m.round;
@@ -318,6 +345,40 @@
       }
       this._words(s1);
       this.game._onlineTick();
+    }
+
+    // A PartyMode's flush (its part having none): the events queued (the
+    // server's, and those predicting yours or its mirror found) shown; your
+    // stick on once yours can move (its part's ready(d)) till the round's
+    // over, and off once you're out.
+    _flush() {
+      const m = this.mode;
+      m._events();
+      if (!m.stick) return;
+      if (m.active && !m.stick.on && !m.youOut && this.phase !== "over" && (!this.part.ready || this.part.ready(this))) m.stick.enable(true);
+      else if (m.youOut && m.stick.on) m.stick.enable(false);
+    }
+
+    // What every PartyMode's mirror does first: the round's clock, whether
+    // it's over, and who won.
+    mirrorRound(s0, s1, f) {
+      const r = this.mode.round;
+      r.t = lerp(s0.rc, s1.rc, f);
+      r.over = s1.ph === "over";
+      r.winner = s1.w >= 0 ? this.local(s1.w) : -1;
+    }
+
+    // …and last: the game's state, lobby (the round's lobby and 3-2-1) →
+    // play → over (its win event says over; this, if that was missed),
+    // your stick let go then.
+    mirrorState(s1) {
+      const m = this.mode;
+      if (s1.ph === "playing" && m.state === "lobby") m.state = "play";
+      else if (s1.ph === "over" && m.state !== "over") {
+        m.state = "over";
+        m.overT = 0;
+        m.stick?.enable(false);
+      }
     }
 
     // Whether it's its lobby still, as the server has it.
@@ -368,7 +429,7 @@
       let how = false;
       if (s.ph === "lobby") [text, how] = [m._how(), true];
       else if (s.ph === "countdown") text = String(Math.max(1, Math.ceil(s.rc < 0 ? -s.rc : this.Rules.COUNTDOWN - s.rc))); // (timber's counts up)
-      else if (s.ph === "playing") text = this.phaseT < GO_T ? "go!" : this.part.words ? this.part.words(this) : "";
+      else if (s.ph === "playing") text = this.phaseT < PARTY3D.T.GO_T ? "go!" : this.part.words ? this.part.words(this) : "";
       else if (s.w >= 0) {
         const w = this.local(s.w);
         text = w === 0 ? "you win" : `${this.nameOf(w)} wins  —  next round soon`;

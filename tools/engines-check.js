@@ -3,7 +3,7 @@
 // must be the same, or the server (node) turns every iPhone away as out of
 // date. Math.hypot, exp, sin, cos and atan2 can differ in the last digit
 // engine to engine, and a game's rules can make that matter; only + − × ÷
-// and sqrt come out alike everywhere (modes/copterclash.js's hypot and exp).
+// and sqrt come out alike everywhere (modes/rules-util.js has the rules' own).
 //
 //   node tools/engines-check.js
 //
@@ -34,7 +34,7 @@ fs.writeFileSync(
   script,
   [
     "var window = this, module = undefined;",
-    `load(${JSON.stringify(path.join(ROOT, "modes/digest.js"))}); load(${JSON.stringify(path.join(ROOT, "core.js"))});`,
+    `load(${JSON.stringify(path.join(ROOT, "modes/digest.js"))}); load(${JSON.stringify(path.join(ROOT, "core.js"))}); load(${JSON.stringify(path.join(ROOT, "modes/rules-util.js"))});`,
     'print("royale " + window.APPLE_CORE.rulesDigest());',
     ...Object.entries(GAMES).map(([id, [file, global]]) => `load(${JSON.stringify(path.join(ROOT, `modes/${file}.js`))}); print(${JSON.stringify(id)} + " " + window.modeDigest(${JSON.stringify(id)}, window.${global}.Rules));`),
   ].join("\n"),
