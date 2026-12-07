@@ -42,8 +42,10 @@ Multiplayer's menu back over them, watched from then on.
   the same through `online3d.js` (each game's `online`), with your seat
   turned round to be its apple 0.
 - Snapshots come as binary, in drawvidverse's shared format: `wire.js` is
-  its codec, copied from `../drawvidverse` by its
-  `tools/scripts/copy-wire.sh ../appleroyale` (don't edit it here); the
+  its codec, and `drawvid-net.js` (DrawvidNet) its connection (the socket,
+  join, reconnects, a page out of date or a full world), which `net.js`
+  is built on; both are copied from `../drawvidverse` by its
+  `tools/scripts/copy-wire.sh ../appleroyale` (don't edit them here); the
   server sends the snapshot's schema in its welcome.
 - After changing `core.js` (or the bot), `modes/digest.js`, `modes/rules-util.js`,
   `modes/clouds.js`, or the rules file of any 3D game that's online

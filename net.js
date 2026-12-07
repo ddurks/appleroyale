@@ -9,13 +9,16 @@
 //   ← welcome, hi (the server's rules fingerprints), rm (your room: its code,
 //     who's in it, its vote or game), no (a room you can't join), s
 //     (snapshot, 30/s: of its clouds, or of the match you're in)
-// Snapshots come and inputs go as binary, in drawvidverse's shared format
-// (wire.js, copied from there by its tools/scripts/copy-wire.sh); the
-// welcome brings their schema. See the server's games/appleroyale/protocol.ts.
+// The socket, auth and join (with NET_PROTOCOL: a server speaking another
+// turns the page away as out of date), reconnects and the binary messages
+// are drawvidverse's shared connection (drawvid-net.js, DrawvidNet, and
+// wire.js, its codec: both copied from there by its
+// tools/scripts/copy-wire.sh); the welcome brings the binary messages'
+// schema. See the server's games/appleroyale/protocol.ts.
 //
 // A connection lost while in a room is tried again (RETRIES times, a little
 // longer between each), and the room rejoined with your token: the server
-// keeps your place, and your apple, for a while.
+// keeps your place, and your apple, for a while. Not in one, it's lost.
 
 (function () {
   "use strict";
@@ -31,9 +34,27 @@
     return local ? `ws://${h}:7781` : "wss://apple-world.drawvid.com";
   }
 
-  // ?lag=100 delays every message 100 ms each way (testing on localhost).
+  // ?lag=100 delays every message 100 ms each way (testing on localhost):
+  // the socket DrawvidNet opens, with each event and send put off.
   const LAG = +new URLSearchParams(location.search).get("lag") || 0;
-  const later = (fn) => (LAG ? setTimeout(fn, LAG) : fn());
+  class LagSocket {
+    constructor(url) {
+      const ws = (this.ws = new WebSocket(url));
+      for (const on of ["onopen", "onmessage", "onclose", "onerror"]) ws[on] = (e) => setTimeout(() => this[on] && this[on](e), LAG);
+    }
+    get readyState() {
+      return this.ws.readyState;
+    }
+    set binaryType(type) {
+      this.ws.binaryType = type;
+    }
+    send(data) {
+      setTimeout(() => this.ws.readyState === WebSocket.OPEN && this.ws.send(data), LAG);
+    }
+    close() {
+      this.ws.close();
+    }
+  }
 
   // Snapshots come 30 a second; none for this long and the link has
   // stalled. Inputs aren't sent into it meanwhile: they'd only pile up and
@@ -42,42 +63,50 @@
   const OFFLINE_MS = 5000; // nothing heard for this long: as good as offline
   const PING_MS = 1000; // pinged this often
   const SHAKY_MS = 2000; // unstable is said at least this long
-  const RETRIES = 6; // reconnecting: after 1, 2, 4, 4, 4, 4 s (the server keeps your place 30 s)
+  const RETRIES = 6; // reconnecting: after about 1, 2, 4, 4, 4, 4 s (the server keeps your place 30 s)
 
   class Net {
     // handlers: onHello(rules), onRoom(rm), onNoRoom(why), onSnapshot(s),
-    // onReconnecting(), onClose(reason). entry: the first message after the
-    // colour: { t: "q" } | { t: "mk", g } | { t: "jn", r }.
+    // onReconnecting(), onClose(reason), onFull(kind: "game", which turns
+    // us away, or "drawvidverse", the server out of room: tried again
+    // shortly). entry: the first message after the colour: { t: "q" } |
+    // { t: "mk", g } | { t: "jn", r }.
     constructor(name, colour, handlers, entry) {
       this.h = handlers;
       this.name = name;
       this.colour = colour;
       this.entry = entry;
       this.closed = false;
+      this.joined = false;
+      this.full = null; // turned away as full (its kind), till welcomed
       this.rejoin = null; // { r, k }: our room and token, once we're in one
-      this.tries = 0;
       this.shakyAt = -Infinity;
+      this.heardAt = performance.now();
+      this.pingAt = 0; // when the ping out was sent (0: none)
       this.pingI = 0;
       this.pingNext = 0;
-      this._connect();
-    }
-
-    _connect() {
-      this.joined = false;
-      this.pingAt = 0; // when the ping out was sent (0: none)
-      const ws = (this.ws = new WebSocket(serverUrl()));
-      ws.binaryType = "arraybuffer";
-      ws.onopen = () => {
-        this._send({ t: "auth", token: "" });
-        this._send({ t: "join", name: this.name });
-      };
-      this.heardAt = performance.now();
-      ws.onmessage = (e) => {
-        this.heardAt = performance.now();
-        later(() => ws === this.ws && this._receive(e));
-      };
-      ws.onclose = () => ws === this.ws && this._lost();
-      ws.onerror = () => {};
+      const net = this;
+      this.conn = DrawvidNet.connect({
+        url: serverUrl(),
+        name,
+        v: NET_PROTOCOL,
+        retries: RETRIES,
+        backoffMs: 1000,
+        maxBackoffMs: 4000,
+        // (The socket kept as ws: tools/stall-check.js holds its messages.)
+        WebSocket: function (url) {
+          return (net.ws = LAG ? new LagSocket(url) : new WebSocket(url));
+        },
+        onWelcome: (m, again) => this._welcome(again),
+        onMessage: (m) => this._receive(m),
+        onStatus: (status) => this._status(status),
+        onFull: (kind) => {
+          if (this.closed) return;
+          this.full = kind;
+          this.h.onFull(kind);
+        },
+        onOutdated: () => this.close("This page is out of date — reload it to play online."),
+      });
     }
 
     // How the link is, for the pill: "connecting" (not reached yet),
@@ -86,16 +115,16 @@
     get state() {
       const now = performance.now();
       const quiet = now - this.heardAt;
-      if (this.closed) return "offline";
-      if (!this.codec) return quiet > OFFLINE_MS ? "offline" : "connecting";
-      if (quiet > OFFLINE_MS || this.tries > 2) return "offline";
+      if (this.closed || this.full) return "offline";
+      if (!this.conn.codec) return quiet > OFFLINE_MS ? "offline" : "connecting";
+      if (quiet > OFFLINE_MS) return "offline";
       return this._shaky(now) || now - this.shakyAt < SHAKY_MS ? "unstable" : "online";
     }
 
     // Whether the link's stalled or down right now (lately: shakyAt, kept
     // by ping()).
     _shaky(now) {
-      return this.ws.readyState !== WebSocket.OPEN || now - this.heardAt > STALL_MS;
+      return this.conn.status !== "online" || now - this.heardAt > STALL_MS;
     }
 
     // Called each frame: when the link was last shaky kept (for `state`);
@@ -104,15 +133,15 @@
     // has been (a stall). None before the first answer.
     ping() {
       const now = performance.now();
-      if (this.codec && this._shaky(now)) this.shakyAt = now;
+      if (this.conn.codec && this._shaky(now)) this.shakyAt = now;
       if (this.pingAt) {
         if (this.pingMs !== undefined && now - this.pingAt > PING_MS) this.pingMs = Math.max(this.pingMs, now - this.pingAt);
         return;
       }
-      if (!this.codec || this.ws.readyState !== WebSocket.OPEN || now < this.pingNext) return;
+      if (this.closed || now < this.pingNext || !this.conn.send({ t: "p", i: this.pingI + 1 })) return;
+      this.pingI++;
       this.pingAt = now;
       this.pingNext = now + PING_MS;
-      this._send({ t: "p", i: ++this.pingI });
     }
 
     _pong(i) {
@@ -125,60 +154,52 @@
 
     // Try again now (the pill tapped), from the first of the tries.
     retry() {
-      if (this.closed) return;
-      clearTimeout(this.retryTimer);
-      this.tries = 0;
-      const ws = this.ws;
-      this._connect();
-      ws.close(); // (its onclose is let be: no longer ours)
-      if (this.rejoin) this.h.onReconnecting();
+      if (!this.closed) this.conn.retry();
     }
 
-    // The connection's gone: in a room, try again; else that's it.
-    _lost() {
+    // The link's state, from DrawvidNet: reconnecting is only for a room
+    // (or a busy drawvidverse, which it tries again itself); offline, out
+    // of tries or closed by the server, is the end.
+    _status(status) {
       if (this.closed) return;
-      if (!this.rejoin || this.tries >= RETRIES) return this.close(this.rejoin ? "connection lost" : "can't reach the server");
-      this.h.onReconnecting();
-      this.retryTimer = setTimeout(() => this.closed || this._connect(), 1000 * Math.min(4, 2 ** this.tries++));
+      if (status === "connecting" || status === "reconnecting") this.joined = false;
+      if (status === "reconnecting") {
+        if (!this.rejoin && !this.full) return this.close("can't reach the server");
+        if (this.rejoin) this.h.onReconnecting();
+      } else if (status === "offline") this.close(this.full ? "" : this.rejoin ? "connection lost" : "can't reach the server");
     }
 
-    _receive(e) {
-      let m;
-      try {
-        if (typeof e.data === "string") m = JSON.parse(e.data);
-        else if (this.codec) m = this.codec.decode(new Uint8Array(e.data));
-        else return;
-      } catch (err) {
-        return;
-      }
-      if (m.t === "welcome") {
-        if (m.wire) {
-          if (m.wire.v !== DrawvidWire.VERSION) return this.close("This page is out of date — reload it to play online.");
-          this.codec = DrawvidWire.compile(m.wire.schema);
-        }
-        this._send({ t: "c", c: this.colour });
-        this._send(this.rejoin ? { t: "jn", r: this.rejoin.r, k: this.rejoin.k } : this.entry);
-      } else if (m.t === "p") this._pong(m.i);
+    // Welcomed (again, after a reconnect: our room rejoined with its token).
+    _welcome(again) {
+      if (this.closed) return;
+      this.heardAt = performance.now();
+      this.full = null;
+      this.pingAt = 0;
+      this._send({ t: "c", c: this.colour });
+      this._send(again && this.rejoin ? { t: "jn", r: this.rejoin.r, k: this.rejoin.k } : this.entry);
+    }
+
+    _receive(m) {
+      if (this.closed) return;
+      this.heardAt = performance.now();
+      if (m.t === "p") this._pong(m.i);
       else if (m.t === "hi") this.h.onHello(m.rules);
       else if (m.t === "rm") {
         this.joined = true;
         this.rejoin = { r: m.r, k: m.k };
-        this.tries = 0;
         this.h.onRoom(m);
       } else if (m.t === "no") this.h.onNoRoom(m.why, !!this.rejoin);
       else if (m.t === "s") this.h.onSnapshot(m);
-      else if (m.t === "err" || m.t === "error") this.close(m.msg || m.message || m.code || "server error"); // (the server's refusals: "This world is full")
+      else if ((m.t === "err" || m.t === "error") && !/_FULL$/.test(m.code)) this.close(m.msg || m.message || m.code || "server error"); // (a full one: onFull)
     }
 
     // input: { move, button } (Royale), or the 3D games' stick: { move (its
     // x), z, button }. True if accepted for sending and local prediction.
     input(seq, input) {
-      if (!this.joined || this.closed || this.ws.readyState !== WebSocket.OPEN || performance.now() - this.heardAt > STALL_MS) return false;
+      if (!this.joined || this.closed || performance.now() - this.heardAt > STALL_MS) return false;
       const m = { t: "i", s: seq, m: input.move, b: input.button };
       if (input.z) m.z = input.z;
-      if (this.codec && this.codec.has("i")) this._sendRaw(this.codec.encode(m));
-      else this._send(m);
-      return true;
+      return this.conn.send(m);
     }
 
     // Watching (entry w), into a room after all: the room's handlers, its
@@ -213,22 +234,13 @@
     close(reason) {
       if (this.closed) return;
       this.closed = true;
-      try {
-        this.ws.close();
-      } catch (e) {}
+      this.conn.close();
       if (reason) this.h.onClose(reason);
     }
 
+    // (Nothing's sent till we're welcomed, so nothing before the join.)
     _send(m) {
-      this._sendRaw(JSON.stringify(m));
-    }
-
-    _sendRaw(data) {
-      const ws = this.ws;
-      if (ws.readyState !== WebSocket.OPEN) return; // (as without ?lag: nothing's sent before it's open, so nothing before the join)
-      later(() => {
-        if (ws.readyState === WebSocket.OPEN) ws.send(data);
-      });
+      this.conn.send(m);
     }
   }
 

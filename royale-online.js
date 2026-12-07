@@ -9,6 +9,12 @@
 
 // Why a room couldn't be joined (net.js onNoRoom), on the title.
 const OUT_OF_DATE = "This page is out of date — reload it to play online.";
+// Turned away as full (net.js onFull): the game (that's it), or the whole
+// drawvidverse (tried again shortly).
+const FULL = {
+  game: "Apple Royale is full right now.",
+  drawvidverse: "The drawvidverse is full right now — trying again shortly.",
+};
 const NO_ROOM = {
   none: "There's no lobby with that code.",
   full: "That lobby's full.",
@@ -173,6 +179,7 @@ Object.assign(Game.prototype, {
           o.latest = null; // a pending scene build needs a snapshot from the new connection
         }),
         onClose: live((reason) => this._goOffline(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),
+        onFull: live((kind) => (kind === "game" ? this._goOffline(FULL.game) : this._onlineError(FULL[kind]))),
     };
     o.net = w ? w.net.enter(handlers, entry, name, this.colour) : new AppleNet(name, this.colour, handlers, entry);
   },
@@ -402,6 +409,7 @@ Object.assign(Game.prototype, {
     const w = (this.conn = newConn());
     const live = (fn) => (...args) => this.watching === w && fn(...args);
     const lost = (message) => this._stopWatching(message);
+    let full = false; // (said so: unsaid once the server's reached)
     w.net = new AppleNet(
       this.playerName || "Apple",
       this.colour,
@@ -409,13 +417,18 @@ Object.assign(Game.prototype, {
         onHello: live((rules) => {
           if (rules !== this._rules()) return lost(OUT_OF_DATE);
           w.hello = true;
-          if (!keep) this._onlineError(""); // (reached: as it was before is past)
+          if (!keep || full) this._onlineError(""); // (reached: as it was before is past)
         }),
         onRoom: () => {},
         onNoRoom: live(() => lost("")), // (watched too long untouched)
         onSnapshot: live((s) => this._onWatchSnapshot(s)),
         onReconnecting: () => {},
         onClose: live((reason) => lost(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),
+        onFull: live((kind) => {
+          full = true;
+          if (kind === "game") lost(FULL.game);
+          else this._onlineError(FULL[kind]);
+        }),
       },
       { t: "w" },
     );

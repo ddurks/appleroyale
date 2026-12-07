@@ -38,7 +38,7 @@ while it's being played.
 | `modes/<m>.js`, `<m>-view.js`, `<m>-online.js` | each party game: rules and bots (headless, also run by the server), drawing, online part. Games: sumo (Stump Sumo), timber, vine, bigapple, balance, copterclash, juggle (Keepy Uppy) |
 | `modes/digest.js`, `modes/clouds.js` | the party games' rules fingerprints; the online lobby's clouds |
 | `arena3d.js`, `online3d.js` | what the party games share (`PARTY3D`, input, name tags); their online mirror and prediction |
-| `net.js`, `wire.js`, `room-panels.js` | the server protocol, its binary codec (copied from drawvidverse, don't edit), the room and vote panels |
+| `net.js`, `drawvid-net.js`, `wire.js`, `room-panels.js` | the server protocol, on drawvidverse's shared connection and binary codec (both copied from drawvidverse, don't edit), the room and vote panels |
 | `toss.js`, `run.js`, `ninja.js`, `maze.js`, `copter.js`, `flight.js` | the single-player games |
 | `common.js`, `logo.js`, `grass.js`, `sliceBurst.js` | shared scene setup, faces, `Quality`, `store`, `Jolt`; the logo and its apple; grass; slice bursts (each file's header lists its globals) |
 | `common.css`, `index.css` | the font and shared controls; the page's own screens |

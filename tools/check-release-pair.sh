@@ -24,6 +24,7 @@ printf 'Page   %s\nServer %s\n' "$page_rev" "$server_rev"
 compare core.js "$vendor/core.js"
 compare bots/policies/blue_g4.js "$vendor/bot.js"
 compare wire.js worldserver/src/wire/wire.js
+compare drawvid-net.js worldserver/src/wire/net.js
 
 # vendor/modes/ is the page's modes/ (the server's sync script): every file
 # there, and every one the sims require or the rules share (digest.js,
@@ -36,4 +37,4 @@ while IFS= read -r file; do
 done <<< "$files"
 
 if ((failed)); then exit 1; fi
-echo 'Shared rules, bot policy, and wire codec match.'
+echo 'Shared rules, bot policy, wire codec and connection match.'

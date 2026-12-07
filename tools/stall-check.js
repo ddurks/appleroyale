@@ -172,7 +172,7 @@ const ME = `(() => {
 
     // 4. Reconnected.
     await a.run("(window.__ws0 = royale.online.net.ws), true");
-    await a.run("royale.online.net.ws.close()");
+    await a.run("__ws0.onclose({ code: 1006 }), __ws0.close(), true"); // (as a link that drops: DrawvidNet doesn't reconnect after a close of the page's own)
     await a.until("royale.online && royale.online.reconnecting", "A reconnecting", 5);
     const status = await a.run(`document.getElementById("hud").textContent`);
     await a.until("royale.online.net.ws !== __ws0 && royale.online.net.joined && !royale.online.reconnecting && performance.now() - royale.online.net.heardAt < 200", "A back in", 20);
