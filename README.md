@@ -56,7 +56,6 @@ More:
   putting it online, with every place it's registered.
 - [docs/releasing.md](docs/releasing.md): deploying, fingerprints, the
   page and server pair, rollback.
-- `ENGINEERING_CHECKLIST.md`: what to check before a change ships.
 
 ## Checks
 

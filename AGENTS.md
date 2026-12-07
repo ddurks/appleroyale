@@ -94,7 +94,6 @@ changes need both repos.
 
 Skip unless the task is about them: `bots.js` (generated from
 `bots/policies/blue_g4.js`), the other `bots/policies/*` generations, and
-`node_modules/`. Releases and rollback: `docs/releasing.md` and
-`ENGINEERING_CHECKLIST.md`. The current rules fingerprints are in
+`node_modules/`. Releases and rollback: `docs/releasing.md`. The current rules fingerprints are in
 `fingerprints.json` (`node tools/fingerprints-check.js`);
 `node tools/release-status.js` checks them live.

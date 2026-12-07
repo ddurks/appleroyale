@@ -85,7 +85,3 @@ The page and the server must run the same rules: each game's fingerprint
 (`fingerprints.json`, checked by `node tools/fingerprints-check.js`) is
 compared when a page joins, and a page whose fingerprints differ from the
 server's is told to reload. See [releasing.md](releasing.md).
-
-The original plan (2026-11, phases 1–5) is kept in
-[archive/MULTIPLAYER_PLAN.md](archive/MULTIPLAYER_PLAN.md); parts of it
-(JSON snapshots, no private rooms, no reconnect) are out of date.
