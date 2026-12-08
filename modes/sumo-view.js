@@ -174,9 +174,9 @@
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple, tree, stump] = await Promise.all([
-        BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "apple.glb", scene),
-        BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "tosstree.glb", scene),
-        BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "stump.glb", scene),
+        loadModel("apple", scene),
+        loadModel("tosstree", scene),
+        loadModel("stump", scene),
         this.burst.preload(),
       ]);
       this.grass = buildOrchard(scene, tree, GROUND_Y, barkR(GROUND_Y)); // (bare dirt under the stump: arena3d.js)

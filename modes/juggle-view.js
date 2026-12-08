@@ -80,7 +80,7 @@
       this.faces = loadFaces(scene, ["rattled", "smirk", "toothy-grin", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
-      const [apple] = await Promise.all([BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "apple.glb", scene), this.burst.preload()]);
+      const [apple] = await Promise.all([loadModel("apple", scene), this.burst.preload()]);
       this.puffs = new Puffs(scene);
       this._buildBox();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));

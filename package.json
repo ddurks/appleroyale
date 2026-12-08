@@ -1,18 +1,22 @@
 {
   "name": "appleroyale",
   "private": true,
-  "description": "The engine files the page loads (see index.html); deploy.sh uploads them compressed. `npm update` moves to the newest release.",
+  "description": "The engine the page loads: build/babylon.js, built from @babylonjs/core and @babylonjs/loaders by tools/build-babylon.js on install; deploy.sh uploads it compressed. babylonjs (the whole engine) is for tools/thumbs.html. `npm update` moves to the newest release.",
   "scripts": {
+    "postinstall": "node tools/build-babylon.js",
     "check": "tools/quick-check.sh",
     "check:release": "tools/quick-check.sh --release",
     "deploy": "./deploy.sh",
     "lint": "eslint ."
   },
   "dependencies": {
-    "babylonjs": "^9.35.0",
-    "babylonjs-loaders": "^9.35.0"
+    "@babylonjs/core": "9.35.0",
+    "@babylonjs/loaders": "9.35.0",
+    "esbuild": "0.27.2"
   },
   "devDependencies": {
+    "babylonjs": "^9.35.0",
+    "babylonjs-loaders": "^9.35.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0"
   }

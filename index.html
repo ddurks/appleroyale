@@ -9,6 +9,9 @@
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
     <link rel="stylesheet" href="common.css" />
     <link rel="stylesheet" href="index.css" />
+    <!-- The title's models (common.js loadModel), fetched alongside the engine rather than after it. -->
+    <link rel="preload" href="assets/apple.glb" as="fetch" crossorigin />
+    <link rel="preload" href="assets/title.glb" as="fetch" crossorigin />
   </head>
   <body>
     <canvas id="renderCanvas"></canvas>
@@ -141,8 +144,7 @@
       document.addEventListener("gesturestart", (e) => e.preventDefault());
     </script>
     <!-- The engine, from npm (`npm install`; deploy.sh uploads these files). -->
-    <script src="node_modules/babylonjs/babylon.js"></script>
-    <script src="node_modules/babylonjs-loaders/babylon.glTF2FileLoader.min.js"></script>
+    <script src="build/babylon.js"></script>
     <script src="sliceBurst.js"></script>
     <script src="common.js"></script>
     <script src="logo.js"></script>

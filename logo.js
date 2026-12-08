@@ -304,7 +304,7 @@
       const scene = intro.scene;
       addLights(scene);
       const [words, apple] = await Promise.all(
-        ["title", "apple"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        ["title", "apple"].map((n) => loadModel(n, scene)),
       );
       intro.logo = new Logo(scene, intro.camera, words, apple, loadFaces(scene, LOGO_FACES.filter((f) => !FACES.includes(f))), () => intro.band);
       return intro;

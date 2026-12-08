@@ -121,7 +121,7 @@
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple, tree, stump] = await Promise.all([
-        ...["apple", "tosstree", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        ...["apple", "tosstree", "stump"].map((n) => loadModel(n, scene)),
         this.burst.preload(),
       ]);
       this.grass = buildOrchard(scene, tree, GROUND, PLAT_R + 1.5, 2); // (as Stump Sumo's, half its trees, for phones: arena3d.js)

@@ -421,7 +421,7 @@
       this.basketMat.diffuseTexture.uScale = 6;
       this.basketMat.specularColor = BABYLON.Color3.Black();
 
-      const apple = await BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "apple.glb", scene);
+      const apple = await loadModel("apple", scene);
       this._addApple(apple);
       this.shadow = blobShadow(scene);
       this.shadow.parent = this.board;

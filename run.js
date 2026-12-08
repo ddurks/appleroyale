@@ -421,7 +421,7 @@
       this.shadow = blobShadow(scene);
 
       const [apple, leaf, tree] = await Promise.all(
-        ["apple", "leaf", "tosstree_inside"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        ["apple", "leaf", "tosstree_inside"].map((n) => loadModel(n, scene)),
       );
       this._addApple(apple);
       this._takeLeaf(leaf);

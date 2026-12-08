@@ -99,7 +99,7 @@ Object.assign(Game.prototype, {
   _columnReady() {
     if (!this.columnBuild) {
       this.columnBuilding = true;
-      this.columnBuild = this._buildColumn(BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", "treecolumn.glb", this.scene)).then(
+      this.columnBuild = this._buildColumn(loadModel("treecolumn", this.scene)).then(
         () => {
           this.columnBuilding = false;
           const quality = (this.solo || this).quality;

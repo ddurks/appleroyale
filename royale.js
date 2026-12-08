@@ -214,7 +214,7 @@ class Game {
 
     this._init().then(() => {
       this.fader = new Fader(this.engine);
-      this.trophy = new Trophy(this.engine); // (royale-views.js) over any game you've won
+      this.trophy = null; // (royale-views.js) over any game you've won: built at the first win
       this.quality = new Quality([() => this.engine.setHardwareScalingLevel(1.5)]); // fewer pixels, on a device struggling to keep up
       // One loop for the page: the title and Royale, or the solo game; over
       // either, the fader.
@@ -338,7 +338,8 @@ class Game {
     this.fader.update(dt);
     this._updateNet();
     const over = () => {
-      this.trophy.render(dt, PARTY3D.won);
+      if (PARTY3D.won && !this.trophy) this.trophy = new Trophy(this.engine); // (pops in once its models are in)
+      if (this.trophy) this.trophy.render(dt, PARTY3D.won);
       this.fader.render();
     };
     // Royale's pad, while it's Royale being played.
@@ -399,7 +400,7 @@ class Game {
     const scene = this.scene;
     // The title's models, fetched side by side (each still put to use in
     // turn below). The tree comes after the title's up (_columnReady).
-    const [appleLoad, titleLoad] = ["apple", "title"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene));
+    const [appleLoad, titleLoad] = ["apple", "title"].map((n) => loadModel(n, scene));
     const slices = typeof window.AppleSliceBurstEffect === "function" && new window.AppleSliceBurstEffect(scene);
     const slicesLoad = slices && slices.preload();
 

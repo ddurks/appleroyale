@@ -110,8 +110,7 @@
       this.faces = loadFaces(scene, ["laugh", "rattled", "smirk", "steam", "wail"]);
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
-      const load = (file) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", file, scene);
-      const [apple, tree] = await Promise.all([load("apple.glb"), load("treecolumn.glb"), this.burst.preload()]);
+      const [apple, tree] = await Promise.all([loadModel("apple", scene), loadModel("treecolumn", scene), this.burst.preload()]);
       this._buildStage(tree);
       this._buildMarks();
       this.apples = Array.from({ length: N }, (_, i) => this._addApple(apple, i));

@@ -19,7 +19,7 @@ const path = require("node:path");
 const globals = require("globals");
 
 const page = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-const scripts = [...page.matchAll(/<script src="([^"?#:]+)"/g)].map((m) => m[1]).filter((f) => !f.startsWith("node_modules/"));
+const scripts = [...page.matchAll(/<script src="([^"?#:]+)"/g)].map((m) => m[1]).filter((f) => !/^(node_modules|build)\//.test(f));
 
 const shared = { BABYLON: "readonly", module: "readonly", require: "readonly" };
 for (const file of scripts) {
@@ -40,7 +40,7 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: [".claude/", "node_modules/", "bots.js", "bots/policies/", "bots/archive/"] },
+  { ignores: [".claude/", "node_modules/", "build/", "bots.js", "bots/policies/", "bots/archive/"] },
   {
     files: ["**/*.js"],
     languageOptions: { ecmaVersion: "latest", sourceType: "commonjs", globals: { ...globals.node } },

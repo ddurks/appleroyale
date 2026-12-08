@@ -11,10 +11,14 @@ npm install
 npx serve . -l 3000
 ```
 
-Open http://localhost:3000. The page loads the engine (Babylon.js and its
-glTF loader) from `node_modules`, and `./deploy.sh` uploads those files
-compressed. To move to the newest engine: `npm update`, try the game,
-deploy.
+Open http://localhost:3000. The page loads the engine from
+`build/babylon.js`: Babylon.js trimmed to the classes the page uses, plus
+its glTF loader, which `npm install` builds (`tools/build-babylon.js`;
+`tools/quick-check.sh` rebuilds it too). `./deploy.sh` uploads it
+compressed. To move to a newer engine: change the `@babylonjs/*` versions
+in `package.json`, `npm install`, try the game, deploy. A page error
+saying a `BABYLON.` feature is missing (it works through a method rather
+than a class name) means its module goes in `EFFECTS` in the build script.
 
 Online play needs the matching server: the `appleroyale` world in
 `../drawvidverse` (`npm run dev:appleroyale` there, port 7781; for the

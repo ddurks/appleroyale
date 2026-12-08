@@ -11,8 +11,8 @@
    (`SKIP_CHECKS=1` skips it): the checks the changes since origin/main
    need, the page and server pair (`tools/check-release-pair.sh`), and the
    server's tests of the games whose rules changed;
-3. uploads `assets/` (GLBs brotli-compressed), the engine from
-   `node_modules` (brotli), then every local script and stylesheet
+3. uploads `assets/` (GLBs brotli-compressed), the engine,
+   `build/babylon.js` (brotli; `npm install` builds it), then every local script and stylesheet
    `index.html` loads (`node tools/stamp-assets.js --list index.html`) and
    the old addresses' redirect stubs (`toss.html`, `run.html`), and only
    then the page itself, so a page never asks for a file older than it;

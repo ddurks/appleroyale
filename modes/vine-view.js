@@ -384,7 +384,7 @@
       this.arenaWarning.isPickable = false;
       this.arenaWarning.setEnabled(false);
 
-      const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
+      const [apple, tree, leaf] = await Promise.all(["apple", "tosstree", "leaf"].map((n) => loadModel(n, scene)));
       this.vineBark = new BABYLON.Texture("./assets/bark.webp", scene);
       this.vineBark.level = 2.2; // (bark.webp is dark: lightened, so the vines' colours show)
       this._addTrees(tree);

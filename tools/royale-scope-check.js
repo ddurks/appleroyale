@@ -13,7 +13,7 @@ const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-const files = [...html.matchAll(/<script src="([^"]+\.js)"/g)].map((m) => m[1]).filter((f) => !f.startsWith("node_modules/"));
+const files = [...html.matchAll(/<script src="([^"]+\.js)"/g)].map((m) => m[1]).filter((f) => !/^(node_modules|build)\//.test(f));
 
 // Each file's top-level names (declarations at the start of a line, the
 // convention these files keep; a destructuring const's names too).

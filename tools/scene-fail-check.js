@@ -260,19 +260,15 @@ const SHOTS = process.env.SHOTS;
       check(disposed && (await resources(t)) === disposalBaseline, `${id} returns scene and input resources to baseline after disposal`);
     }
     const introRejected = await t.run(`(async () => {
-      const loader = BABYLON.SceneLoader;
-      const load = loader.LoadAssetContainerAsync;
-      loader.LoadAssetContainerAsync = function (root, name, ...args) {
-        if (name === "title.glb") return Promise.reject(new Error("injected Intro failure"));
-        return load.call(this, root, name, ...args);
-      };
+      const load = window.loadModel; // (common.js: every model's load)
+      window.loadModel = (name, ...args) => (name === "title" ? Promise.reject(new Error("injected Intro failure")) : load(name, ...args));
       try {
         await Flight.create(royale.engine, royale.engine.getRenderingCanvas());
         return false;
       } catch (error) {
         return error.message === "injected Intro failure";
       } finally {
-        loader.LoadAssetContainerAsync = load;
+        window.loadModel = load;
       }
     })()`);
     check(introRejected && (await resources(t)) === disposalBaseline, "a rejected solo intro releases both scenes");

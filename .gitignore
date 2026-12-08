@@ -3,3 +3,4 @@ node_modules/
 
 # Local worktree handoff notes
 /HANDOFF.md
+build/

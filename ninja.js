@@ -188,7 +188,7 @@
       this.clouds = new Clouds(scene, { band: () => this._skyBand(), z: CLOUD_Z, widths: CLOUD_W, speeds: CLOUD_SPEED });
 
       const [apple, bomb] = await Promise.all(
-        ["apple", "bomb"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        ["apple", "bomb"].map((n) => loadModel(n, scene)),
       );
       this._addApples(apple);
       this.bomb = bomb;

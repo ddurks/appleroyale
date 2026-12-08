@@ -97,7 +97,7 @@
       this.burst = new AppleSliceBurstEffect(scene);
       this.tags = new NameTags(scene, this.camera, N);
       const [apple, tree] = await Promise.all([
-        ...["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        ...["apple", "tosstree"].map((n) => loadModel(n, scene)),
         this.burst.preload(),
       ]);
       C._buildField.call(this, NEAR);

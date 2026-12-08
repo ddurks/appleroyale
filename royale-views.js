@@ -300,7 +300,7 @@ class Trophy extends Overlay {
     addLights(this.scene);
     this.t = 0;
     this.ready = Promise.all(
-      ["apple.glb", "title.glb"].map((f) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", f, this.scene)),
+      ["apple", "title"].map((n) => loadModel(n, this.scene)),
     ).then(([apple, words]) => this._build(apple, words));
   }
 

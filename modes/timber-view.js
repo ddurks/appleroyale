@@ -140,7 +140,7 @@
       this.grass = sowGrass(scene, ground.material);
 
       const [apple, tree, leaf, stump] = await Promise.all(
-        ["apple", "tosstree", "leaf", "stump"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)),
+        ["apple", "tosstree", "leaf", "stump"].map((n) => loadModel(n, scene)),
       );
       this._addTrees(tree);
       this._addStumps(stump);

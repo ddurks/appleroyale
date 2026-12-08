@@ -41,12 +41,12 @@ find assets -name "*.glb" | while read -r f; do
     --content-encoding br --content-type model/gltf-binary --cache-control "no-cache"
 done
 
-# The engine, straight from node_modules (the page loads it from there too):
-# big and very compressible, so it goes up brotli-compressed, at about a
-# fifth of the size.
+# The engine, build/babylon.js (tools/build-babylon.js, which npm install
+# runs): big and very compressible, so it goes up brotli-compressed, at
+# about a sixth of the size.
 echo "==> Uploading the engine (brotli)"
-npm install --silent # node_modules matches package-lock.json
-for f in node_modules/babylonjs/babylon.js node_modules/babylonjs-loaders/babylon.glTF2FileLoader.min.js; do
+npm install --silent # node_modules matches package-lock.json, and the engine's built
+for f in build/babylon.js; do
   brotli -q 11 -c "$f" | aws s3 cp - "s3://${BUCKET}/$f" --only-show-errors \
     --content-encoding br --content-type application/javascript --cache-control "no-cache"
 done
@@ -60,7 +60,7 @@ done
 # carries its content's hash, and the page its commit.
 RELEASE=$(git rev-parse --short=12 HEAD)$([ -z "$(git status --porcelain)" ] || echo -dirty)
 echo "==> Uploading scripts + styles (no-cache), release ${RELEASE}"
-FILES=$(node tools/stamp-assets.js --list index.html | grep -v '^node_modules/')
+FILES=$(node tools/stamp-assets.js --list index.html | grep -vE '^(node_modules|build)/')
 [ -n "$FILES" ] || { echo "!! index.html lists no scripts" >&2; exit 1; }
 for f in $FILES toss.html run.html; do
   aws s3 cp "$f" "s3://${BUCKET}/$f" --only-show-errors --cache-control "no-cache"

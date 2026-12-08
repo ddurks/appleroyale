@@ -279,7 +279,7 @@
       scene.fogStart = HAZE[0];
       scene.fogEnd = HAZE[1];
 
-      const [apple, tree] = await Promise.all(["apple", "tosstree"].map((n) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", `${n}.glb`, scene)));
+      const [apple, tree] = await Promise.all(["apple", "tosstree"].map((n) => loadModel(n, scene)));
       this._addApple(apple);
       this._buildField();
       this._buildTrees(tree);

@@ -53,6 +53,30 @@ function makeScene(engine) {
   return { scene, hemi };
 }
 
+// A model from assets/ (`name`.glb) into `scene`. Each file is fetched
+// once for the page, and every scene that wants it loads from those bytes:
+// the scenes would otherwise each fetch it again (a round trip at least:
+// the page's files are no-cache).
+const MODEL_BYTES = new Map();
+function loadModel(name, scene) {
+  let bytes = MODEL_BYTES.get(name);
+  if (!bytes) {
+    bytes = fetch(`./assets/${name}.glb`).then(
+      (r) => {
+        if (!r.ok) throw new Error(`${name}.glb: ${r.status}`);
+        return r.arrayBuffer();
+      },
+      (error) => {
+        throw new Error(`${name}.glb: ${error.message}`);
+      },
+    );
+    bytes.catch(() => MODEL_BYTES.delete(name)); // (a later load tries again)
+    MODEL_BYTES.set(name, bytes);
+  }
+  // (From assets/: some models point to pictures beside them.)
+  return bytes.then((b) => BABYLON.SceneLoader.LoadAssetContainerAsync("./assets/", new Uint8Array(b), scene, null, ".glb"));
+}
+
 function sceneInputOptions(scene) {
   const listeners = new AbortController();
   scene.onDisposeObservable.addOnce(() => listeners.abort());

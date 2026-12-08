@@ -10,6 +10,7 @@
 const ASCENT_TIME = 2; // seconds for the view to rise back up to the title's sky
 const LOGO_OUT_TIME = 0.3; // the logo fading as the choice of game comes in
 const LOGO_IN_TIME = 0.7; // …where the logo fades in over this long, from when the view's all but there
+const SOLOS_KEPT = 3; // games kept built (_dropSolos): the one on, the next, one more
 const SOLO_OUT = [0.35, 0.9]; // a solo game's picture fades from over the sky between these shares of the way up
 // The single-player games (their classes: _buildSolo).
 // `best`: your best, as each game keeps it, for its button ("" if none).
@@ -424,6 +425,7 @@ Object.assign(Game.prototype, {
   _buildSolo(kind) {
     this.soloBuilds = this.soloBuilds || {};
     if (!this.soloBuilds[kind]) {
+      this._dropSolos();
       const Mode = { toss: Toss, run: Run, ninja: Ninja, maze: Maze, copter: Copter, flight: Flight }[kind] || this._party3d(kind).Mode;
       this.soloBuilds[kind] = Mode.create(this.engine, this.engine.getRenderingCanvas())
         .then((s) => (this.solos[kind] = s))
@@ -433,6 +435,22 @@ Object.assign(Game.prototype, {
         });
     }
     return this.soloBuilds[kind];
+  },
+
+  // Keep at most SOLOS_KEPT games built (each holds its own models and
+  // textures: all of them at once is too much for a phone's GPU memory):
+  // dispose the oldest built but the one being played, before building one
+  // more.
+  _dropSolos() {
+    const built = Object.keys(this.solos).filter((k) => this.solos[k] !== this.solo);
+    while (built.length && Object.keys(this.solos).length >= SOLOS_KEPT) {
+      const k = built.shift();
+      const game = this.solos[k];
+      delete this.solos[k];
+      delete this.soloBuilds[k];
+      if (game.intro) game.intro.scene.dispose();
+      game.scene.dispose();
+    }
   },
 
   // One of the 3D party games (arena3d.js, modes/*.js), by its id.

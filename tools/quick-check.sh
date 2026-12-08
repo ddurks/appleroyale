@@ -11,7 +11,7 @@
 #                                      rules changed
 #   FILES="a.js b.js"  check for these instead of the changed files
 #   SERVER_REPO=path  the drawvidverse checkout (default ../drawvidverse)
-#   MAX=n             at most this many at once (default 4: each is a Chrome)
+#   MAX=n             at most this many at once (default 2: each is a Chrome)
 #
 # Rules (core.js, a modes/ rules file, modes/rules-util.js: every rules
 # file, modes/digest.js, fingerprints.json) are checked against
@@ -29,7 +29,7 @@ SERVER_REPO=${SERVER_REPO:-../drawvidverse}
 RELEASE=$([ "$1" = "--release" ] && echo 1)
 LOGS=$(mktemp -d)
 
-MAX=${MAX:-4}
+MAX=${MAX:-2}
 CHANGED=${FILES:+$(echo $FILES | tr ' ' '\n')}
 CHANGED=${CHANGED:-$( (git diff --name-only origin/main; git diff --name-only; git ls-files --others --exclude-standard) | sort -u)}
 has() { echo "$CHANGED" | grep -qE "$1"; }
@@ -49,6 +49,9 @@ has '^(core\.js|royale[a-z-]*\.js)$' && MODES="$MODES royale"
 has '^(arena3d|input)\.js$' && MODES="$MODES timber royale bigapple sumo balance"
 has '^core\.js$' && RULES="$RULES royale clouds"
 MODES=$(echo $MODES | tr ' ' '\n' | sort -u)
+
+# The engine's build (tools/build-babylon.js): the classes the page names.
+has '^([a-z0-9-]+\.js|modes/[a-z0-9-]+\.js|index\.html|package(-lock)?\.json)$' && { node tools/build-babylon.js || exit 1; }
 
 JOBS=()
 run() { # name, command…
