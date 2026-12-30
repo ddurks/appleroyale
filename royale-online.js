@@ -369,7 +369,7 @@ Object.assign(Game.prototype, {
 
   // The link to our private lobby (keeping ?server and ?lag, for testing).
   _inviteUrl(code) {
-    const url = new URL(location.pathname, location.origin);
+    const url = new URL(location.pathname, location.origin.replace("capacitor:", "https:")); // (from the app, the site's)
     url.searchParams.set("room", code);
     const here = new URLSearchParams(location.search);
     for (const k of ["server", "lag"]) if (here.get(k)) url.searchParams.set(k, here.get(k));

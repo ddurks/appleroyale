@@ -472,7 +472,8 @@ What the games share:
 
 The tree models (`tosstree.glb`, `tosstree_inside.glb`, `treecolumn.glb`)
 are Draco-compressed (Blender's glTF export, Draco on); Babylon fetches the
-Draco decoder from its own CDN the first time one loads.
+Draco decoder from `build/` (`tools/build-babylon.js` puts it there) the
+first time one loads.
 Bake lighter foliage from a full-detail export with
 `node tools/leaf/bake.js source.glb output.glb`. Pass `strong` after the
 output path for Branch Climber's tree column.

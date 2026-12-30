@@ -2,8 +2,10 @@
 // the classes the page's scripts name (every `BABYLON.X` in them) and the
 // glTF loader, as one script setting window.BABYLON. The whole engine
 // (node_modules/babylonjs) is twice its size, to download and to parse.
-// `npm install` runs it, and so do deploy.sh and tools/quick-check.sh: a
-// class the page starts using is in the next build.
+// Beside it goes the Draco decoder the tree models need, so nothing comes
+// from Babylon's CDN. `npm install` runs it, and so do deploy.sh,
+// app/build.js and tools/quick-check.sh: a class the page starts using is
+// in the next build.
 //
 //   node tools/build-babylon.js
 "use strict";
@@ -53,6 +55,8 @@ const entry = [
   ...[...byModule].sort().map(([m, ns]) => `import { ${ns.sort().join(", ")} } from "@babylonjs/core/${m}.js";`),
   ...EFFECTS.map((m) => `import "@babylonjs/core/${m}.js";`),
   `import "@babylonjs/loaders/glTF/2.0/index.js";`,
+  `import { Tools } from "@babylonjs/core/Misc/tools.js";`,
+  `Tools.ScriptBaseUrl = "build";`, // (where the decoder's fetched from)
   `window.BABYLON = { ${sorted.join(", ")} };`,
 ].join("\n");
 
@@ -68,3 +72,4 @@ esbuild.buildSync({
   outfile: path.join(ROOT, "build/babylon.js"),
   logLevel: "warning",
 });
+for (const f of ["draco_wasm_wrapper_gltf.js", "draco_decoder_gltf.wasm"]) fs.copyFileSync(path.join(CORE, "assets/Draco", f), path.join(ROOT, "build", f));

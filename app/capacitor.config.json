@@ -1,0 +1,8 @@
+{
+  "appId": "com.drawvid.appleroyale",
+  "appName": "Apple Royale",
+  "webDir": "www",
+  "backgroundColor": "#4d78bd",
+  "server": { "hostname": "appleroyale.drawvid.com" },
+  "ios": { "contentInset": "never", "scrollEnabled": false }
+}

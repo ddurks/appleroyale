@@ -40,15 +40,15 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: [".claude/", "node_modules/", "build/", "bots.js", "bots/policies/", "bots/archive/"] },
+  { ignores: [".claude/", "node_modules/", "build/", "app/www/", "app/ios/", "bots.js", "bots/policies/", "bots/archive/"] },
   {
     files: ["**/*.js"],
     languageOptions: { ecmaVersion: "latest", sourceType: "commonjs", globals: { ...globals.node } },
     rules,
   },
   {
-    // (tools/leaf/light-leaves.js runs in a page too, put there by bake.js.)
-    files: [...scripts, "tools/leaf/light-leaves.js"],
+    // (tools/leaf/light-leaves.js runs in a page too, put there by bake.js; app/native.js, by app/build.js.)
+    files: [...scripts, "tools/leaf/light-leaves.js", "app/native.js"],
     languageOptions: { sourceType: "script", globals: { ...globals.browser, ...shared } },
     rules: { ...rules, "no-unused-vars": ["warn", { vars: "local", args: "none", caughtErrors: "none" }] },
   },

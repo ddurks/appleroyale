@@ -50,6 +50,8 @@ for f in build/babylon.js; do
   brotli -q 11 -c "$f" | aws s3 cp - "s3://${BUCKET}/$f" --only-show-errors \
     --content-encoding br --content-type application/javascript --cache-control "no-cache"
 done
+# The tree models' Draco decoder, beside it (build-babylon.js puts it there).
+aws s3 sync build "s3://${BUCKET}/build" --exclude "babylon.js" --cache-control "no-cache"
 
 # The page and its scripts: no-cache, so a release shows up on the next load.
 # The scripts and stylesheets are every local one index.html loads (but the

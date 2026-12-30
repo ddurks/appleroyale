@@ -1,0 +1,18 @@
+{
+  "name": "appleroyale-app",
+  "private": true,
+  "description": "The iPhone and iPad app: the page, unchanged, in a Capacitor shell. See README.md.",
+  "scripts": {
+    "build": "node build.js && cap sync ios",
+    "ios": "npm run build && cap run ios",
+    "open": "npm run build && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

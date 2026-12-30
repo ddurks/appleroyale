@@ -46,6 +46,7 @@ while it's being played.
 | `toss.js`, `run.js`, `ninja.js`, `maze.js`, `copter.js`, `flight.js` | the single-player games |
 | `common.js`, `logo.js`, `grass.js`, `sliceBurst.js` | shared scene setup, faces, `Quality`, `store`, `Jolt`; the logo and its apple; grass; slice bursts (each file's header lists its globals) |
 | `common.css`, `index.css` | the font and shared controls; the page's own screens |
+| `app/` | the iPhone and iPad app: this page in a native shell ([app/README.md](app/README.md)) |
 | `bots/` | the bot lab ([bots/README.md](bots/README.md)) |
 | `tools/` | checks, deploy helpers, asset builders (each file's header says how to run it) |
 | `fingerprints.json` | each game's expected rules fingerprint |

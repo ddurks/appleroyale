@@ -1,0 +1,19 @@
+/* The app's screen (build.js adds this after the page's own styles): the
+   page inside the safe area, by a clear border its absolutely placed
+   controls sit within, and the canvas out under it to the screen's edges. */
+body {
+  box-sizing: border-box;
+  border: 0 solid transparent;
+  border-width: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: visible; /* (html clips to the screen) */
+}
+#renderCanvas {
+  position: fixed;
+  inset: 0;
+}
+/* Placed by where they are on the canvas, so measured from its corner too. */
+.stick,
+.tapDot,
+#charge {
+  position: fixed;
+}
