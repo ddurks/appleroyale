@@ -91,11 +91,17 @@ Object.assign(Game.prototype, {
   _setPlayerName(raw) {
     this.playerName = raw.trim().slice(0, 16);
     store.set(NAME_KEY, this.playerName);
-    // Online, tell the server once typing pauses.
+    this._nameBlocked(false);
+    // Online (watching too), tell the server once typing pauses.
     clearTimeout(this.renameTimer);
     this.renameTimer = setTimeout(() => {
-      if (this.online) this.online.net.rename(this.playerName || "Apple");
+      if (this.conn) this.conn.net.rename(this.playerName || "Apple");
     }, 400);
+  },
+
+  // Under your name, whether the server blocked it (the others see Apple).
+  _nameBlocked(blocked) {
+    document.getElementById("nameErr").hidden = !blocked;
   },
 
   _nameOf(i) {
