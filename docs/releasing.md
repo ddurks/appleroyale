@@ -16,7 +16,9 @@
    `index.html` loads (`node tools/stamp-assets.js --list index.html`) and
    the old addresses' redirect stubs (`toss.html`, `run.html`), and only
    then the page itself, so a page never asks for a file older than it;
-4. invalidates CloudFront (`/*`).
+4. uploads `app.json`, the list the iPhone app updates from
+   ([app/README.md](../app/README.md));
+5. invalidates CloudFront (`/*`).
 
 Everything goes up `no-cache` (revalidated by ETag). CloudFront's cache
 policy is Managed-CachingOptimized, which leaves query strings out of the

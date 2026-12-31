@@ -74,6 +74,10 @@ for key in index.html singleplayer multiplayer; do
     --content-type "text/html; charset=utf-8" --cache-control "no-cache"
 done
 
+# The app's list of all that, last: it fetches what changed (app/README.md).
+node tools/app-manifest.js "$RELEASE" | aws s3 cp - "s3://${BUCKET}/app.json" --only-show-errors \
+  --content-type application/json --cache-control "no-cache"
+
 # Discover the distribution by its alias so no id needs hardcoding.
 DIST_ID=$(aws cloudfront list-distributions \
   --query "DistributionList.Items[?Aliases.Items && contains(Aliases.Items, 'appleroyale.drawvid.com')].Id | [0]" \
