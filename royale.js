@@ -275,6 +275,12 @@ class Game {
       onStart: () => this.online?.net.startNow(),
       onInvite: (share) => this._invite(share),
       onVote: (i) => this._vote(i),
+      onReport: (name) => this._report(name),
+    });
+    // "3 players", in the clouds: who they are, open and shut.
+    this.hud.addEventListener("click", () => {
+      this.whoOpen = !this.whoOpen;
+      this._renderRoom();
     });
     // The bots, on the multiplayer screen.
     document.getElementById("tiers").addEventListener("click", (e) => {

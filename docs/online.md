@@ -15,6 +15,10 @@ Online and unstable say the ping. It's in the same place in every online
 lobby and game.
 A name the server blocks (its `shared/names.ts`, on Dive Dave's lists) says
 "try another name" under the box (`nb`), and the others see Apple.
+For one it misses: in a lobby's clouds, tap "3 players" (top right) for who
+they are, a name to be asked "Report it?", and again to report it (`rp`). It's
+Apple to you from then on, and emailed to the game's owner, whose ban takes
+hold within a minute (the server's `moderation.ts`).
 Leaving Multiplayer for the title, or for a game vs bots, stops it. Its
 buttons:
 

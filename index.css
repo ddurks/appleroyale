@@ -50,6 +50,62 @@
 #topright #hud {
   text-align: right;
 }
+/* In a lobby's clouds, "3 players" opens who they are (room-panels.js). */
+body.cloud-lobby #hud {
+  pointer-events: auto;
+  cursor: pointer;
+  text-decoration: underline dotted 2px;
+  text-underline-offset: 4px;
+}
+#who {
+  order: 1; /* under the status */
+  max-width: calc(100vw - 28px);
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.88);
+  color: #fff;
+  font-size: clamp(14px, 3.8vw, 17px);
+  text-align: right;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#who[hidden] {
+  display: none;
+}
+#who ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#who li {
+  padding: 5px 0;
+}
+#who p {
+  margin: 4px 0 0;
+  opacity: 0.8;
+}
+#who button {
+  font: inherit;
+  color: #fff;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+#who .sure {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #d8262b;
+}
+#who i {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
 body.selecting #topright {
   top: var(--select-inset);
 }
