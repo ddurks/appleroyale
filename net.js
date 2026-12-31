@@ -66,14 +66,13 @@
   const RETRIES = 6; // reconnecting: after about 1, 2, 4, 4, 4, 4 s (the server keeps your place 30 s)
 
   class Net {
-    // handlers: onHello(rules), onRoom(rm), onNoRoom(why), onSnapshot(s),
+    // handlers: onHello(rules), onRoom(rm), onNoRoom(why), onNameBlocked(), onSnapshot(s),
     // onReconnecting(), onClose(reason), onFull(kind: "game", which turns
     // us away, or "drawvidverse", the server out of room: tried again
     // shortly). entry: the first message after the colour: { t: "q" } |
     // { t: "mk", g } | { t: "jn", r }.
     constructor(name, colour, handlers, entry) {
       this.h = handlers;
-      this.name = name;
       this.colour = colour;
       this.entry = entry;
       this.closed = false;
@@ -189,6 +188,7 @@
         this.rejoin = { r: m.r, k: m.k };
         this.h.onRoom(m);
       } else if (m.t === "no") this.h.onNoRoom(m.why, !!this.rejoin);
+      else if (m.t === "nb") this.h.onNameBlocked();
       else if (m.t === "s") this.h.onSnapshot(m);
       else if ((m.t === "err" || m.t === "error") && !/_FULL$/.test(m.code)) this.close(m.msg || m.message || m.code || "server error"); // (a full one: onFull)
     }
@@ -207,7 +207,7 @@
     enter(handlers, entry, name, colour) {
       this.h = handlers;
       this.entry = entry;
-      if (name !== this.name) this.rename(name);
+      this.rename(name);
       this.colour = colour;
       this._send({ t: "c", c: colour });
       this._send(entry);
@@ -227,7 +227,6 @@
     }
 
     rename(name) {
-      this.name = name;
       this._send({ t: "n", name });
     }
 

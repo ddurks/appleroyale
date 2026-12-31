@@ -173,6 +173,7 @@ Object.assign(Game.prototype, {
         }),
         onRoom: live((rm) => this._onRoom(rm)),
         onNoRoom: live((why, rejoining) => this._goOffline(rejoining ? "Your lobby's gone." : NO_ROOM[why])),
+        onNameBlocked: live(() => this._nameBlocked(true)),
         onSnapshot: live((s) => this._onSnapshot(s)),
         onReconnecting: live(() => {
           o.reconnecting = true;
@@ -421,6 +422,7 @@ Object.assign(Game.prototype, {
         }),
         onRoom: () => {},
         onNoRoom: live(() => lost("")), // (watched too long untouched)
+        onNameBlocked: live(() => this._nameBlocked(true)),
         onSnapshot: live((s) => this._onWatchSnapshot(s)),
         onReconnecting: () => {},
         onClose: live((reason) => lost(reason === OUT_OF_DATE ? reason : `Offline: ${reason}.`)),

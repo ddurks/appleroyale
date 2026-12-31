@@ -726,7 +726,8 @@ body.menu-out #games {
     transform: translateY(-14px);
   }
 }
-/* Why online didn't work, under its button. */
+/* Why online didn't work, under its button; a name that's blocked, under yours. */
+#nameErr,
 #onlineErr {
   margin: -4px 0 0;
   text-align: center;
@@ -734,8 +735,9 @@ body.menu-out #games {
   font-size: clamp(15px, 4vw, 17px);
   text-shadow: 0 2px 0 #000, 0 0 6px rgba(0, 0, 0, 0.8);
 }
+#nameErr[hidden],
 #onlineErr:empty,
-#games:not([data-kind="multi"]) #onlineErr {
+#games:not([data-kind="multi"]) :is(#nameErr, #onlineErr) {
   display: none;
 }
 #onlineErr button {

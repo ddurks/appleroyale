@@ -13,6 +13,8 @@ link's pill: connecting… (a spinner), online (green), unstable (yellow) or
 offline (red: tap it to try again; why, in red under Apple Royale online).
 Online and unstable say the ping. It's in the same place in every online
 lobby and game.
+A name the server blocks (its `shared/names.ts`, on Dive Dave's lists) says
+"try another name" under the box (`nb`), and the others see Apple.
 Leaving Multiplayer for the title, or for a game vs bots, stops it. Its
 buttons:
 
