@@ -55,6 +55,10 @@ function skyView(aspect) {
   return { halfW: halfH * aspect, halfH };
 }
 
+// Names you've reported: Apple to you from then on (till the page reloads).
+const hiddenNames = new Set();
+const shownName = (name) => (hiddenNames.has(name) ? "Apple" : name);
+
 // An apple colour (APPLE_COLOURS' index) for the page's own words: a room's
 // members, the vote's.
 function cssColour(c) {
@@ -236,6 +240,7 @@ Object.assign(Game.prototype, {
   _onRoom(rm) {
     const o = this.online;
     if (rm.vo && (!o.room || String(o.room.vo) !== String(rm.vo))) o.myVote = -1; // a new vote
+    for (const x of rm.p) x.n = shownName(x.n);
     o.room = rm;
     this.roomPanels.trackVotes(rm);
     o.reconnecting = false;
@@ -257,6 +262,7 @@ Object.assign(Game.prototype, {
   _onSnapshot(s) {
     const o = this.online;
     if (!o || s.k === undefined) return; // not in a room yet
+    if (s.n) s.n = s.n.map(shownName);
     if (s.you === undefined) return void (this.sky?.watch && this._onSkySnapshot(s)); // (still the clouds watched: into a room's next)
     o.latest = s;
     o.phase = s.ph;
@@ -299,6 +305,7 @@ Object.assign(Game.prototype, {
     }
     const from = o.view;
     o.view = g;
+    this.whoOpen = false;
     this._renderRoom(); // (the room's panels are the clouds')
     if (o.btn && o.btn.classList) o.btn.classList.remove("busy");
     if (g === "clouds") return this._enterSky(from, s);
@@ -355,7 +362,19 @@ Object.assign(Game.prototype, {
       voteVisible: !this.sky?.drop,
       myVote: o?.myVote,
       secondsLeft: o?.lobbyLeft,
+      whoOpen: this.whoOpen,
     });
+  },
+
+  // Report another player's name (to the game's owner), and see it no more.
+  _report(name) {
+    const o = this.online;
+    if (!o?.room) return;
+    o.net.report(name);
+    hiddenNames.add(name);
+    for (const x of o.room.p) x.n = shownName(x.n);
+    if (o.names) o.names = o.names.map(shownName);
+    this._renderRoom();
   },
 
   // Our vote: the card at i (shown at once; the server's word follows).
@@ -454,6 +473,7 @@ Object.assign(Game.prototype, {
       return;
     }
     if (s.n) {
+      s.n = s.n.map(shownName);
       w.names = s.n;
       w.colours = s.c;
     }

@@ -5,7 +5,8 @@
 //     rejoin yours with your token), w (watch the public room q would
 //     join: its clouds' snapshots, no seat; then q, mk or jn); v (your vote: one of the games a public
 //     room offers), pk (a private room's host picks its game), go (and
-//     starts it), i (one step's input), n (rename)
+//     starts it), i (one step's input), n (rename),
+//     rp (report the name of someone else in your room)
 //   ← welcome, hi (the server's rules fingerprints), rm (your room: its code,
 //     who's in it, its vote or game), no (a room you can't join), s
 //     (snapshot, 30/s: of its clouds, or of the match you're in)
@@ -224,6 +225,10 @@
 
     pick(game) {
       this._send({ t: "pk", g: game });
+    }
+
+    report(name) {
+      this._send({ t: "rp", n: name });
     }
 
     rename(name) {
